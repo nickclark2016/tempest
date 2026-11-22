@@ -2678,6 +2678,46 @@ namespace tempest::render_system::tests
         EXPECT_NE(desc.index, ~0U);
     }
 
+    /// @brief Verifies that resource_pool initializes valid linear and point clamp-to-edge samplers,
+    /// allocates distinct descriptors in the global sampler heap, and transfers ownership on move.
+    TEST(render_system_tests, resource_pool_clamp_samplers)
+    {
+        // Setup: create test Vulkan device
+        auto fixture = create_test_device();
+        auto* dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        // Act: construct resource_pool which initializes repeat and clamp-to-edge samplers
+        auto pool = resource_pool{*dev};
+
+        // Assert: clamp-to-edge samplers and descriptors are valid and distinct from repeat samplers
+        const auto linear_clamp = pool.get_linear_clamp_sampler();
+        const auto point_clamp = pool.get_point_clamp_sampler();
+        const auto linear_clamp_desc = pool.get_linear_clamp_sampler_descriptor();
+        const auto point_clamp_desc = pool.get_point_clamp_sampler_descriptor();
+
+        EXPECT_NE(linear_clamp.handle, 0ULL);
+        EXPECT_NE(point_clamp.handle, 0ULL);
+        EXPECT_NE(linear_clamp.handle, pool.get_linear_sampler().handle);
+        EXPECT_NE(point_clamp.handle, pool.get_point_sampler().handle);
+
+        EXPECT_NE(linear_clamp_desc.index, ~0U);
+        EXPECT_NE(point_clamp_desc.index, ~0U);
+        EXPECT_NE(linear_clamp_desc.index, pool.get_linear_sampler_descriptor().index);
+        EXPECT_NE(point_clamp_desc.index, pool.get_point_sampler_descriptor().index);
+
+        // Act: move-construct a second resource_pool and verify handles transfer cleanly
+        auto moved_pool = tempest::move(pool);
+        EXPECT_EQ(moved_pool.get_linear_clamp_sampler().handle, linear_clamp.handle);
+        EXPECT_EQ(moved_pool.get_point_clamp_sampler().handle, point_clamp.handle);
+        EXPECT_EQ(moved_pool.get_linear_clamp_sampler_descriptor().index, linear_clamp_desc.index);
+        EXPECT_EQ(moved_pool.get_point_clamp_sampler_descriptor().index, point_clamp_desc.index);
+        EXPECT_EQ(pool.get_linear_clamp_sampler().handle, 0ULL);
+        EXPECT_EQ(pool.get_point_clamp_sampler().handle, 0ULL);
+        EXPECT_EQ(pool.get_linear_clamp_sampler_descriptor().index, ~0U);
+        EXPECT_EQ(pool.get_point_clamp_sampler_descriptor().index, ~0U);
+    }
+
     TEST(render_system_tests, shadow_debug_mode_visualization_cascades_and_shadow_factor)
     {
         auto fixture = create_test_device();

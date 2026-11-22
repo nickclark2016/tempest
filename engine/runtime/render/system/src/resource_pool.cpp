@@ -151,9 +151,13 @@ namespace tempest::render_system
           _textures{tempest::move(other._textures)},
           _linear_sampler{tempest::exchange(other._linear_sampler, {})},
           _point_sampler{tempest::exchange(other._point_sampler, {})},
+          _linear_clamp_sampler{tempest::exchange(other._linear_clamp_sampler, {})},
+          _point_clamp_sampler{tempest::exchange(other._point_clamp_sampler, {})},
           _shadow_comparison_sampler{tempest::exchange(other._shadow_comparison_sampler, {})},
           _linear_sampler_descriptor{tempest::exchange(other._linear_sampler_descriptor, {})},
           _point_sampler_descriptor{tempest::exchange(other._point_sampler_descriptor, {})},
+          _linear_clamp_sampler_descriptor{tempest::exchange(other._linear_clamp_sampler_descriptor, {})},
+          _point_clamp_sampler_descriptor{tempest::exchange(other._point_clamp_sampler_descriptor, {})},
           _shadow_comparison_sampler_descriptor{tempest::exchange(other._shadow_comparison_sampler_descriptor, {})},
           _scene_constants_buffer{tempest::exchange(other._scene_constants_buffer, {})},
           _directional_shadow_buffer{tempest::exchange(other._directional_shadow_buffer, {})},
@@ -188,9 +192,13 @@ namespace tempest::render_system
         _textures = tempest::move(other._textures);
         _linear_sampler = tempest::exchange(other._linear_sampler, {});
         _point_sampler = tempest::exchange(other._point_sampler, {});
+        _linear_clamp_sampler = tempest::exchange(other._linear_clamp_sampler, {});
+        _point_clamp_sampler = tempest::exchange(other._point_clamp_sampler, {});
         _shadow_comparison_sampler = tempest::exchange(other._shadow_comparison_sampler, {});
         _linear_sampler_descriptor = tempest::exchange(other._linear_sampler_descriptor, {});
         _point_sampler_descriptor = tempest::exchange(other._point_sampler_descriptor, {});
+        _linear_clamp_sampler_descriptor = tempest::exchange(other._linear_clamp_sampler_descriptor, {});
+        _point_clamp_sampler_descriptor = tempest::exchange(other._point_clamp_sampler_descriptor, {});
         _shadow_comparison_sampler_descriptor =
             tempest::exchange(other._shadow_comparison_sampler_descriptor, {});
         _scene_constants_buffer = tempest::exchange(other._scene_constants_buffer, {});
@@ -316,6 +324,30 @@ namespace tempest::render_system
         });
         _point_sampler_descriptor = _device->allocate_descriptor(rhi::descriptor_type::sampler);
         _device->write_sampler_descriptor(_point_sampler_descriptor, _point_sampler);
+
+        _linear_clamp_sampler = _device->create_sampler(rhi::sampler_desc{
+            .min_filter = rhi::filter_mode::linear,
+            .mag_filter = rhi::filter_mode::linear,
+            .mipmap_mode = rhi::mipmap_mode::linear,
+            .address_u = rhi::address_mode::clamp_to_edge,
+            .address_v = rhi::address_mode::clamp_to_edge,
+            .address_w = rhi::address_mode::clamp_to_edge,
+            .name = "LinearClampSampler",
+        });
+        _linear_clamp_sampler_descriptor = _device->allocate_descriptor(rhi::descriptor_type::sampler);
+        _device->write_sampler_descriptor(_linear_clamp_sampler_descriptor, _linear_clamp_sampler);
+
+        _point_clamp_sampler = _device->create_sampler(rhi::sampler_desc{
+            .min_filter = rhi::filter_mode::nearest,
+            .mag_filter = rhi::filter_mode::nearest,
+            .mipmap_mode = rhi::mipmap_mode::nearest,
+            .address_u = rhi::address_mode::clamp_to_edge,
+            .address_v = rhi::address_mode::clamp_to_edge,
+            .address_w = rhi::address_mode::clamp_to_edge,
+            .name = "PointClampSampler",
+        });
+        _point_clamp_sampler_descriptor = _device->allocate_descriptor(rhi::descriptor_type::sampler);
+        _device->write_sampler_descriptor(_point_clamp_sampler_descriptor, _point_clamp_sampler);
 
         _shadow_comparison_sampler = _device->create_sampler(rhi::sampler_desc{
             .min_filter = rhi::filter_mode::linear,
@@ -1038,6 +1070,26 @@ namespace tempest::render_system
         return _point_sampler_descriptor;
     }
 
+    auto resource_pool::get_linear_clamp_sampler() const noexcept -> rhi::sampler_handle
+    {
+        return _linear_clamp_sampler;
+    }
+
+    auto resource_pool::get_point_clamp_sampler() const noexcept -> rhi::sampler_handle
+    {
+        return _point_clamp_sampler;
+    }
+
+    auto resource_pool::get_linear_clamp_sampler_descriptor() const noexcept -> rhi::descriptor_handle
+    {
+        return _linear_clamp_sampler_descriptor;
+    }
+
+    auto resource_pool::get_point_clamp_sampler_descriptor() const noexcept -> rhi::descriptor_handle
+    {
+        return _point_clamp_sampler_descriptor;
+    }
+
     auto resource_pool::get_shadow_comparison_sampler() const noexcept -> rhi::sampler_handle
     {
         return _shadow_comparison_sampler;
@@ -1099,6 +1151,16 @@ namespace tempest::render_system
             _device->free_descriptor(rhi::descriptor_type::sampler, _point_sampler_descriptor);
             _point_sampler_descriptor = {};
         }
+        if (_linear_clamp_sampler_descriptor.index != ~0U)
+        {
+            _device->free_descriptor(rhi::descriptor_type::sampler, _linear_clamp_sampler_descriptor);
+            _linear_clamp_sampler_descriptor = {};
+        }
+        if (_point_clamp_sampler_descriptor.index != ~0U)
+        {
+            _device->free_descriptor(rhi::descriptor_type::sampler, _point_clamp_sampler_descriptor);
+            _point_clamp_sampler_descriptor = {};
+        }
         if (_shadow_comparison_sampler_descriptor.index != ~0U)
         {
             _device->free_descriptor(rhi::descriptor_type::sampler, _shadow_comparison_sampler_descriptor);
@@ -1114,6 +1176,16 @@ namespace tempest::render_system
         {
             _device->destroy_sampler(_point_sampler);
             _point_sampler = {};
+        }
+        if (_linear_clamp_sampler.handle != 0)
+        {
+            _device->destroy_sampler(_linear_clamp_sampler);
+            _linear_clamp_sampler = {};
+        }
+        if (_point_clamp_sampler.handle != 0)
+        {
+            _device->destroy_sampler(_point_clamp_sampler);
+            _point_clamp_sampler = {};
         }
         if (_shadow_comparison_sampler.handle != 0)
         {

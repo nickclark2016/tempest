@@ -170,9 +170,13 @@ namespace tempest::render_system
         // Samplers
         [[nodiscard]] auto get_linear_sampler() const noexcept -> rhi::sampler_handle;
         [[nodiscard]] auto get_point_sampler() const noexcept -> rhi::sampler_handle;
+        [[nodiscard]] auto get_linear_clamp_sampler() const noexcept -> rhi::sampler_handle;
+        [[nodiscard]] auto get_point_clamp_sampler() const noexcept -> rhi::sampler_handle;
         [[nodiscard]] auto get_shadow_comparison_sampler() const noexcept -> rhi::sampler_handle;
         [[nodiscard]] auto get_linear_sampler_descriptor() const noexcept -> rhi::descriptor_handle;
         [[nodiscard]] auto get_point_sampler_descriptor() const noexcept -> rhi::descriptor_handle;
+        [[nodiscard]] auto get_linear_clamp_sampler_descriptor() const noexcept -> rhi::descriptor_handle;
+        [[nodiscard]] auto get_point_clamp_sampler_descriptor() const noexcept -> rhi::descriptor_handle;
         [[nodiscard]] auto get_shadow_comparison_sampler_descriptor() const noexcept -> rhi::descriptor_handle;
 
         void clear_staging_buffers();
@@ -203,9 +207,13 @@ namespace tempest::render_system
         flat_unordered_map<guid, texture_entry> _textures;
         rhi::sampler_handle _linear_sampler{};
         rhi::sampler_handle _point_sampler{};
+        rhi::sampler_handle _linear_clamp_sampler{};
+        rhi::sampler_handle _point_clamp_sampler{};
         rhi::sampler_handle _shadow_comparison_sampler{};
         rhi::descriptor_handle _linear_sampler_descriptor{};
         rhi::descriptor_handle _point_sampler_descriptor{};
+        rhi::descriptor_handle _linear_clamp_sampler_descriptor{};
+        rhi::descriptor_handle _point_clamp_sampler_descriptor{};
         rhi::descriptor_handle _shadow_comparison_sampler_descriptor{};
 
         // Dynamic Upload Buffers
