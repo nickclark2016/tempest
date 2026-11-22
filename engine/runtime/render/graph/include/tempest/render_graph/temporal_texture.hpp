@@ -3,48 +3,44 @@
 
 #include <tempest/algorithm.hpp>
 #include <tempest/api.hpp>
-#include <tempest/inplace_vector.hpp>
 #include <tempest/render_graph/types.hpp>
 #include <tempest/rhi.hpp>
 #include <tempest/span.hpp>
 #include <tempest/utility.hpp>
+#include <tempest/vector.hpp>
 
 namespace tempest::render_graph
 {
     /// \brief Container holding extracted GPU resources from a temporal texture for safe retirement handover.
     struct temporal_resources
     {
-        inplace_vector<rhi::texture_handle, max_temporal_slots> textures{};
-        inplace_vector<rhi::texture_view_handle, max_temporal_slots> views{};
-        inplace_vector<rhi::descriptor_handle, max_temporal_slots> sampled_descriptors{};
+        vector<rhi::texture_handle> textures{};
+        vector<rhi::texture_view_handle> views{};
+        vector<rhi::descriptor_handle> sampled_descriptors{};
+        vector<rhi::descriptor_handle> storage_descriptors{};
     };
 
     /// \brief Persistent, double/multi-buffered GPU texture container for temporal accumulation and history.
     ///
-    /// Manages K physical texture allocations (where K = history_count + 1) in a ring buffer.
+    /// Manages K physical texture allocations (where K = max(history_count + 1, min_slots)) in a ring buffer.
     /// Resources persist across render_graph::reset() calls and are automatically swapped upon execution.
     class TEMPEST_API temporal_texture
     {
       public:
-        temporal_texture() = default;
-        ~temporal_texture() = default;
+        temporal_texture(rhi::device& dev, const temporal_texture_desc& desc, uint32_t surface_width,
+                         uint32_t surface_height, uint32_t min_slots = 2);
 
         temporal_texture(const temporal_texture&) = delete;
-        temporal_texture& operator=(const temporal_texture&) = delete;
         temporal_texture(temporal_texture&&) noexcept = default;
-        temporal_texture& operator=(temporal_texture&&) noexcept = default;
+        ~temporal_texture() = default;
 
-        /// \brief Allocate K physical GPU textures and default views according to the descriptor.
-        /// \param dev The RHI device used for GPU memory allocations.
-        /// \param desc Descriptor specifying texture format, dimensions/scaling, and history depth.
-        /// \param surface_width Current surface/window width for relative texture sizing.
-        /// \param surface_height Current surface/window height for relative texture sizing.
-        /// \return True on successful allocation of all physical slots.
-        auto init(rhi::device& dev, const temporal_texture_desc& desc, uint32_t surface_width, uint32_t surface_height)
-            -> bool;
+        auto operator=(const temporal_texture&) -> temporal_texture& = delete;
+        auto operator=(temporal_texture&&) noexcept -> temporal_texture& = default;
 
-        /// \brief Reallocate physical GPU textures on viewport/surface resize and invalidate history.
-        auto on_resize(rhi::device& dev, uint32_t surface_width, uint32_t surface_height) -> void;
+        /// \brief Reallocate physical GPU textures on viewport/surface resize, invalidate history, and return old
+        /// resources for deferred retirement.
+        [[nodiscard]] auto on_resize(rhi::device& dev, uint32_t surface_width, uint32_t surface_height)
+            -> temporal_resources;
 
         /// \brief Destroy all allocated GPU texture and view resources.
         auto release(rhi::device& dev) -> void;
@@ -56,12 +52,25 @@ namespace tempest::render_graph
                 .textures = tempest::move(_textures),
                 .views = tempest::move(_views),
                 .sampled_descriptors = tempest::move(_sampled_descriptors),
+                .storage_descriptors = tempest::move(_mip_storage_descriptors),
             };
+            for (const auto& mip_view : _mip_views)
+            {
+                res.views.push_back(mip_view);
+            }
+            for (const auto& mip_desc : _mip_sampled_descriptors)
+            {
+                res.sampled_descriptors.push_back(mip_desc);
+            }
             _textures.clear();
             _views.clear();
+            _mip_views.clear();
             _sampled_descriptors.clear();
+            _mip_sampled_descriptors.clear();
+            _mip_storage_descriptors.clear();
             _current_slot = 0;
             _valid_history_frames = 0;
+            _mip_count = 0;
             return res;
         }
 
@@ -92,8 +101,7 @@ namespace tempest::render_graph
                 return;
             }
             _current_slot = static_cast<uint32_t>((_current_slot + 1) % _textures.size());
-            _valid_history_frames =
-                tempest::min(_valid_history_frames + 1, static_cast<uint32_t>(_desc.history_count));
+            _valid_history_frames = tempest::min(_valid_history_frames + 1U, _desc.history_count);
         }
 
         /// \brief Access physical texture handle for current write target (Frame N).
@@ -178,6 +186,56 @@ namespace tempest::render_graph
             return _desc;
         }
 
+        /// \brief Access single-level mip-0 attachment view for current write target (Frame N).
+        [[nodiscard]] auto get_write_attachment_view() const noexcept -> rhi::texture_view_handle
+        {
+            return get_write_mip_view(0);
+        }
+
+        /// \brief Access single-level view for a specific mip of the current write target (Frame N).
+        [[nodiscard]] auto get_write_mip_view(uint32_t mip) const noexcept -> rhi::texture_view_handle
+        {
+            if (_textures.empty() || mip >= _mip_count)
+            {
+                return rhi::texture_view_handle{};
+            }
+            if (_mip_count <= 1)
+            {
+                return _views[_current_slot];
+            }
+            return _mip_views[_current_slot * _mip_count + mip];
+        }
+
+        /// \brief Access per-mip sampled image descriptor for a specific mip of the current write target (Frame N).
+        [[nodiscard]] auto get_write_mip_sampled_descriptor(uint32_t mip) const noexcept -> rhi::descriptor_handle
+        {
+            if (_sampled_descriptors.empty() || mip >= _mip_count)
+            {
+                return rhi::descriptor_handle{};
+            }
+            if (_mip_count <= 1)
+            {
+                return _sampled_descriptors[_current_slot];
+            }
+            return _mip_sampled_descriptors[_current_slot * _mip_count + mip];
+        }
+
+        /// \brief Access per-mip storage image descriptor for a specific mip of the current write target (Frame N).
+        [[nodiscard]] auto get_write_mip_storage_descriptor(uint32_t mip) const noexcept -> rhi::descriptor_handle
+        {
+            if (_mip_storage_descriptors.empty() || mip >= _mip_count)
+            {
+                return rhi::descriptor_handle{};
+            }
+            return _mip_storage_descriptors[_current_slot * _mip_count + mip];
+        }
+
+        /// \brief Query the number of mip levels allocated per slot.
+        [[nodiscard]] auto get_mip_count() const noexcept -> uint32_t
+        {
+            return _mip_count;
+        }
+
         /// \brief Check if physical resources are currently allocated.
         [[nodiscard]] auto is_allocated() const noexcept -> bool
         {
@@ -188,10 +246,19 @@ namespace tempest::render_graph
         temporal_texture_desc _desc{};
         uint32_t _current_slot{0};
         uint32_t _valid_history_frames{0};
+        uint32_t _mip_count{0};
+        uint32_t _min_slots{2};
 
-        inplace_vector<rhi::texture_handle, max_temporal_slots> _textures{};
-        inplace_vector<rhi::texture_view_handle, max_temporal_slots> _views{};
-        inplace_vector<rhi::descriptor_handle, max_temporal_slots> _sampled_descriptors{};
+        vector<rhi::texture_handle> _textures{};
+        vector<rhi::texture_view_handle> _views{};
+        vector<rhi::texture_view_handle> _mip_views{};
+        vector<rhi::descriptor_handle> _sampled_descriptors{};
+        vector<rhi::descriptor_handle> _mip_sampled_descriptors{};
+        vector<rhi::descriptor_handle> _mip_storage_descriptors{};
+
+        /// \brief Allocate K physical GPU textures and views according to the descriptor.
+        auto _init(rhi::device& dev, const temporal_texture_desc& desc, uint32_t surface_width, uint32_t surface_height,
+                   uint32_t min_slots) -> bool;
     };
 } // namespace tempest::render_graph
 

@@ -1040,4 +1040,70 @@ namespace tempest::render_graph
         EXPECT_EQ(allocator.get_texture_pool_count(), 0U);
         EXPECT_EQ(allocator.get_retired_texture_pool_count(), 0U);
     }
+
+    /// @brief Verifies that mipped transient textures allocate distinct mip-0 attachment views and per-mip
+    ///        sampled/storage descriptors, and clean up all views and descriptors on release_all.
+    TEST(transient_allocator_test, mipped_texture_per_mip_views_and_descriptors)
+    {
+        // Setup: Mock device and transient allocator with a 4-mip texture
+        auto dev = mock_device{};
+        auto allocator = transient_allocator{};
+        allocator.set_frames_in_flight(1);
+
+        const auto textures = vector<registered_texture>{
+            init_list,
+            registered_texture{
+                .id = 0,
+                .desc =
+                    rg_texture_desc{
+                        .size = rg_texture_size::absolute(512, 512),
+                        .format = rhi::data_format::r32_float,
+                        .usage = rhi::texture_usage::color_attachment | rhi::texture_usage::sampled |
+                                 rhi::texture_usage::storage,
+                        .mip_levels = 4,
+                        .name = "MippedTransient",
+                    },
+                .is_imported = false,
+            },
+        };
+
+        auto lifetimes = flat_unordered_map<uint32_t, resource_lifetime>{};
+        lifetimes[0] = resource_lifetime{.first_pass = 0, .last_pass = 0};
+
+        const auto dag = compiled_dag{
+            .sorted_pass_indices = vector<uint32_t>{init_list, 0U},
+            .resolved_texture_aliases = {},
+            .resolved_buffer_aliases = {},
+            .texture_lifetimes = tempest::move(lifetimes),
+            .buffer_lifetimes = {},
+        };
+
+        // Act: Allocate mipped transient texture
+        allocator.set_frame_slot(0);
+        allocator.allocate(dev, dag, textures, {}, 512, 512);
+
+        const auto* alloc = allocator.get_texture(0);
+
+        // Assert: Distinct attachment_view vs default_view, and 4 per-mip views + sampled/storage descriptors
+        ASSERT_NE(alloc, nullptr);
+        EXPECT_NE(alloc->default_view.handle, 0U);
+        EXPECT_NE(alloc->attachment_view.handle, 0U);
+        EXPECT_NE(alloc->default_view.handle, alloc->attachment_view.handle);
+        EXPECT_EQ(alloc->mip_views.size(), 4U);
+        EXPECT_EQ(alloc->mip_sampled_descriptors.size(), 4U);
+        EXPECT_EQ(alloc->mip_storage_descriptors.size(), 4U);
+        EXPECT_EQ(alloc->attachment_view.handle, alloc->mip_views[0].handle);
+        EXPECT_EQ(alloc->storage_descriptor.index, alloc->mip_storage_descriptors[0].index);
+
+        for (uint32_t mip = 0; mip < 4; ++mip)
+        {
+            EXPECT_NE(alloc->mip_views[mip].handle, 0U);
+            EXPECT_NE(alloc->mip_sampled_descriptors[mip].index, ~0U);
+            EXPECT_NE(alloc->mip_storage_descriptors[mip].index, ~0U);
+        }
+
+        // Teardown: Clean release destroys all textures and views
+        allocator.release_all(dev);
+        EXPECT_EQ(dev.created_textures, dev.destroyed_textures);
+    }
 } // namespace tempest::render_graph

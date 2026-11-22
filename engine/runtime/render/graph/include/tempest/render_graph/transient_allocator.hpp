@@ -21,8 +21,12 @@ namespace tempest::render_graph
     {
         rhi::texture_handle handle{};
         rhi::texture_view_handle view{};
+        rhi::texture_view_handle attachment_view{};
         rhi::descriptor_handle sampled_descriptor{};
         rhi::descriptor_handle storage_descriptor{};
+        vector<rhi::texture_view_handle> mip_views{};
+        vector<rhi::descriptor_handle> mip_sampled_descriptors{};
+        vector<rhi::descriptor_handle> mip_storage_descriptors{};
         rhi::texture_desc desc{};
         bool is_surface_relative = false;
         bool in_use_this_frame = false;
@@ -46,8 +50,12 @@ namespace tempest::render_graph
     {
         rhi::texture_handle handle{};
         rhi::texture_view_handle default_view{};
+        rhi::texture_view_handle attachment_view{};
         rhi::descriptor_handle sampled_descriptor{};
         rhi::descriptor_handle storage_descriptor{};
+        vector<rhi::texture_view_handle> mip_views{};
+        vector<rhi::descriptor_handle> mip_sampled_descriptors{};
+        vector<rhi::descriptor_handle> mip_storage_descriptors{};
         resolved_size size{};
         rhi::data_format format = rhi::data_format::unknown;
     };

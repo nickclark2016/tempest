@@ -306,7 +306,8 @@ namespace tempest::render_graph
                 return 0;
             }
 
-            auto signal_semaphore([[maybe_unused]] rhi::semaphore_handle semaphore, [[maybe_unused]] uint64_t value) -> void override
+            auto signal_semaphore([[maybe_unused]] rhi::semaphore_handle semaphore, [[maybe_unused]] uint64_t value)
+                -> void override
             {
             }
 
@@ -451,28 +452,21 @@ namespace tempest::render_graph
     {
         // Setup: Create mock device and flight_texture
         auto dev = mock_flight_device{};
-        auto tex = flight_texture{};
 
-        EXPECT_FALSE(tex.is_allocated());
-        EXPECT_EQ(tex.get_slot_count(), 0U);
+        const auto desc = flight_texture_desc{
+            .desc =
+                rg_texture_desc{
+                    .size = rg_texture_size::absolute(2048, 2048),
+                    .format = rhi::data_format::depth32_float,
+                    .usage = rhi::texture_usage::depth_stencil_attachment | rhi::texture_usage::sampled,
+                    .name = "ShadowMapFlight",
+                },
+            .flight_slots = 3,
+        };
 
-        // Act: Initialize flight_texture with 3 flight slots
-        const auto ok = tex.init(dev,
-                                 flight_texture_desc{
-                                     .desc =
-                                         rg_texture_desc{
-                                             .size = rg_texture_size::absolute(2048, 2048),
-                                             .format = rhi::data_format::depth32_float,
-                                             .usage = rhi::texture_usage::depth_stencil_attachment |
-                                                      rhi::texture_usage::sampled,
-                                             .name = "ShadowMapFlight",
-                                         },
-                                     .flight_slots = 3,
-                                 },
-                                 2048, 2048);
+        auto tex = flight_texture{dev, desc, 2048, 2048};
 
         // Assert: Verify allocations and slot mapping
-        EXPECT_TRUE(ok);
         EXPECT_TRUE(tex.is_allocated());
         EXPECT_EQ(tex.get_slot_count(), 3U);
 
@@ -508,19 +502,18 @@ namespace tempest::render_graph
     {
         // Setup: Initialize flight_texture with 2 slots
         auto dev = mock_flight_device{};
-        auto tex = flight_texture{};
 
-        tex.init(dev,
-                 flight_texture_desc{
-                     .desc =
-                         rg_texture_desc{
-                             .size = rg_texture_size::absolute(1024, 1024),
-                             .format = rhi::data_format::rgba8_unorm,
-                             .usage = rhi::texture_usage::color_attachment | rhi::texture_usage::sampled,
-                         },
-                     .flight_slots = 2,
-                 },
-                 1024, 1024);
+        const auto desc = flight_texture_desc{
+            .desc =
+                rg_texture_desc{
+                    .size = rg_texture_size::absolute(1024, 1024),
+                    .format = rhi::data_format::rgba8_unorm,
+                    .usage = rhi::texture_usage::color_attachment | rhi::texture_usage::sampled,
+                },
+            .flight_slots = 2,
+        };
+
+        auto tex = flight_texture{dev, desc, 1024, 1024};
 
         ASSERT_TRUE(tex.is_allocated());
         const auto saved_t0 = tex.get_texture(0);
@@ -552,20 +545,18 @@ namespace tempest::render_graph
         // Setup: Create device, context, flight texture with 2 slots, and render graph
         auto dev = mock_flight_device{};
         auto ctx = test_context{};
-        auto tex = flight_texture{};
+        const auto desc = flight_texture_desc{
+            .desc =
+                rg_texture_desc{
+                    .size = rg_texture_size::absolute(2048, 2048),
+                    .format = rhi::data_format::depth32_float,
+                    .usage = rhi::texture_usage::depth_stencil_attachment | rhi::texture_usage::sampled,
+                    .name = "DirectionalShadowMap",
+                },
+            .flight_slots = 2,
+        };
 
-        tex.init(dev,
-                 flight_texture_desc{
-                     .desc =
-                         rg_texture_desc{
-                             .size = rg_texture_size::absolute(2048, 2048),
-                             .format = rhi::data_format::depth32_float,
-                             .usage = rhi::texture_usage::depth_stencil_attachment | rhi::texture_usage::sampled,
-                             .name = "DirectionalShadowMap",
-                         },
-                     .flight_slots = 2,
-                 },
-                 2048, 2048);
+        auto tex = flight_texture{dev, desc, 2048, 2048};
 
         auto graph = render_graph{ctx.jobs, 2048, 2048};
 
@@ -578,14 +569,13 @@ namespace tempest::render_graph
         const auto& shadow_pass_node = graph.add_graphics_pass<shadow_data>(
             "ShadowPass",
             [&tex](pass_builder& builder, shadow_data& data) {
-                data.shadow_atlas =
-                    builder.set_flight_depth_stencil_attachment(rg_flight_depth_stencil_attachment{
-                        .texture = tex,
-                        .flight_slot = 0,
-                        .depth_load_op = rhi::load_op::clear,
-                        .depth_store_op = rhi::store_op::store,
-                        .clear_value = {.depth = 0.0F, .stencil = 0},
-                    });
+                data.shadow_atlas = builder.set_flight_depth_stencil_attachment(rg_flight_depth_stencil_attachment{
+                    .texture = tex,
+                    .flight_slot = 0,
+                    .depth_load_op = rhi::load_op::clear,
+                    .depth_store_op = rhi::store_op::store,
+                    .clear_value = {.depth = 0.0F, .stencil = 0},
+                });
             },
             []([[maybe_unused]] const shadow_data& data, [[maybe_unused]] pass_execution_context& exec_ctx,
                [[maybe_unused]] rhi::command_list& cmd) {});
@@ -627,20 +617,19 @@ namespace tempest::render_graph
         // Setup: Create device, context, flight texture, and render graph
         auto dev = mock_flight_device{};
         auto ctx = test_context{};
-        auto tex = flight_texture{};
 
-        tex.init(dev,
-                 flight_texture_desc{
-                     .desc =
-                         rg_texture_desc{
-                             .size = rg_texture_size::absolute(1920, 1080),
-                             .format = rhi::data_format::rgba16_float,
-                             .usage = rhi::texture_usage::color_attachment | rhi::texture_usage::sampled,
-                             .name = "ColorTargetFlight",
-                         },
-                     .flight_slots = 2,
-                 },
-                 1920, 1080);
+        const auto desc = flight_texture_desc{
+            .desc =
+                rg_texture_desc{
+                    .size = rg_texture_size::absolute(1920, 1080),
+                    .format = rhi::data_format::rgba16_float,
+                    .usage = rhi::texture_usage::color_attachment | rhi::texture_usage::sampled,
+                    .name = "ColorTargetFlight",
+                },
+            .flight_slots = 2,
+        };
+
+        auto tex = flight_texture{dev, desc, 1920, 1080};
 
         auto graph = render_graph{ctx.jobs, 1920, 1080};
 

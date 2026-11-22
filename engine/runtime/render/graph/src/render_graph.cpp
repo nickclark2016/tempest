@@ -75,6 +75,26 @@ namespace tempest::render_graph
         return invalid_descriptor_index;
     }
 
+    auto pass_execution_context::get_texture_mip_descriptor(rg_texture_id tex, uint32_t mip) const -> uint32_t
+    {
+        if (_graph)
+        {
+            const auto* alloc = _graph->get_physical_texture(tex.id);
+            if (alloc)
+            {
+                if (mip < alloc->mip_sampled_descriptors.size())
+                {
+                    return alloc->mip_sampled_descriptors[mip].index;
+                }
+                if (mip == 0 && alloc->mip_sampled_descriptors.empty())
+                {
+                    return alloc->sampled_descriptor.index;
+                }
+            }
+        }
+        return invalid_descriptor_index;
+    }
+
     auto pass_execution_context::get_storage_texture_descriptor(rg_texture_id tex) const -> uint32_t
     {
         if (_graph)
@@ -83,6 +103,26 @@ namespace tempest::render_graph
             if (alloc)
             {
                 return alloc->storage_descriptor.index;
+            }
+        }
+        return invalid_descriptor_index;
+    }
+
+    auto pass_execution_context::get_storage_texture_mip_descriptor(rg_texture_id tex, uint32_t mip) const -> uint32_t
+    {
+        if (_graph)
+        {
+            const auto* alloc = _graph->get_physical_texture(tex.id);
+            if (alloc)
+            {
+                if (mip < alloc->mip_storage_descriptors.size())
+                {
+                    return alloc->mip_storage_descriptors[mip].index;
+                }
+                if (mip == 0 && alloc->mip_storage_descriptors.empty())
+                {
+                    return alloc->storage_descriptor.index;
+                }
             }
         }
         return invalid_descriptor_index;
@@ -263,7 +303,7 @@ namespace tempest::render_graph
         _graph->track_temporal_resource(attachment.texture.get());
 
         const auto write_h = attachment.texture->get_write_texture();
-        const auto write_v = attachment.texture->get_write_view();
+        const auto write_v = attachment.texture->get_write_attachment_view();
         const auto write_desc = attachment.texture->get_write_sampled_descriptor();
         const auto imported_id = import_texture(write_h, write_v, rhi::image_layout::undefined, write_desc,
                                                 attachment.texture->get_desc().desc);
@@ -285,7 +325,7 @@ namespace tempest::render_graph
         _graph->track_temporal_resource(attachment.texture.get());
 
         const auto write_h = attachment.texture->get_write_texture();
-        const auto write_v = attachment.texture->get_write_view();
+        const auto write_v = attachment.texture->get_write_attachment_view();
         const auto write_desc = attachment.texture->get_write_sampled_descriptor();
         const auto imported_id = import_texture(write_h, write_v, rhi::image_layout::undefined, write_desc,
                                                 attachment.texture->get_desc().desc);

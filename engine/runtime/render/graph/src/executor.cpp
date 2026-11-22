@@ -159,8 +159,11 @@ namespace tempest::render_graph
                         const auto* tex_alloc = trans_alloc->get_texture(access.texture.id);
                         if (tex_alloc != nullptr)
                         {
+                            const auto attach_view = tex_alloc->attachment_view.handle != 0
+                                                         ? tex_alloc->attachment_view
+                                                         : tex_alloc->default_view;
                             color_attachments.push_back(rhi::color_attachment{
-                                .view = tex_alloc->default_view,
+                                .view = attach_view,
                                 .load_op = access.load_op,
                                 .store_op = access.store_op,
                                 .clear_value = access.clear_color,
@@ -174,8 +177,11 @@ namespace tempest::render_graph
                         const auto* tex_alloc = trans_alloc->get_texture(access.texture.id);
                         if (tex_alloc != nullptr)
                         {
+                            const auto attach_view = tex_alloc->attachment_view.handle != 0
+                                                         ? tex_alloc->attachment_view
+                                                         : tex_alloc->default_view;
                             depth_attachment = rhi::depth_stencil_attachment{
-                                .view = tex_alloc->default_view,
+                                .view = attach_view,
                                 .depth_load_op = access.load_op,
                                 .depth_store_op = access.store_op,
                                 .stencil_load_op = rhi::load_op::dont_care,

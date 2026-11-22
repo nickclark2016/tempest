@@ -26,22 +26,14 @@ namespace tempest::render_graph
     class TEMPEST_API flight_texture
     {
       public:
-        flight_texture() = default;
-        ~flight_texture() = default;
+        flight_texture(rhi::device& dev, const flight_texture_desc& desc, uint32_t surface_width, uint32_t surface_height);
 
         flight_texture(const flight_texture&) = delete;
-        flight_texture& operator=(const flight_texture&) = delete;
         flight_texture(flight_texture&&) noexcept = default;
-        flight_texture& operator=(flight_texture&&) noexcept = default;
+        ~flight_texture() = default;
 
-        /// \brief Allocate K physical GPU textures and views according to the descriptor.
-        /// \param dev The RHI device used for GPU memory allocations.
-        /// \param desc Descriptor specifying texture format, dimensions/scaling, and flight slot count.
-        /// \param surface_width Current surface/window width for relative texture sizing.
-        /// \param surface_height Current surface/window height for relative texture sizing.
-        /// \return True on successful allocation of all physical slots.
-        auto init(rhi::device& dev, const flight_texture_desc& desc, uint32_t surface_width, uint32_t surface_height)
-            -> bool;
+        auto operator=(const flight_texture&) -> flight_texture& = delete;
+        auto operator=(flight_texture&&) noexcept -> flight_texture& = default;
 
         /// \brief Reallocate physical GPU textures on viewport/surface resize.
         auto on_resize(rhi::device& dev, uint32_t surface_width, uint32_t surface_height) -> void;
@@ -132,9 +124,18 @@ namespace tempest::render_graph
       private:
         flight_texture_desc _desc{};
 
-        inplace_vector<rhi::texture_handle, max_flight_slots> _textures{};
-        inplace_vector<rhi::texture_view_handle, max_flight_slots> _views{};
-        inplace_vector<rhi::descriptor_handle, max_flight_slots> _sampled_descriptors{};
+        inplace_vector<rhi::texture_handle, max_flight_slots> _textures;
+        inplace_vector<rhi::texture_view_handle, max_flight_slots> _views;
+        inplace_vector<rhi::descriptor_handle, max_flight_slots> _sampled_descriptors;
+
+        /// \brief Allocate K physical GPU textures and views according to the descriptor.
+        /// \param dev The RHI device used for GPU memory allocations.
+        /// \param desc Descriptor specifying texture format, dimensions/scaling, and flight slot count.
+        /// \param surface_width Current surface/window width for relative texture sizing.
+        /// \param surface_height Current surface/window height for relative texture sizing.
+        /// \return True on successful allocation of all physical slots.
+        auto _init(rhi::device& dev, const flight_texture_desc& desc, uint32_t surface_width, uint32_t surface_height)
+            -> bool;
     };
 } // namespace tempest::render_graph
 

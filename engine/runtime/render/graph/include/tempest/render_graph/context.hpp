@@ -24,7 +24,9 @@ namespace tempest::render_graph
         [[nodiscard]] auto get_buffer(rg_buffer_id buf) const -> rhi::buffer_handle;
         [[nodiscard]] auto get_buffer_device_address(rg_buffer_id buf) const -> uint64_t;
         [[nodiscard]] auto get_texture_descriptor(rg_texture_id tex) const -> uint32_t;
+        [[nodiscard]] auto get_texture_mip_descriptor(rg_texture_id tex, uint32_t mip) const -> uint32_t;
         [[nodiscard]] auto get_storage_texture_descriptor(rg_texture_id tex) const -> uint32_t;
+        [[nodiscard]] auto get_storage_texture_mip_descriptor(rg_texture_id tex, uint32_t mip) const -> uint32_t;
         [[nodiscard]] auto get_resolved_size(rg_texture_id tex) const -> resolved_size;
 
       private:

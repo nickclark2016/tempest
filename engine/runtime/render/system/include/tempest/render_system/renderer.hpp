@@ -517,9 +517,10 @@ namespace tempest::render_system
 
         struct retired_texture_entry
         {
-            inplace_vector<rhi::texture_handle, render_graph::max_temporal_slots> textures{};
-            inplace_vector<rhi::texture_view_handle, render_graph::max_temporal_slots> views{};
-            inplace_vector<rhi::descriptor_handle, render_graph::max_temporal_slots> descriptors{};
+            vector<rhi::texture_handle> textures{};
+            vector<rhi::texture_view_handle> views{};
+            vector<rhi::descriptor_handle> descriptors{};
+            vector<rhi::descriptor_handle> storage_descriptors{};
             inplace_vector<rhi::host_sync_point, 3> required_sync_points{};
         };
 

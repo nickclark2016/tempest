@@ -2,8 +2,42 @@
 
 namespace tempest::render_graph
 {
-    auto flight_texture::init(rhi::device& dev, const flight_texture_desc& desc, uint32_t surface_width,
-                              uint32_t surface_height) -> bool
+    flight_texture::flight_texture(rhi::device& dev, const flight_texture_desc& desc, uint32_t surface_width,
+                                   uint32_t surface_height)
+    {
+        _init(dev, desc, surface_width, surface_height);
+    }
+
+    auto flight_texture::on_resize(rhi::device& dev, uint32_t surface_width, uint32_t surface_height) -> void
+    {
+        if (_desc.desc.size.mode == size_mode::surface_relative)
+        {
+            _init(dev, _desc, surface_width, surface_height);
+        }
+    }
+
+    auto flight_texture::release(rhi::device& dev) -> void
+    {
+        for (auto& _sampled_descriptor : _sampled_descriptors)
+        {
+            if (_sampled_descriptor.index != ~0U)
+            {
+                dev.free_descriptor(rhi::descriptor_type::sampled_image, _sampled_descriptor);
+            }
+        }
+        _sampled_descriptors.clear();
+
+        for (size_t tex_idx = 0; tex_idx < _views.size(); ++tex_idx)
+        {
+            dev.destroy_texture_view(_views[tex_idx]);
+            dev.destroy_texture(_textures[tex_idx]);
+        }
+        _views.clear();
+        _textures.clear();
+    }
+
+    auto flight_texture::_init(rhi::device& dev, const flight_texture_desc& desc, uint32_t surface_width,
+                               uint32_t surface_height) -> bool
     {
         release(dev);
 
@@ -56,33 +90,5 @@ namespace tempest::render_graph
         }
 
         return !_textures.empty();
-    }
-
-    auto flight_texture::on_resize(rhi::device& dev, uint32_t surface_width, uint32_t surface_height) -> void
-    {
-        if (_desc.desc.size.mode == size_mode::surface_relative)
-        {
-            init(dev, _desc, surface_width, surface_height);
-        }
-    }
-
-    auto flight_texture::release(rhi::device& dev) -> void
-    {
-        for (size_t desc_idx = 0; desc_idx < _sampled_descriptors.size(); ++desc_idx)
-        {
-            if (_sampled_descriptors[desc_idx].index != ~0U)
-            {
-                dev.free_descriptor(rhi::descriptor_type::sampled_image, _sampled_descriptors[desc_idx]);
-            }
-        }
-        _sampled_descriptors.clear();
-
-        for (size_t tex_idx = 0; tex_idx < _views.size(); ++tex_idx)
-        {
-            dev.destroy_texture_view(_views[tex_idx]);
-            dev.destroy_texture(_textures[tex_idx]);
-        }
-        _views.clear();
-        _textures.clear();
     }
 } // namespace tempest::render_graph

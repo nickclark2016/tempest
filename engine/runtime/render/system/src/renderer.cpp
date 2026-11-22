@@ -579,7 +579,8 @@ namespace tempest::render_system
 
     void renderer::enqueue_texture_retirement(render_graph::temporal_resources res)
     {
-        if ((_device == nullptr) || (res.textures.empty() && res.views.empty() && res.sampled_descriptors.empty()))
+        if ((_device == nullptr) || (res.textures.empty() && res.views.empty() && res.sampled_descriptors.empty() &&
+                                     res.storage_descriptors.empty()))
         {
             return;
         }
@@ -588,6 +589,7 @@ namespace tempest::render_system
             .textures = tempest::move(res.textures),
             .views = tempest::move(res.views),
             .descriptors = tempest::move(res.sampled_descriptors),
+            .storage_descriptors = tempest::move(res.storage_descriptors),
         };
 
         // Snapshot current timeline sync points from all execution ports
@@ -635,6 +637,13 @@ namespace tempest::render_system
                         _device->free_descriptor(rhi::descriptor_type::sampled_image, desc);
                     }
                 }
+                for (const auto desc : it->storage_descriptors)
+                {
+                    if (desc.index != ~0U)
+                    {
+                        _device->free_descriptor(rhi::descriptor_type::storage_image, desc);
+                    }
+                }
                 for (const auto view : it->views)
                 {
                     if (view.handle != 0)
@@ -669,6 +678,13 @@ namespace tempest::render_system
                     if (desc.index != ~0U)
                     {
                         _device->free_descriptor(rhi::descriptor_type::sampled_image, desc);
+                    }
+                }
+                for (const auto desc : it.storage_descriptors)
+                {
+                    if (desc.index != ~0U)
+                    {
+                        _device->free_descriptor(rhi::descriptor_type::storage_image, desc);
                     }
                 }
                 for (const auto view : it.views)

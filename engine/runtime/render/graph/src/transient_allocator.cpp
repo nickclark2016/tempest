@@ -2,6 +2,44 @@
 
 namespace tempest::render_graph
 {
+    namespace
+    {
+        void destroy_pooled_texture(rhi::device& dev, const pooled_texture& pooled)
+        {
+            if (pooled.sampled_descriptor.index != ~0U)
+            {
+                dev.free_descriptor(rhi::descriptor_type::sampled_image, pooled.sampled_descriptor);
+            }
+            for (const auto& mip_sampled : pooled.mip_sampled_descriptors)
+            {
+                if (mip_sampled.index != ~0U)
+                {
+                    dev.free_descriptor(rhi::descriptor_type::sampled_image, mip_sampled);
+                }
+            }
+            if (pooled.mip_storage_descriptors.empty() && pooled.storage_descriptor.index != ~0U)
+            {
+                dev.free_descriptor(rhi::descriptor_type::storage_image, pooled.storage_descriptor);
+            }
+            for (const auto& mip_storage : pooled.mip_storage_descriptors)
+            {
+                if (mip_storage.index != ~0U)
+                {
+                    dev.free_descriptor(rhi::descriptor_type::storage_image, mip_storage);
+                }
+            }
+            for (const auto& mip_view : pooled.mip_views)
+            {
+                if (mip_view.handle != 0)
+                {
+                    dev.destroy_texture_view(mip_view);
+                }
+            }
+            dev.destroy_texture_view(pooled.view);
+            dev.destroy_texture(pooled.handle);
+        }
+    } // namespace
+
     void transient_allocator::allocate(rhi::device& dev, const compiled_dag& dag,
                                        span<const registered_texture> textures, span<const registered_buffer> buffers,
                                        uint32_t surface_width, uint32_t surface_height)
@@ -73,6 +111,7 @@ namespace tempest::render_graph
                 _active_textures[tex_id] = physical_texture_allocation{
                     .handle = reg_tex.imported_handle,
                     .default_view = reg_tex.imported_view,
+                    .attachment_view = reg_tex.imported_view,
                     .sampled_descriptor = reg_tex.imported_sampled_descriptor,
                     .storage_descriptor = {},
                     .size = reg_tex.desc.size.evaluate(surface_width, surface_height),
@@ -148,42 +187,87 @@ namespace tempest::render_graph
                 _active_textures[tex_id] = physical_texture_allocation{
                     .handle = pooled.handle,
                     .default_view = pooled.view,
+                    .attachment_view = pooled.attachment_view,
                     .sampled_descriptor = pooled.sampled_descriptor,
                     .storage_descriptor = pooled.storage_descriptor,
+                    .mip_views = pooled.mip_views,
+                    .mip_sampled_descriptors = pooled.mip_sampled_descriptors,
+                    .mip_storage_descriptors = pooled.mip_storage_descriptors,
                     .size = res_size,
                     .format = req_desc.format,
                 };
             }
             else
             {
+                const auto mip_count = tempest::max(req_desc.mip_levels, 1U);
                 const auto h = dev.create_texture(req_desc);
                 const auto v = dev.create_texture_view(h, rhi::texture_view_desc{
                                                               .override_format = nullopt,
                                                               .base_mip_level = 0,
-                                                              .mip_level_count = req_desc.mip_levels,
+                                                              .mip_level_count = mip_count,
                                                               .base_array_layer = 0,
                                                               .array_layer_count = req_desc.array_layers,
                                                           });
 
+                const auto allocate_sampled = static_cast<bool>(req_desc.usage & rhi::texture_usage::sampled);
+                const auto allocate_storage = static_cast<bool>(req_desc.usage & rhi::texture_usage::storage);
+
                 auto sampled_desc = rhi::descriptor_handle{};
-                if (static_cast<bool>(req_desc.usage & rhi::texture_usage::sampled))
+                if (allocate_sampled)
                 {
                     sampled_desc = dev.allocate_descriptor(rhi::descriptor_type::sampled_image);
                     dev.write_sampled_image_descriptor(sampled_desc, v, rhi::image_layout::general);
                 }
 
-                auto storage_desc = rhi::descriptor_handle{};
-                if (static_cast<bool>(req_desc.usage & rhi::texture_usage::storage))
+                auto mip_views = vector<rhi::texture_view_handle>{};
+                auto mip_sampled_descriptors = vector<rhi::descriptor_handle>{};
+                auto mip_storage_descriptors = vector<rhi::descriptor_handle>{};
+
+                for (uint32_t mip = 0; mip < mip_count; ++mip)
                 {
-                    storage_desc = dev.allocate_descriptor(rhi::descriptor_type::storage_image);
-                    dev.write_storage_image_descriptor(storage_desc, v, rhi::image_layout::general);
+                    auto target_mip_view = v;
+                    if (mip_count > 1)
+                    {
+                        target_mip_view = dev.create_texture_view(h, rhi::texture_view_desc{
+                                                                         .override_format = nullopt,
+                                                                         .base_mip_level = mip,
+                                                                         .mip_level_count = 1,
+                                                                         .base_array_layer = 0,
+                                                                         .array_layer_count = req_desc.array_layers,
+                                                                     });
+                        mip_views.push_back(target_mip_view);
+
+                        if (allocate_sampled)
+                        {
+                            const auto mip_sampled_desc = dev.allocate_descriptor(rhi::descriptor_type::sampled_image);
+                            dev.write_sampled_image_descriptor(mip_sampled_desc, target_mip_view,
+                                                               rhi::image_layout::general);
+                            mip_sampled_descriptors.push_back(mip_sampled_desc);
+                        }
+                    }
+
+                    if (allocate_storage)
+                    {
+                        const auto mip_storage_desc = dev.allocate_descriptor(rhi::descriptor_type::storage_image);
+                        dev.write_storage_image_descriptor(mip_storage_desc, target_mip_view,
+                                                           rhi::image_layout::general);
+                        mip_storage_descriptors.push_back(mip_storage_desc);
+                    }
                 }
+
+                const auto attachment_view = (mip_count > 1 && !mip_views.empty()) ? mip_views[0] : v;
+                const auto storage_desc =
+                    !mip_storage_descriptors.empty() ? mip_storage_descriptors[0] : rhi::descriptor_handle{};
 
                 _texture_pool.push_back(pooled_texture{
                     .handle = h,
                     .view = v,
+                    .attachment_view = attachment_view,
                     .sampled_descriptor = sampled_desc,
                     .storage_descriptor = storage_desc,
+                    .mip_views = mip_views,
+                    .mip_sampled_descriptors = mip_sampled_descriptors,
+                    .mip_storage_descriptors = mip_storage_descriptors,
                     .desc = req_desc,
                     .is_surface_relative = (reg_tex.desc.size.mode == size_mode::surface_relative),
                     .in_use_this_frame = true,
@@ -194,8 +278,12 @@ namespace tempest::render_graph
                 _active_textures[tex_id] = physical_texture_allocation{
                     .handle = h,
                     .default_view = v,
+                    .attachment_view = attachment_view,
                     .sampled_descriptor = sampled_desc,
                     .storage_descriptor = storage_desc,
+                    .mip_views = tempest::move(mip_views),
+                    .mip_sampled_descriptors = tempest::move(mip_sampled_descriptors),
+                    .mip_storage_descriptors = tempest::move(mip_storage_descriptors),
                     .size = res_size,
                     .format = req_desc.format,
                 };
@@ -339,16 +427,7 @@ namespace tempest::render_graph
         {
             if (p.flight_slot == _frame_slot)
             {
-                if (p.sampled_descriptor.index != ~0U)
-                {
-                    dev.free_descriptor(rhi::descriptor_type::sampled_image, p.sampled_descriptor);
-                }
-                if (p.storage_descriptor.index != ~0U)
-                {
-                    dev.free_descriptor(rhi::descriptor_type::storage_image, p.storage_descriptor);
-                }
-                dev.destroy_texture_view(p.view);
-                dev.destroy_texture(p.handle);
+                destroy_pooled_texture(dev, p);
             }
             else
             {
@@ -385,16 +464,7 @@ namespace tempest::render_graph
 
                     if (should_evict)
                     {
-                        if (p.sampled_descriptor.index != ~0U)
-                        {
-                            dev.free_descriptor(rhi::descriptor_type::sampled_image, p.sampled_descriptor);
-                        }
-                        if (p.storage_descriptor.index != ~0U)
-                        {
-                            dev.free_descriptor(rhi::descriptor_type::storage_image, p.storage_descriptor);
-                        }
-                        dev.destroy_texture_view(p.view);
-                        dev.destroy_texture(p.handle);
+                        destroy_pooled_texture(dev, p);
                     }
                     else
                     {
@@ -446,31 +516,13 @@ namespace tempest::render_graph
     {
         for (const auto& p : _texture_pool)
         {
-            if (p.sampled_descriptor.index != ~0U)
-            {
-                dev.free_descriptor(rhi::descriptor_type::sampled_image, p.sampled_descriptor);
-            }
-            if (p.storage_descriptor.index != ~0U)
-            {
-                dev.free_descriptor(rhi::descriptor_type::storage_image, p.storage_descriptor);
-            }
-            dev.destroy_texture_view(p.view);
-            dev.destroy_texture(p.handle);
+            destroy_pooled_texture(dev, p);
         }
         _texture_pool.clear();
 
         for (const auto& p : _retired_textures)
         {
-            if (p.sampled_descriptor.index != ~0U)
-            {
-                dev.free_descriptor(rhi::descriptor_type::sampled_image, p.sampled_descriptor);
-            }
-            if (p.storage_descriptor.index != ~0U)
-            {
-                dev.free_descriptor(rhi::descriptor_type::storage_image, p.storage_descriptor);
-            }
-            dev.destroy_texture_view(p.view);
-            dev.destroy_texture(p.handle);
+            destroy_pooled_texture(dev, p);
         }
         _retired_textures.clear();
 

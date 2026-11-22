@@ -306,7 +306,8 @@ namespace tempest::render_graph
                 return 0;
             }
 
-            auto signal_semaphore([[maybe_unused]] rhi::semaphore_handle semaphore, [[maybe_unused]] uint64_t value) -> void override
+            auto signal_semaphore([[maybe_unused]] rhi::semaphore_handle semaphore, [[maybe_unused]] uint64_t value)
+                -> void override
             {
             }
 
@@ -444,7 +445,6 @@ namespace tempest::render_graph
     TEST(temporal_texture_test, initialization_and_indexing)
     {
         auto dev = mock_temporal_device{};
-        auto tex = temporal_texture{};
 
         const auto desc = temporal_texture_desc{
             .desc =
@@ -456,7 +456,8 @@ namespace tempest::render_graph
             .history_count = 2, // 3 physical slots
         };
 
-        EXPECT_TRUE(tex.init(dev, desc, 1920, 1080));
+        auto tex = temporal_texture{dev, desc, 1920, 1080};
+
         EXPECT_EQ(tex.get_all_textures().size(), 3U);
         EXPECT_EQ(tex.get_all_views().size(), 3U);
         EXPECT_EQ(tex.get_valid_history_count(), 0U);
@@ -501,7 +502,6 @@ namespace tempest::render_graph
     TEST(temporal_texture_test, pass_builder_temporal_binding)
     {
         auto dev = mock_temporal_device{};
-        auto tex = temporal_texture{};
 
         const auto desc = temporal_texture_desc{
             .desc =
@@ -512,7 +512,8 @@ namespace tempest::render_graph
                 },
             .history_count = 2,
         };
-        tex.init(dev, desc, 1920, 1080);
+
+        auto tex = temporal_texture{dev, desc, 1920, 1080};
 
         auto ctx = test_context{};
         auto rg = render_graph{ctx.jobs, 1920, 1080};
@@ -652,7 +653,6 @@ namespace tempest::render_graph
     TEST(temporal_texture_test, clear_temporal_pass)
     {
         auto dev = mock_temporal_device{};
-        auto tex = temporal_texture{};
 
         const auto desc = temporal_texture_desc{
             .desc =
@@ -663,7 +663,7 @@ namespace tempest::render_graph
                 },
             .history_count = 2,
         };
-        tex.init(dev, desc, 1920, 1080);
+        auto tex = temporal_texture{dev, desc, 1920, 1080};
         tex.swap();
         tex.swap();
         EXPECT_EQ(tex.get_valid_history_count(), 2U);
@@ -687,7 +687,6 @@ namespace tempest::render_graph
     {
         // Setup mock device, temporal depth texture, and render graph
         auto dev = mock_temporal_device{};
-        auto depth_tex = temporal_texture{};
 
         const auto desc = temporal_texture_desc{
             .desc =
@@ -699,7 +698,7 @@ namespace tempest::render_graph
                 },
             .history_count = 1, // 2 slots: write and 1 history frame
         };
-        EXPECT_TRUE(depth_tex.init(dev, desc, 2048, 2048));
+        auto depth_tex = temporal_texture{dev, desc, 2048, 2048};
         EXPECT_EQ(depth_tex.get_all_textures().size(), 2U);
 
         auto ctx = test_context{};
@@ -743,7 +742,6 @@ namespace tempest::render_graph
     {
         // Setup temporal texture with sampled usage
         auto dev = mock_temporal_device{};
-        auto tex = temporal_texture{};
 
         const auto desc = temporal_texture_desc{
             .desc =
@@ -755,7 +753,7 @@ namespace tempest::render_graph
                 },
             .history_count = 1,
         };
-        EXPECT_TRUE(tex.init(dev, desc, 1024, 1024));
+        auto tex = temporal_texture{dev, desc, 1024, 1024};
 
         const auto write_desc = tex.get_write_sampled_descriptor();
         EXPECT_NE(write_desc.index, ~0U);
@@ -773,9 +771,9 @@ namespace tempest::render_graph
         rg.add_graphics_pass<sampled_pass_data>(
             "SamplePass",
             [&tex](pass_builder& builder, sampled_pass_data& data) {
-                const auto imported = builder.import_texture(tex.get_write_texture(), tex.get_write_view(),
-                                                             rhi::image_layout::general,
-                                                             tex.get_write_sampled_descriptor());
+                const auto imported =
+                    builder.import_texture(tex.get_write_texture(), tex.get_write_view(), rhi::image_layout::general,
+                                           tex.get_write_sampled_descriptor());
                 data.sampled_tex = builder.read(imported, rhi::pipeline_stage::fragment, rhi::resource_access::read,
                                                 rhi::image_layout::general);
                 builder.mark_sink();
@@ -799,8 +797,6 @@ namespace tempest::render_graph
     {
         // Setup mock device, temporal color and depth textures, and render graph
         auto dev = mock_temporal_device{};
-        auto color_tex = temporal_texture{};
-        auto depth_tex = temporal_texture{};
 
         const auto color_desc = temporal_texture_desc{
             .desc =
@@ -812,7 +808,8 @@ namespace tempest::render_graph
                 },
             .history_count = 1,
         };
-        EXPECT_TRUE(color_tex.init(dev, color_desc, 800, 600));
+
+        auto color_tex = temporal_texture{dev, color_desc, 800, 600};
 
         const auto depth_desc = temporal_texture_desc{
             .desc =
@@ -824,7 +821,8 @@ namespace tempest::render_graph
                 },
             .history_count = 1,
         };
-        EXPECT_TRUE(depth_tex.init(dev, depth_desc, 800, 600));
+
+        auto depth_tex = temporal_texture{dev, depth_desc, 800, 600};
 
         auto ctx = test_context{};
         auto rg = render_graph{ctx.jobs, 800, 600};
@@ -886,7 +884,6 @@ namespace tempest::render_graph
     {
         // Setup: Allocate temporal_texture with 2 history slots (3 physical slots)
         auto dev = mock_temporal_device{};
-        auto tex = temporal_texture{};
 
         const auto desc = temporal_texture_desc{
             .desc =
@@ -899,7 +896,7 @@ namespace tempest::render_graph
             .history_count = 2,
         };
 
-        ASSERT_TRUE(tex.init(dev, desc, 1920, 1080));
+        auto tex = temporal_texture{dev, desc, 1920, 1080};
         EXPECT_TRUE(tex.is_allocated());
         EXPECT_EQ(tex.get_all_textures().size(), 3U);
         EXPECT_EQ(tex.get_all_views().size(), 3U);
@@ -937,5 +934,82 @@ namespace tempest::render_graph
         EXPECT_EQ(dev.destroyed_textures, 3U);
         EXPECT_EQ(dev.destroyed_views, 3U);
     }
-} // namespace tempest::render_graph
 
+    /// @brief Verifies that mipped temporal textures allocate distinct mip-0 attachment views, full-chain sampled
+    ///        views, and per-mip sampled/storage descriptors, and that on_resize() returns old resources for deferred
+    ///        retirement without synchronous destruction.
+    TEST(temporal_texture_test, mipped_views_descriptors_and_deferred_resize)
+    {
+        // Setup: Allocate a 4-mip temporal_texture with min_slots = 3
+        auto dev = mock_temporal_device{};
+
+        const auto desc = temporal_texture_desc{
+            .desc =
+                rg_texture_desc{
+                    .size = rg_texture_size::surface_relative(1.0F, 1.0F),
+                    .format = rhi::data_format::rgba16_float,
+                    .usage = rhi::texture_usage::sampled | rhi::texture_usage::storage |
+                             rhi::texture_usage::color_attachment,
+                    .mip_levels = 4,
+                    .name = "MippedTemporal",
+                },
+            .history_count = 1,
+        };
+
+        auto tex = temporal_texture{dev, desc, 1280, 720, 3};
+
+        // Assert: 3 slots allocated, distinct full-chain vs mip-0 attachment view, and per-mip descriptors
+        EXPECT_TRUE(tex.is_allocated());
+        EXPECT_EQ(tex.get_all_textures().size(), 3U);
+        EXPECT_EQ(tex.get_mip_count(), 4U);
+        EXPECT_NE(tex.get_write_view().handle, 0U);
+        EXPECT_NE(tex.get_write_attachment_view().handle, 0U);
+        EXPECT_NE(tex.get_write_view().handle, tex.get_write_attachment_view().handle);
+        EXPECT_EQ(tex.get_write_attachment_view().handle, tex.get_write_mip_view(0).handle);
+
+        for (uint32_t mip = 0; mip < 4; ++mip)
+        {
+            EXPECT_NE(tex.get_write_mip_view(mip).handle, 0U);
+            EXPECT_NE(tex.get_write_mip_sampled_descriptor(mip).index, ~0U);
+            EXPECT_NE(tex.get_write_mip_storage_descriptor(mip).index, ~0U);
+        }
+        EXPECT_EQ(tex.get_write_mip_view(4).handle, 0U);
+        EXPECT_EQ(tex.get_write_mip_sampled_descriptor(4).index, ~0U);
+        EXPECT_EQ(tex.get_write_mip_storage_descriptor(4).index, ~0U);
+
+        // Act: Resize returns old resources without destroying them synchronously
+        auto retired = tex.on_resize(dev, 1920, 1080);
+
+        // Assert: Old resources returned for deferred retirement (3 textures, 3*(1+4) views, 3*(1+4) sampled, 3*4 storage)
+        EXPECT_EQ(dev.destroyed_textures, 0U);
+        EXPECT_EQ(dev.destroyed_views, 0U);
+        EXPECT_EQ(retired.textures.size(), 3U);
+        EXPECT_EQ(retired.views.size(), 15U);
+        EXPECT_EQ(retired.sampled_descriptors.size(), 15U);
+        EXPECT_EQ(retired.storage_descriptors.size(), 12U);
+        EXPECT_TRUE(tex.is_allocated());
+        EXPECT_EQ(tex.get_valid_history_count(), 0U);
+
+        // Cleanup retired and active resources
+        for (const auto desc_handle : retired.sampled_descriptors)
+        {
+            dev.free_descriptor(rhi::descriptor_type::sampled_image, desc_handle);
+        }
+        for (const auto desc_handle : retired.storage_descriptors)
+        {
+            dev.free_descriptor(rhi::descriptor_type::storage_image, desc_handle);
+        }
+        for (const auto view_handle : retired.views)
+        {
+            dev.destroy_texture_view(view_handle);
+        }
+        for (const auto tex_handle : retired.textures)
+        {
+            dev.destroy_texture(tex_handle);
+        }
+        tex.release(dev);
+
+        EXPECT_EQ(dev.destroyed_textures, 6U);
+        EXPECT_EQ(dev.destroyed_views, 30U);
+    }
+} // namespace tempest::render_graph
