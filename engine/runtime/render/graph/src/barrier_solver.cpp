@@ -79,10 +79,19 @@ namespace tempest::render_graph
                     auto src_access = rhi::resource_access::none;
 
                     const auto is_cleared_attachment = (access.load_op == rhi::load_op::clear);
+                    const auto persistent_it = _persistent_texture_states.find(handle_val);
 
-                    if (!is_cleared_attachment)
+                    if (is_cleared_attachment)
                     {
-                        const auto persistent_it = _persistent_texture_states.find(handle_val);
+                        // Preserve execution dependency on prior frame's reads/writes (W-A-R hazard prevention)
+                        // while keeping src_layout = undefined to allow content discard on load_op::clear.
+                        if (persistent_it != _persistent_texture_states.end())
+                        {
+                            src_stages = persistent_it->second.stages;
+                        }
+                    }
+                    else
+                    {
                         if (persistent_it != _persistent_texture_states.end())
                         {
                             src_layout = persistent_it->second.layout;

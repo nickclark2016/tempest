@@ -682,12 +682,13 @@ namespace tempest::render_graph
 
         const auto sync = solver.solve(dag, passes, allocator, textures);
 
-        // Assert: Initial transition must be from undefined at top_of_pipe, NOT waiting on fragment
+        // Assert: Initial transition keeps src.layout = undefined and src.access = none (discarding contents),
+        // while preserving persistent src.stages = fragment to prevent a cross-frame W-A-R hazard
         ASSERT_EQ(sync.pass_plans.size(), 1U);
         ASSERT_EQ(sync.pass_plans[0].texture_barriers.size(), 1U);
         const auto& b = sync.pass_plans[0].texture_barriers[0];
         EXPECT_EQ(b.src.layout, rhi::image_layout::undefined);
-        EXPECT_EQ(b.src.stages, rhi::pipeline_stage::top_of_pipe);
+        EXPECT_EQ(b.src.stages, rhi::pipeline_stage::fragment);
         EXPECT_EQ(b.src.access, rhi::resource_access::none);
         EXPECT_EQ(b.dst.layout, rhi::image_layout::general);
         EXPECT_TRUE(static_cast<bool>(b.dst.stages & rhi::pipeline_stage::early_fragment_tests));
@@ -788,5 +789,198 @@ namespace tempest::render_graph
         EXPECT_EQ(b1.dst.layout, rhi::image_layout::general);
         EXPECT_EQ(b1.src.stages, rhi::pipeline_stage::early_fragment_tests | rhi::pipeline_stage::late_fragment_tests);
         EXPECT_EQ(b1.dst.stages, rhi::pipeline_stage::fragment);
+    }
+
+    /// @brief Verifies that clearing a persistent/imported texture across frames preserves the prior frame's
+    ///        pipeline stages in src.stages (preventing a W-A-R hazard) while keeping src.layout = undefined.
+    TEST(barrier_solver_test, cross_frame_clear_preserves_war_execution_dependency)
+    {
+        // Setup: Persistent imported texture shared across two frames
+        auto solver = barrier_solver{};
+        auto dev = mock_test_device{};
+
+        const auto persistent_tex = rhi::texture_handle{.handle = 0x1001};
+        const auto textures = vector<registered_texture>{
+            init_list,
+            registered_texture{
+                .id = 0,
+                .desc =
+                    rg_texture_desc{
+                        .size = rg_texture_size::absolute(1280, 720),
+                        .format = rhi::data_format::rgba16_float,
+                        .usage = rhi::texture_usage::color_attachment | rhi::texture_usage::sampled,
+                        .name = "PersistentHdrTarget",
+                    },
+                .is_imported = true,
+                .imported_handle = persistent_tex,
+                .initial_layout = rhi::image_layout::undefined,
+            },
+        };
+
+        auto lifetimes = flat_unordered_map<uint32_t, resource_lifetime>{};
+        lifetimes[0] = resource_lifetime{.first_pass = 0, .last_pass = 1};
+
+        const auto dag = compiled_dag{
+            .sorted_pass_indices = vector<uint32_t>{init_list, 0U, 1U},
+            .resolved_texture_aliases = {},
+            .resolved_buffer_aliases = {},
+            .texture_lifetimes = tempest::move(lifetimes),
+            .buffer_lifetimes = {},
+        };
+
+        auto allocator = transient_allocator{};
+        allocator.allocate(dev, dag, textures, {}, 1280, 720);
+
+        const auto passes = vector<pass_node>{
+            init_list,
+            pass_node{
+                .name = "WriteClearPass",
+                .pass_index = 0,
+                .queue = queue_type::graphics,
+                .texture_accesses =
+                    vector<texture_access>{
+                        init_list,
+                        texture_access{
+                            .texture = rg_texture_id{.id = 0, .version = 0},
+                            .type = access_type::write,
+                            .stages = rhi::pipeline_stage::attachment_output,
+                            .access = rhi::resource_access::write,
+                            .layout = rhi::image_layout::general,
+                            .load_op = rhi::load_op::clear,
+                            .store_op = rhi::store_op::store,
+                            .attachment = attachment_type::color,
+                        },
+                    },
+            },
+            pass_node{
+                .name = "FragmentSamplePass",
+                .pass_index = 1,
+                .queue = queue_type::graphics,
+                .texture_accesses =
+                    vector<texture_access>{
+                        init_list,
+                        texture_access{
+                            .texture = rg_texture_id{.id = 0, .version = 1},
+                            .type = access_type::read,
+                            .stages = rhi::pipeline_stage::fragment,
+                            .access = rhi::resource_access::read,
+                            .layout = rhi::image_layout::general,
+                        },
+                    },
+            },
+        };
+
+        // Act: Frame 1 writes (clear) then samples in fragment shader
+        const auto sync_frame1 = solver.solve(dag, passes, allocator, textures);
+        ASSERT_EQ(sync_frame1.pass_plans.size(), 2U);
+        ASSERT_EQ(sync_frame1.pass_plans[0].texture_barriers.size(), 1U);
+        EXPECT_EQ(sync_frame1.pass_plans[0].texture_barriers[0].src.stages, rhi::pipeline_stage::top_of_pipe);
+        EXPECT_EQ(sync_frame1.pass_plans[0].texture_barriers[0].src.layout, rhi::image_layout::undefined);
+
+        // Act: Frame 2 clears the same persistent texture again
+        const auto sync_frame2 = solver.solve(dag, passes, allocator, textures);
+
+        // Assert: Frame 2's clear barrier preserves Frame 1's fragment stage as src.stages (W-A-R sync)
+        // while keeping src.layout = undefined and src.access = none
+        ASSERT_EQ(sync_frame2.pass_plans.size(), 2U);
+        ASSERT_EQ(sync_frame2.pass_plans[0].texture_barriers.size(), 1U);
+        const auto& clear_barrier = sync_frame2.pass_plans[0].texture_barriers[0];
+        EXPECT_EQ(clear_barrier.src.layout, rhi::image_layout::undefined);
+        EXPECT_EQ(clear_barrier.src.access, rhi::resource_access::none);
+        EXPECT_EQ(clear_barrier.src.stages, rhi::pipeline_stage::fragment);
+        EXPECT_EQ(clear_barrier.dst.stages, rhi::pipeline_stage::attachment_output);
+        EXPECT_EQ(clear_barrier.dst.layout, rhi::image_layout::general);
+    }
+
+    /// @brief Verifies that clearing a persistent texture after a prior frame's compute read preserves
+    ///        pipeline_stage::compute in src.stages on the graphics queue.
+    TEST(barrier_solver_test, cross_frame_clear_after_compute_read_preserves_war_stages)
+    {
+        // Setup: Persistent texture written as color attachment then read in compute on graphics queue
+        auto solver = barrier_solver{};
+        auto dev = mock_test_device{};
+
+        const auto persistent_tex = rhi::texture_handle{.handle = 0x2002};
+        const auto textures = vector<registered_texture>{
+            init_list,
+            registered_texture{
+                .id = 0,
+                .desc =
+                    rg_texture_desc{
+                        .size = rg_texture_size::absolute(640, 480),
+                        .format = rhi::data_format::rgba16_float,
+                        .usage = rhi::texture_usage::color_attachment | rhi::texture_usage::sampled,
+                        .name = "PersistentComputeReadTarget",
+                    },
+                .is_imported = true,
+                .imported_handle = persistent_tex,
+                .initial_layout = rhi::image_layout::undefined,
+            },
+        };
+
+        auto lifetimes = flat_unordered_map<uint32_t, resource_lifetime>{};
+        lifetimes[0] = resource_lifetime{.first_pass = 0, .last_pass = 1};
+
+        const auto dag = compiled_dag{
+            .sorted_pass_indices = vector<uint32_t>{init_list, 0U, 1U},
+            .resolved_texture_aliases = {},
+            .resolved_buffer_aliases = {},
+            .texture_lifetimes = tempest::move(lifetimes),
+            .buffer_lifetimes = {},
+        };
+
+        auto allocator = transient_allocator{};
+        allocator.allocate(dev, dag, textures, {}, 640, 480);
+
+        const auto passes = vector<pass_node>{
+            init_list,
+            pass_node{
+                .name = "WriteClearPass",
+                .pass_index = 0,
+                .queue = queue_type::graphics,
+                .texture_accesses =
+                    vector<texture_access>{
+                        init_list,
+                        texture_access{
+                            .texture = rg_texture_id{.id = 0, .version = 0},
+                            .type = access_type::write,
+                            .stages = rhi::pipeline_stage::attachment_output,
+                            .access = rhi::resource_access::write,
+                            .layout = rhi::image_layout::general,
+                            .load_op = rhi::load_op::clear,
+                            .store_op = rhi::store_op::store,
+                            .attachment = attachment_type::color,
+                        },
+                    },
+            },
+            pass_node{
+                .name = "ComputeReadPass",
+                .pass_index = 1,
+                .queue = queue_type::graphics,
+                .texture_accesses =
+                    vector<texture_access>{
+                        init_list,
+                        texture_access{
+                            .texture = rg_texture_id{.id = 0, .version = 1},
+                            .type = access_type::read,
+                            .stages = rhi::pipeline_stage::compute,
+                            .access = rhi::resource_access::read,
+                            .layout = rhi::image_layout::general,
+                        },
+                    },
+            },
+        };
+
+        // Act: Frame 1 then Frame 2
+        [[maybe_unused]] const auto sync_frame1 = solver.solve(dag, passes, allocator, textures);
+        const auto sync_frame2 = solver.solve(dag, passes, allocator, textures);
+
+        // Assert: Frame 2's clear barrier waits on Frame 1's compute read
+        ASSERT_EQ(sync_frame2.pass_plans.size(), 2U);
+        ASSERT_EQ(sync_frame2.pass_plans[0].texture_barriers.size(), 1U);
+        const auto& clear_barrier = sync_frame2.pass_plans[0].texture_barriers[0];
+        EXPECT_EQ(clear_barrier.src.layout, rhi::image_layout::undefined);
+        EXPECT_EQ(clear_barrier.src.access, rhi::resource_access::none);
+        EXPECT_EQ(clear_barrier.src.stages, rhi::pipeline_stage::compute);
     }
 } // namespace tempest::render_graph
