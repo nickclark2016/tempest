@@ -90,15 +90,15 @@ float interleaved_gradient_noise(float2 screen_position) {
     return frac(magic.z * frac(dot(screen_position, magic.xy)));
 }
 
-uint32_t update_sectors<let N : uint32_t>(float min_horizon, float max_horizon, uint32_t current_bitfield) {
+uint32_t update_sectors<let N : uint32_t>(float min_horizon, float max_horizon, float dither, uint32_t current_bitfield) {
     // Validate horizons
     if (min_horizon >= max_horizon || min_horizon >= 1.0f || max_horizon <= 0.0f) {
         return current_bitfield;
     }
 
     // Clamp to prevent out-of-bounds bit indices
-    let start_bit = min(uint(max(floor(min_horizon * float(N)), 0.0f)), N - 1);
-    let end_bit = min(uint(max(ceil(max_horizon * float(N)), 0.0f)), N);
+    let start_bit = min(uint(max(min_horizon * float(N) + dither, 0.0f)), N);
+    let end_bit = min(uint(max(max_horizon * float(N) + dither, 0.0f)), N);
 
     if (end_bit <= start_bit) {
         return current_bitfield;
@@ -114,14 +114,15 @@ void march_slice_direction(
         float3 view_position,
         float3 view_normal,
         float3 view_direction,
-        float3 n_proj,
-        float3 n_tangent,
+        float3 slice_tangent,
+        float normal_angle,
         float2 target_size,
         float2 inv_target_size,
         float2 uv,
         float2 uv_direction,
         float sampling_direction,
         float step_offset,
+        float sector_dither,
         uint32_t step_count,
         float thickness,
         float radius,
@@ -161,13 +162,24 @@ void march_slice_direction(
         }
 
         let dist_ratio_sq = dist_sq / (radius * radius);
-        let effective_thickness = thickness * (1.0f - 0.5f * dist_ratio_sq);
+        let falloff = saturate(1.0f - dist_ratio_sq);
+        let effective_thickness = thickness * falloff;
 
         // Compute the position of the sample point relative to the back of the slice
         let delta_back = delta_front - view_direction * effective_thickness;
 
-        let psi_front = clamp(atan2(dot(delta_front, n_tangent), dot(delta_front, n_proj)), -PI * 0.5f, PI * 0.5f);
-        let psi_back = clamp(atan2(dot(delta_back, n_tangent), dot(delta_back, n_proj)), -PI * 0.5f, PI * 0.5f);
+        let front_t = dot(delta_front, slice_tangent);
+        let front_v = dot(delta_front, view_direction);
+        let back_v = dot(delta_back, view_direction);
+
+        let side = select(front_t >= 0.0f, 1.0f, -1.0f);
+        let abs_t = abs(front_t);
+        let theta_front = side * atan2(abs_t, front_v);
+        let theta_back = side * atan2(abs_t, back_v);
+
+        let psi_front_raw = clamp(theta_front - normal_angle, -PI * 0.5f, PI * 0.5f);
+        let psi_back = clamp(theta_back - normal_angle, -PI * 0.5f, PI * 0.5f);
+        let psi_front = lerp(psi_back, psi_front_raw, falloff);
         let horizons = sin(float2(psi_front, psi_back)) * 0.5f + 0.5f;
 
         let clamped_horizons = clamp(horizons, 0.0f, 1.0f);
@@ -175,7 +187,7 @@ void march_slice_direction(
         let min_h = min(clamped_horizons.x, clamped_horizons.y);
         let max_h = max(clamped_horizons.x, clamped_horizons.y);
 
-        visibility_mask = update_sectors<32>(min_h, max_h, visibility_mask);
+        visibility_mask = update_sectors<32>(min_h, max_h, sector_dither, visibility_mask);
     }
 }
 
@@ -210,6 +222,7 @@ FragmentOutput FSMain(VSOutput vs_out) {
 
     // Spatial Hash Offset with prime spatial offset
     let noise_step = interleaved_gradient_noise(vs_out.position.xy + float2(47.0f, 17.0f));
+    let noise_sector = interleaved_gradient_noise(vs_out.position.xy + float2(113.0f, 59.0f));
 
     let proj_radius = (gtao_push_constants.radius / max(-view_position.z, 0.1f)) * 0.5f;
     let radius_uv = proj_radius * float2(scene.camera.projection[0][0], abs(scene.camera.projection[1][1]));
@@ -237,7 +250,6 @@ FragmentOutput FSMain(VSOutput vs_out) {
         }
         let n_proj = proj_normal / proj_normal_len;
         let normal_angle = atan2(dot(n_proj, slice_tangent), dot(n_proj, view_direction));
-        let n_tangent = -sin(normal_angle) * view_direction + cos(normal_angle) * slice_tangent;
 
         var slice_bitfield = 0u;
         
@@ -245,14 +257,15 @@ FragmentOutput FSMain(VSOutput vs_out) {
         march_slice_direction(sample_origin,
             view_normal,
             view_direction,
-            n_proj,
-            n_tangent,
+            slice_tangent,
+            normal_angle,
             scene.screen_size,
             scene.inv_screen_size,
             vs_out.uv,
             dir_uv,
             1.0f,
             noise_step,
+            noise_sector,
             step_count,
             gtao_push_constants.thickness,
             gtao_push_constants.radius,
@@ -265,14 +278,15 @@ FragmentOutput FSMain(VSOutput vs_out) {
         march_slice_direction(sample_origin,
             view_normal,
             view_direction,
-            n_proj,
-            n_tangent,
+            slice_tangent,
+            normal_angle,
             scene.screen_size,
             scene.inv_screen_size,
             vs_out.uv,
             dir_uv,
             -1.0f,
             frac(noise_step + 0.5f),
+            frac(noise_sector + 0.5f),
             step_count,
             gtao_push_constants.thickness,
             gtao_push_constants.radius,

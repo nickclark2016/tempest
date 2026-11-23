@@ -49,8 +49,8 @@ namespace tempest::render_system
     inline constexpr auto low_gtao_settings = gtao_settings{
         .slice_count = 2,
         .steps_per_slice = 4,
-        .radius = 0.5F,
-        .thickness = 0.25F,
+        .radius = 0.75F,
+        .thickness = 0.3F,
         .power = 1.0F,
         .depth_discontinuity_threshold = 0.05F,
     };
@@ -58,8 +58,8 @@ namespace tempest::render_system
     inline constexpr auto medium_gtao_settings = gtao_settings{
         .slice_count = 3,
         .steps_per_slice = 4,
-        .radius = 0.5F,
-        .thickness = 0.25F,
+        .radius = 0.75F,
+        .thickness = 0.3F,
         .power = 1.0F,
         .depth_discontinuity_threshold = 0.05F,
     };
@@ -67,8 +67,8 @@ namespace tempest::render_system
     inline constexpr auto high_gtao_settings = gtao_settings{
         .slice_count = 3,
         .steps_per_slice = 6,
-        .radius = 0.5F,
-        .thickness = 0.25F,
+        .radius = 0.75F,
+        .thickness = 0.3F,
         .power = 1.0F,
         .depth_discontinuity_threshold = 0.05F,
     };
