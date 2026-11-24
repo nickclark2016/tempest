@@ -60,14 +60,14 @@ FragmentOutput FSMain(VertexOutput input, bool is_front_face : SV_IsFrontFace) {
 
     fetch_pixel_data<AlphaPolicy::Masked>(mat_state, pd);
 
+    if (pd.diffuse.w < mat.alpha_cutoff) {
+        discard;
+    }
+
     if (push_constants.ao_texture_index >= 0) {
         let ao = bindless_textures[push_constants.ao_texture_index];
         let ao_uv_location = input.position.xy * scene.inv_screen_size;
         pd.ambient_occlusion *= (half)ao.SampleLevel(mat_state.linear_sampler, ao_uv_location, 0).r;
-    }
-
-    if (pd.diffuse.w < mat.alpha_cutoff) {
-        discard;
     }
 
     float sun_shadow = 1.0;

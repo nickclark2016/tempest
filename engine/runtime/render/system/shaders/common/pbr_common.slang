@@ -220,7 +220,7 @@ float4 evaluate_material_openpbr(
     } else {
         let roughness = float(px.roughness);
         let fresnel = float3(px.f0) + (max(float3(1.0f - roughness), float3(px.f0)) - float3(px.f0)) * pow(1.0f - n_dot_v, 5.0);
-        let diffuse_ambient = px.diffuse.rgb * sky_ambient * diffuse_ao * (1.0f - fresnel) * (1.0 - px.transmission_factor);
+        let diffuse_ambient = px.diffuse.rgb * sky_ambient * diffuse_ao * (1.0f - fresnel) * (1.0 - px.transmission_factor) * (1.0f - float(px.metallic));
         let specular_ambient = sky_ambient * fresnel * specular_ao;
         color.rgb = half3(diffuse_ambient + specular_ambient);
     }
