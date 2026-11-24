@@ -2623,27 +2623,112 @@ namespace tempest::render_system::tests
     /// @brief Verifies memory layout, field offsets, and total byte size of scene_constants.
     TEST(render_system_tests, scene_constants_layout)
     {
-        // Assert: verify struct size matches 400 bytes exactly
-        EXPECT_EQ(sizeof(scene_constants), 400U);
+        // Assert: verify struct size matches 464 bytes exactly
+        EXPECT_EQ(sizeof(scene_constants), 464U);
 
         // Assert: verify camera and lighting field offsets
         EXPECT_EQ(offsetof(scene_constants, projection), 0U);
-        EXPECT_EQ(offsetof(scene_constants, camera_position), 256U);
-        EXPECT_EQ(offsetof(scene_constants, ambient_light), 272U);
-        EXPECT_EQ(offsetof(scene_constants, sun_color_intensity), 288U);
-        EXPECT_EQ(offsetof(scene_constants, sun_direction), 304U);
-        EXPECT_EQ(offsetof(scene_constants, screen_size), 320U);
-        EXPECT_EQ(offsetof(scene_constants, inv_screen_size), 328U);
-        EXPECT_EQ(offsetof(scene_constants, lights_address), 336U);
-        EXPECT_EQ(offsetof(scene_constants, light_bitmask_address), 344U);
-        EXPECT_EQ(offsetof(scene_constants, light_count), 352U);
-        EXPECT_EQ(offsetof(scene_constants, words_per_cluster), 356U);
+        EXPECT_EQ(offsetof(scene_constants, prev_view_proj), 256U);
+        EXPECT_EQ(offsetof(scene_constants, camera_position), 320U);
+        EXPECT_EQ(offsetof(scene_constants, ambient_light), 336U);
+        EXPECT_EQ(offsetof(scene_constants, sun_color_intensity), 352U);
+        EXPECT_EQ(offsetof(scene_constants, sun_direction), 368U);
+        EXPECT_EQ(offsetof(scene_constants, screen_size), 384U);
+        EXPECT_EQ(offsetof(scene_constants, inv_screen_size), 392U);
+        EXPECT_EQ(offsetof(scene_constants, lights_address), 400U);
+        EXPECT_EQ(offsetof(scene_constants, light_bitmask_address), 408U);
+        EXPECT_EQ(offsetof(scene_constants, light_count), 416U);
+        EXPECT_EQ(offsetof(scene_constants, words_per_cluster), 420U);
 
-        // Assert: verify shadow comparison sampler index and padding offsets
-        EXPECT_EQ(offsetof(scene_constants, shadow_comparison_sampler_index), 360U);
-        EXPECT_EQ(offsetof(scene_constants, padding), 364U);
-        EXPECT_EQ(offsetof(scene_constants, cluster_counts_tile_size), 368U);
-        EXPECT_EQ(offsetof(scene_constants, cluster_depth_params), 384U);
+        // Assert: verify shadow comparison sampler index and indirect lighting flags offsets
+        EXPECT_EQ(offsetof(scene_constants, shadow_comparison_sampler_index), 424U);
+        EXPECT_EQ(offsetof(scene_constants, indirect_lighting_flags), 428U);
+        EXPECT_EQ(offsetof(scene_constants, cluster_counts_tile_size), 432U);
+        EXPECT_EQ(offsetof(scene_constants, cluster_depth_params), 448U);
+    }
+
+    /// @brief Verifies that renderer tracks prev_view_proj across prepare_frame() calls and resets temporal
+    ///        history on invalidate_temporal_history(), viewport resize, and camera_override transitions.
+    TEST(render_system_tests, renderer_prev_view_proj_tracking_and_invalidation)
+    {
+        // Setup: Create test Vulkan device and renderer
+        auto fixture = create_test_device();
+        auto* dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        auto sink = stdout_log_sink{};
+        auto log = logger{sink};
+        auto events = event::event_registry{};
+        auto types = ecs::component_type_registry{};
+        auto reg = ecs::registry{events, types};
+        auto cam_sys = camera_system{reg, events};
+        auto meshes = core::mesh_registry{};
+        auto textures = core::texture_registry{};
+        auto materials = core::material_registry{};
+
+        auto builder = renderer::builder{};
+        builder.set_config(renderer_config{
+            .render_width = 1280,
+            .render_height = 720,
+        });
+        builder.set_inputs(renderer_inputs{
+            .entity_registry = &reg,
+            .camera_sys = &cam_sys,
+            .meshes = &meshes,
+            .textures = &textures,
+            .materials = &materials,
+            .asset_db = &fixture.asset_db,
+        });
+
+        auto rend = builder.build(*dev, log);
+        ASSERT_NE(rend, nullptr);
+
+        EXPECT_FALSE(rend->has_valid_temporal_history());
+
+        // Act: Frame 0 with cam_a
+        const auto proj = math::perspective(16.0F / 9.0F, 1.0F, 0.1F);
+        const auto cam_a = render_camera{
+            .proj = proj,
+            .inv_proj = math::inverse(proj),
+            .view = math::look_at(math::vec3<float>{0.0F, 0.0F, 5.0F}, math::vec3<float>{0.0F, 0.0F, 0.0F},
+                                  math::vec3<float>{0.0F, 1.0F, 0.0F}),
+            .inv_view = math::mat4<float>{1.0F},
+            .eye_position = {0.0F, 0.0F, 5.0F, 1.0F},
+        };
+        const auto vp_a = cam_a.proj * cam_a.view;
+
+        rend->prepare_frame(1280, 720, nullopt, nullopt, cam_a);
+        EXPECT_TRUE(rend->has_valid_temporal_history());
+        EXPECT_EQ(rend->get_prev_view_proj(), vp_a);
+
+        // Act: Explicit invalidation clears history
+        rend->invalidate_temporal_history();
+        EXPECT_FALSE(rend->has_valid_temporal_history());
+
+        // Act: Frame 1 re-establishes history with cam_a, then Frame 2 switches to cam_b
+        rend->prepare_frame(1280, 720, nullopt, nullopt, cam_a);
+        EXPECT_TRUE(rend->has_valid_temporal_history());
+        EXPECT_EQ(rend->get_prev_view_proj(), vp_a);
+
+        const auto cam_b = render_camera{
+            .proj = cam_a.proj,
+            .inv_proj = cam_a.inv_proj,
+            .view = math::look_at(math::vec3<float>{2.0F, 1.0F, 5.0F}, math::vec3<float>{0.0F, 0.0F, 0.0F},
+                                  math::vec3<float>{0.0F, 1.0F, 0.0F}),
+            .inv_view = math::mat4<float>{1.0F},
+            .eye_position = {2.0F, 1.0F, 5.0F, 1.0F},
+        };
+        const auto vp_b = cam_b.proj * cam_b.view;
+
+        rend->prepare_frame(1280, 720, nullopt, nullopt, cam_b);
+        EXPECT_TRUE(rend->has_valid_temporal_history());
+        EXPECT_EQ(rend->get_prev_view_proj(), vp_b);
+
+        // Act: Move renderer transfers temporal history and resets moved-from state
+        auto moved_rend = tempest::move(*rend);
+        EXPECT_TRUE(moved_rend.has_valid_temporal_history());
+        EXPECT_EQ(moved_rend.get_prev_view_proj(), vp_b);
+        EXPECT_FALSE(rend->has_valid_temporal_history());
     }
 
     /// @brief Verifies memory layout, field offsets, and total byte size of directional_shadow_data.

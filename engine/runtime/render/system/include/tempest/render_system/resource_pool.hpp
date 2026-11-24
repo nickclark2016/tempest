@@ -17,11 +17,15 @@ namespace tempest::render_system
 {
     struct TEMPEST_API scene_constants
     {
-        // Camera (matches Camera in camera.slang, 272 bytes)
+        static constexpr uint32_t default_indirect_lighting_flags = 0U;
+        static constexpr uint32_t indirect_flag_prev_hdr_valid = 1U << 0U;
+
+        // Camera (matches Camera in camera.slang, 336 bytes)
         math::mat4<float> projection{1.0F};
         math::mat4<float> inv_projection{1.0F};
         math::mat4<float> view{1.0F};
         math::mat4<float> inv_view{1.0F};
+        math::mat4<float> prev_view_proj{1.0F};
         math::vec4<float> camera_position{0.0F, 0.0F, 0.0F, 1.0F};
 
         // Environment & Lighting (matches SceneGlobals in scene.slang)
@@ -39,7 +43,7 @@ namespace tempest::render_system
         uint32_t light_count{0};
         uint32_t words_per_cluster{0}; // ceil(light_count / 32)
         int32_t shadow_comparison_sampler_index{-1};
-        uint32_t padding{0};
+        uint32_t indirect_lighting_flags = default_indirect_lighting_flags;
         math::vec4<uint32_t> cluster_counts_tile_size{16, 9, 24, 64};      // x, y, z, tile_size_px
         math::vec4<float> cluster_depth_params{0.1F, 1000.0F, 0.0F, 0.0F}; // near, far, log(far/near), pad
     };

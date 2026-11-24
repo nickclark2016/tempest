@@ -404,6 +404,19 @@ namespace tempest::render_system
             return _frame_index;
         }
 
+        /// \brief Invalidate temporal camera/radiance history (e.g. on camera teleport or scene cut).
+        auto invalidate_temporal_history() noexcept -> void;
+
+        [[nodiscard]] auto has_valid_temporal_history() const noexcept -> bool
+        {
+            return _has_prev_camera;
+        }
+
+        [[nodiscard]] auto get_prev_view_proj() const noexcept -> const math::mat4<float>&
+        {
+            return _prev_view_proj;
+        }
+
       private:
         struct flight_slot
         {
@@ -422,6 +435,16 @@ namespace tempest::render_system
         uint64_t _frame_index{0};
         vector<flight_slot> _flight_slots{};
         bool _frame_begun{false};
+
+        static constexpr bool default_has_prev_camera = false;
+        static constexpr bool default_prev_used_camera_override = false;
+        static constexpr uint32_t default_render_dimension = 0U;
+        math::mat4<float> _prev_view_proj = math::mat4<float>{1.0F};
+        bool _has_prev_camera = default_has_prev_camera;
+        optional<ecs::entity> _prev_camera_entity = nullopt;
+        bool _prev_used_camera_override = default_prev_used_camera_override;
+        uint32_t _last_render_width = default_render_dimension;
+        uint32_t _last_render_height = default_render_dimension;
 
         vector<surface_state> _surfaces{};
         window_handle _active_surface_window{null_window_handle};

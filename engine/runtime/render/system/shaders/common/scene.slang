@@ -17,7 +17,7 @@ struct SceneGlobals {
     uint32_t light_count;
     uint32_t words_per_cluster;
     int32_t shadow_comparison_sampler_index;
-    uint32_t padding;
+    uint32_t indirect_lighting_flags;
     uint4 cluster_counts_tile_size;
     float4 cluster_depth_params;
 };

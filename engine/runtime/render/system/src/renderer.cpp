@@ -206,7 +206,14 @@ namespace tempest::render_system
           _camera_system{tempest::exchange(other._camera_system, nullptr)},
           _frames_in_flight{tempest::exchange(other._frames_in_flight, 0)},
           _frame_index{tempest::exchange(other._frame_index, 0)}, _flight_slots{tempest::move(other._flight_slots)},
-          _frame_begun{tempest::exchange(other._frame_begun, false)}, _surfaces{tempest::move(other._surfaces)},
+          _frame_begun{tempest::exchange(other._frame_begun, false)},
+          _prev_view_proj{tempest::exchange(other._prev_view_proj, math::mat4<float>{1.0F})},
+          _has_prev_camera{tempest::exchange(other._has_prev_camera, default_has_prev_camera)},
+          _prev_camera_entity{tempest::exchange(other._prev_camera_entity, nullopt)},
+          _prev_used_camera_override{tempest::exchange(other._prev_used_camera_override, default_prev_used_camera_override)},
+          _last_render_width{tempest::exchange(other._last_render_width, default_render_dimension)},
+          _last_render_height{tempest::exchange(other._last_render_height, default_render_dimension)},
+          _surfaces{tempest::move(other._surfaces)},
           _active_surface_window{tempest::exchange(other._active_surface_window, window_handle{})},
           _pool{tempest::move(other._pool)}, _shaders{tempest::move(other._shaders)}, _fallback_profiler{false},
           _graph{tempest::move(other._graph)},
@@ -339,6 +346,13 @@ namespace tempest::render_system
         _frame_index = tempest::exchange(other._frame_index, 0);
         _flight_slots = tempest::move(other._flight_slots);
         _frame_begun = tempest::exchange(other._frame_begun, false);
+        _prev_view_proj = tempest::exchange(other._prev_view_proj, math::mat4<float>{1.0F});
+        _has_prev_camera = tempest::exchange(other._has_prev_camera, default_has_prev_camera);
+        _prev_camera_entity = tempest::exchange(other._prev_camera_entity, nullopt);
+        _prev_used_camera_override =
+            tempest::exchange(other._prev_used_camera_override, default_prev_used_camera_override);
+        _last_render_width = tempest::exchange(other._last_render_width, default_render_dimension);
+        _last_render_height = tempest::exchange(other._last_render_height, default_render_dimension);
         _surfaces = tempest::move(other._surfaces);
         _active_surface_window = tempest::exchange(other._active_surface_window, window_handle{});
         _pool = tempest::move(other._pool);
@@ -575,6 +589,12 @@ namespace tempest::render_system
         _pool.write_instances(instances);
         _pool.write_draw_commands(commands);
         --_renderables_dirty_count;
+    }
+
+    void renderer::invalidate_temporal_history() noexcept
+    {
+        _has_prev_camera = false;
+        _prev_view_proj = math::mat4<float>{1.0F};
     }
 
     void renderer::enqueue_texture_retirement(render_graph::temporal_resources res)
@@ -1364,11 +1384,25 @@ namespace tempest::render_system
         }
 
         // Update Scene Globals
+        const auto current_cam_entity =
+            (!camera_override.has_value() && _camera_system != nullptr) ? _camera_system->get_active_camera_entity()
+                                                                        : optional<ecs::entity>{nullopt};
+        const auto used_override = camera_override.has_value();
+        const auto size_changed = (width != _last_render_width || height != _last_render_height);
+        const auto camera_switched = (used_override != _prev_used_camera_override) ||
+                                     (!used_override && current_cam_entity != _prev_camera_entity);
+
+        if (size_changed || camera_switched)
+        {
+            invalidate_temporal_history();
+        }
+
         auto scene = scene_constants{
             .projection = math::mat4<float>{1.0F},
             .inv_projection = math::mat4<float>{1.0F},
             .view = math::mat4<float>{1.0F},
             .inv_view = math::mat4<float>{1.0F},
+            .prev_view_proj = math::mat4<float>{1.0F},
             .camera_position = {0.0F, 0.0F, 0.0F, 1.0F},
             .ambient_light = {0.28F, 0.30F, 0.36F, 1.0F},
             .sun_color_intensity = {1.0F, 1.0F, 1.0F, 2.0F},
@@ -1392,6 +1426,18 @@ namespace tempest::render_system
             scene.inv_projection = cam.inv_proj;
             scene.camera_position = cam.eye_position;
         }
+
+        const auto current_view_proj = scene.projection * scene.view;
+        scene.prev_view_proj = _has_prev_camera ? _prev_view_proj : current_view_proj;
+
+        // Commit camera history for the next frame; prev_hdr_valid bit will be set in Commit 1b
+        // once the temporal HDR target is wired.
+        _prev_view_proj = current_view_proj;
+        _has_prev_camera = true;
+        _prev_camera_entity = current_cam_entity;
+        _prev_used_camera_override = used_override;
+        _last_render_width = width;
+        _last_render_height = height;
 
         if (camera_override.has_value() && camera_override->proj[3][2] > 0.0F)
         {
