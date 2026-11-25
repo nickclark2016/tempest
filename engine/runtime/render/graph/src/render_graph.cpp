@@ -518,10 +518,10 @@ namespace tempest::render_graph
 
     auto render_graph::import_texture(rhi::texture_handle handle, rhi::texture_view_handle view,
                                       rhi::image_layout initial_layout, rhi::descriptor_handle sampled_descriptor,
-                                      optional<rg_texture_desc> desc)
+                                      optional<rg_texture_desc> desc, rhi::texture_view_handle attachment_view)
         -> rg_texture_id
     {
-        return _compiler.import_texture(handle, view, initial_layout, sampled_descriptor, desc);
+        return _compiler.import_texture(handle, view, initial_layout, sampled_descriptor, desc, attachment_view);
     }
 
     auto render_graph::import_texture(rhi::texture_handle handle, rhi::image_layout initial_layout) -> rg_texture_id

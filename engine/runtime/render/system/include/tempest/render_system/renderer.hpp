@@ -77,6 +77,49 @@ namespace tempest::render_system
 
     using ambient_occlusion_settings = variant<ambient_occlusion_off, gtao_settings>;
 
+    struct ssil_settings
+    {
+        static constexpr float default_resolution_scale = 0.5F;
+        static constexpr float default_indirect_intensity = 1.0F;
+        static constexpr float default_max_luminance = 10.0F;
+        static constexpr float default_edge_fade_margin = 0.05F;
+        static constexpr float default_disocclusion_depth_tolerance = 0.1F;
+
+        float resolution_scale = default_resolution_scale;
+        float indirect_intensity = default_indirect_intensity;
+        float max_luminance = default_max_luminance;
+        float edge_fade_margin = default_edge_fade_margin;
+        float disocclusion_depth_tolerance = default_disocclusion_depth_tolerance;
+    };
+
+    inline constexpr auto low_ssil_settings = ssil_settings{
+        .resolution_scale = 0.5F,
+        .indirect_intensity = 1.0F,
+        .max_luminance = 10.0F,
+        .edge_fade_margin = 0.05F,
+        .disocclusion_depth_tolerance = 0.1F,
+    };
+
+    inline constexpr auto medium_ssil_settings = ssil_settings{
+        .resolution_scale = 0.5F,
+        .indirect_intensity = 1.0F,
+        .max_luminance = 10.0F,
+        .edge_fade_margin = 0.05F,
+        .disocclusion_depth_tolerance = 0.1F,
+    };
+
+    inline constexpr auto high_ssil_settings = ssil_settings{
+        .resolution_scale = 1.0F,
+        .indirect_intensity = 1.0F,
+        .max_luminance = 12.0F,
+        .edge_fade_margin = 0.05F,
+        .disocclusion_depth_tolerance = 0.1F,
+    };
+
+    struct ssil_off {};
+
+    using screen_space_indirect_settings = variant<ssil_off, ssil_settings>;
+
     struct TEMPEST_API renderer_config
     {
         uint32_t render_width = 1920;
@@ -85,6 +128,7 @@ namespace tempest::render_system
         rhi::data_format depth_format = rhi::data_format::depth32_float;
         rhi::data_format tonemapped_color_format = rhi::data_format::rgba8_srgb;
         ambient_occlusion_settings ao_settings = ambient_occlusion_off{};
+        screen_space_indirect_settings ssil_settings = ssil_off{};
         shadow_debug_mode shadow_debug = shadow_debug_mode::none;
         float cluster_far_plane = 1000.0F;
         resource_pool_config pool_config = {};
@@ -350,6 +394,23 @@ namespace tempest::render_system
             return _shadow_debug_mode;
         }
 
+        void set_ssil_settings(const screen_space_indirect_settings& settings);
+
+        [[nodiscard]] auto get_ssil_settings() const noexcept -> const screen_space_indirect_settings&
+        {
+            return _cfg.ssil_settings;
+        }
+
+        [[nodiscard]] auto has_hdr_temporal_allocated() const noexcept -> bool
+        {
+            return _hdr_color_temporal != nullptr && _hdr_color_temporal->is_allocated();
+        }
+
+        [[nodiscard]] auto get_hdr_temporal_mip_count() const noexcept -> uint32_t
+        {
+            return (_hdr_color_temporal != nullptr) ? _hdr_color_temporal->get_mip_count() : 0U;
+        }
+
         [[nodiscard]] auto get_tracked_point_light_count() const noexcept -> size_t
         {
             return _point_light_entities.size();
@@ -464,10 +525,16 @@ namespace tempest::render_system
         uint32_t _directional_shadow_atlas_width{0};
         uint32_t _directional_shadow_atlas_height{0};
 
+        // Persistent Temporal HDR Color (allocated only when SSIL is enabled)
+        unique_ptr<render_graph::temporal_texture> _hdr_color_temporal{nullptr};
+        uint32_t _hdr_temporal_width = default_render_dimension;
+        uint32_t _hdr_temporal_height = default_render_dimension;
+
         // Render Targets (Transient in Render Graph)
         render_graph::rg_texture_id _directional_shadow_atlas_target{};
         render_graph::rg_texture_id _punctual_shadow_atlas_target{};
         render_graph::rg_texture_id _hdr_color_target{};
+        render_graph::rg_texture_id _prev_hdr_color_target{};
         render_graph::rg_texture_id _depth_target{};
         render_graph::rg_texture_id _ao_target{};
         render_graph::rg_texture_id _moments_target{};
@@ -552,6 +619,7 @@ namespace tempest::render_system
         void enqueue_texture_retirement(render_graph::temporal_resources res);
         void process_deferred_texture_retirements();
         void clear_retired_textures();
+        void _retire_hdr_temporal();
 
         struct retired_surface_entry
         {

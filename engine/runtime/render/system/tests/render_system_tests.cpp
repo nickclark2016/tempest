@@ -2731,6 +2731,76 @@ namespace tempest::render_system::tests
         EXPECT_FALSE(rend->has_valid_temporal_history());
     }
 
+    /// @brief Verifies that _hdr_color_temporal and HdrMipGenPass are gated on SSIL enablement, execute
+    ///        cleanly across multiple frames and viewport resizes, and retire resources when toggled off.
+    TEST(render_system_tests, renderer_hdr_temporal_mip_chain_and_ssil_gating)
+    {
+        // Setup: Create test Vulkan device and renderer with SSIL off initially
+        auto fixture = create_test_device();
+        auto* dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        auto sink = stdout_log_sink{};
+        auto log = logger{sink};
+        auto events = event::event_registry{};
+        auto types = ecs::component_type_registry{};
+        auto reg = ecs::registry{events, types};
+        auto cam_sys = camera_system{reg, events};
+        auto meshes = core::mesh_registry{};
+        auto textures = core::texture_registry{};
+        auto materials = core::material_registry{};
+
+        auto builder = renderer::builder{};
+        builder.set_config(renderer_config{
+            .render_width = 320,
+            .render_height = 180,
+            .ao_settings = ambient_occlusion_off{},
+            .ssil_settings = ssil_off{},
+        });
+        builder.set_inputs(renderer_inputs{
+            .entity_registry = &reg,
+            .camera_sys = &cam_sys,
+            .meshes = &meshes,
+            .textures = &textures,
+            .materials = &materials,
+            .asset_db = &fixture.asset_db,
+        });
+
+        auto rend = builder.build(*dev, log);
+        ASSERT_NE(rend, nullptr);
+
+        // Act: Render 1 frame with SSIL off -> no temporal HDR allocated
+        rend->prepare_frame(320, 180);
+        rend->render();
+        EXPECT_FALSE(rend->has_hdr_temporal_allocated());
+        EXPECT_EQ(rend->get_hdr_temporal_mip_count(), 0U);
+
+        // Act: Enable SSIL and render 3 frames at 320x180 (9 mips: floor(log2(320)) + 1)
+        rend->set_ssil_settings(low_ssil_settings);
+        for (uint32_t frame_idx = 0; frame_idx < 3U; ++frame_idx)
+        {
+            rend->prepare_frame(320, 180);
+            EXPECT_TRUE(rend->has_hdr_temporal_allocated());
+            EXPECT_EQ(rend->get_hdr_temporal_mip_count(), 9U);
+            rend->render();
+        }
+
+        // Act: Resize viewport to 640x360 -> retires old temporal HDR and reallocates 10 mips
+        rend->prepare_frame(640, 360);
+        EXPECT_TRUE(rend->has_hdr_temporal_allocated());
+        EXPECT_EQ(rend->get_hdr_temporal_mip_count(), 10U);
+        rend->render();
+
+        // Act: Toggle SSIL off -> retires temporal HDR
+        rend->set_ssil_settings(ssil_off{});
+        EXPECT_FALSE(rend->has_hdr_temporal_allocated());
+        EXPECT_EQ(rend->get_hdr_temporal_mip_count(), 0U);
+
+        rend->prepare_frame(640, 360);
+        rend->render();
+        EXPECT_FALSE(rend->has_hdr_temporal_allocated());
+    }
+
     /// @brief Verifies memory layout, field offsets, and total byte size of directional_shadow_data.
     TEST(render_system_tests, directional_shadow_data_debug_mode_layout)
     {

@@ -10,6 +10,7 @@
 #include <tempest/render_system/passes/frame_upload_pass.hpp>
 #include <tempest/render_system/passes/gtao_blur_pass.hpp>
 #include <tempest/render_system/passes/gtao_pass.hpp>
+#include <tempest/render_system/passes/hdr_mipmap_pass.hpp>
 #include <tempest/render_system/passes/light_clustering_pass.hpp>
 #include <tempest/render_system/passes/light_culling_pass.hpp>
 #include <tempest/render_system/passes/pbr_masked_pass.hpp>
@@ -178,6 +179,11 @@ namespace tempest::render_system
             }
             clear_retired_textures();
             clear_retired_surfaces();
+            if (_hdr_color_temporal != nullptr)
+            {
+                _hdr_color_temporal->release(*_device);
+                _hdr_color_temporal.reset();
+            }
             if (_directional_shadow_atlas_descriptor.index != render_graph::invalid_descriptor_index)
             {
                 _device->free_descriptor(rhi::descriptor_type::sampled_image, _directional_shadow_atlas_descriptor);
@@ -222,9 +228,13 @@ namespace tempest::render_system
           _directional_shadow_atlas_descriptor{tempest::exchange(other._directional_shadow_atlas_descriptor, {})},
           _directional_shadow_atlas_width{tempest::exchange(other._directional_shadow_atlas_width, 0)},
           _directional_shadow_atlas_height{tempest::exchange(other._directional_shadow_atlas_height, 0)},
+          _hdr_color_temporal{tempest::move(other._hdr_color_temporal)},
+          _hdr_temporal_width{tempest::exchange(other._hdr_temporal_width, default_render_dimension)},
+          _hdr_temporal_height{tempest::exchange(other._hdr_temporal_height, default_render_dimension)},
           _directional_shadow_atlas_target{tempest::exchange(other._directional_shadow_atlas_target, {})},
           _punctual_shadow_atlas_target{tempest::exchange(other._punctual_shadow_atlas_target, {})},
           _hdr_color_target{tempest::exchange(other._hdr_color_target, {})},
+          _prev_hdr_color_target{tempest::exchange(other._prev_hdr_color_target, {})},
           _depth_target{tempest::exchange(other._depth_target, {})},
           _ao_target{tempest::exchange(other._ao_target, {})},
           _moments_target{tempest::exchange(other._moments_target, {})},
@@ -277,6 +287,11 @@ namespace tempest::render_system
         _unsubscribe_events();
         if (_device != nullptr)
         {
+            if (_hdr_color_temporal != nullptr)
+            {
+                _hdr_color_temporal->release(*_device);
+                _hdr_color_temporal.reset();
+            }
             for (auto& surf : _surfaces)
             {
                 for (auto sem : surf.acquire_semaphores)
@@ -363,11 +378,15 @@ namespace tempest::render_system
         _directional_shadow_atlas_descriptor = tempest::exchange(other._directional_shadow_atlas_descriptor, {});
         _directional_shadow_atlas_width = tempest::exchange(other._directional_shadow_atlas_width, 0);
         _directional_shadow_atlas_height = tempest::exchange(other._directional_shadow_atlas_height, 0);
+        _hdr_color_temporal = tempest::move(other._hdr_color_temporal);
+        _hdr_temporal_width = tempest::exchange(other._hdr_temporal_width, default_render_dimension);
+        _hdr_temporal_height = tempest::exchange(other._hdr_temporal_height, default_render_dimension);
         _retired_textures = tempest::move(other._retired_textures);
         _retired_surfaces = tempest::move(other._retired_surfaces);
         _directional_shadow_atlas_target = tempest::exchange(other._directional_shadow_atlas_target, {});
         _punctual_shadow_atlas_target = tempest::exchange(other._punctual_shadow_atlas_target, {});
         _hdr_color_target = tempest::exchange(other._hdr_color_target, {});
+        _prev_hdr_color_target = tempest::exchange(other._prev_hdr_color_target, {});
         _depth_target = tempest::exchange(other._depth_target, {});
         _ao_target = tempest::exchange(other._ao_target, {});
         _moments_target = tempest::exchange(other._moments_target, {});
@@ -595,6 +614,39 @@ namespace tempest::render_system
     {
         _has_prev_camera = false;
         _prev_view_proj = math::mat4<float>{1.0F};
+        if (_hdr_color_temporal != nullptr)
+        {
+            _hdr_color_temporal->invalidate();
+        }
+    }
+
+    void renderer::set_ssil_settings(const screen_space_indirect_settings& settings)
+    {
+        _cfg.ssil_settings = settings;
+        const auto ssil_enabled = visit(
+            visitor_set{
+                [](const ssil_settings&) -> bool { return true; },
+                [](const auto&) -> bool { return false; },
+            },
+            _cfg.ssil_settings);
+
+        if (!ssil_enabled)
+        {
+            _retire_hdr_temporal();
+        }
+        invalidate_temporal_history();
+    }
+
+    void renderer::_retire_hdr_temporal()
+    {
+        if (_hdr_color_temporal != nullptr)
+        {
+            enqueue_texture_retirement(_hdr_color_temporal->extract_resources());
+            _hdr_color_temporal.reset();
+        }
+        _hdr_temporal_width = default_render_dimension;
+        _hdr_temporal_height = default_render_dimension;
+        _prev_hdr_color_target = {};
     }
 
     void renderer::enqueue_texture_retirement(render_graph::temporal_resources res)
@@ -1427,11 +1479,11 @@ namespace tempest::render_system
             scene.camera_position = cam.eye_position;
         }
 
+        const auto had_prev_camera = _has_prev_camera;
         const auto current_view_proj = scene.projection * scene.view;
-        scene.prev_view_proj = _has_prev_camera ? _prev_view_proj : current_view_proj;
+        scene.prev_view_proj = had_prev_camera ? _prev_view_proj : current_view_proj;
 
-        // Commit camera history for the next frame; prev_hdr_valid bit will be set in Commit 1b
-        // once the temporal HDR target is wired.
+        // Commit camera history for the next frame
         _prev_view_proj = current_view_proj;
         _has_prev_camera = true;
         _prev_camera_entity = current_cam_entity;
@@ -1481,6 +1533,52 @@ namespace tempest::render_system
                 scene.sun_direction = {forward.x, forward.y, forward.z, 0.0F};
                 scene.sun_color_intensity = {dl.color.x, dl.color.y, dl.color.z, dl.intensity};
             });
+        }
+
+        auto active_ssil_settings = optional<ssil_settings>{nullopt};
+        visit(visitor_set{
+                  [&](const ssil_settings& settings) -> void { active_ssil_settings = settings; },
+                  [](const auto&) -> void {},
+              },
+              _cfg.ssil_settings);
+
+        auto hdr_mip_levels = 1U;
+        if (active_ssil_settings.has_value() && _device != nullptr)
+        {
+            const auto max_dim = tempest::max(width, height);
+            hdr_mip_levels = static_cast<uint32_t>(math::floor(math::log2(static_cast<float>(max_dim)))) + 1U;
+
+            if (_hdr_color_temporal == nullptr || _hdr_temporal_width != width || _hdr_temporal_height != height)
+            {
+                _retire_hdr_temporal();
+                const auto hdr_temporal_desc = render_graph::temporal_texture_desc{
+                    .desc =
+                        render_graph::rg_texture_desc{
+                            .size = render_graph::rg_texture_size::absolute(width, height),
+                            .format = _cfg.hdr_color_format,
+                            .usage = rhi::texture_usage::color_attachment | rhi::texture_usage::sampled |
+                                     rhi::texture_usage::storage,
+                            .mip_levels = hdr_mip_levels,
+                            .array_layers = 1,
+                            .name = "HDRColorTemporalTarget",
+                        },
+                    .history_count = 1,
+                };
+                const auto min_slots = tempest::max(2U, _frames_in_flight + 1U);
+                _hdr_color_temporal =
+                    make_unique<render_graph::temporal_texture>(*_device, hdr_temporal_desc, width, height, min_slots);
+                _hdr_temporal_width = width;
+                _hdr_temporal_height = height;
+            }
+
+            if (_hdr_color_temporal->is_allocated() && _hdr_color_temporal->is_history_valid(1) && had_prev_camera)
+            {
+                scene.indirect_lighting_flags |= scene_constants::indirect_flag_prev_hdr_valid;
+            }
+        }
+        else if (_hdr_color_temporal != nullptr)
+        {
+            _retire_hdr_temporal();
         }
 
         scene.shadow_comparison_sampler_index =
@@ -1592,14 +1690,43 @@ namespace tempest::render_system
             .name = "PunctualShadowAtlasTarget",
         });
 
-        _hdr_color_target = _graph.create_texture(render_graph::rg_texture_desc{
-            .size = render_graph::rg_texture_size::surface_relative(1.0F, 1.0F),
-            .format = _cfg.hdr_color_format,
-            .usage = rhi::texture_usage::color_attachment | rhi::texture_usage::sampled,
-            .mip_levels = 1,
-            .array_layers = 1,
-            .name = "HDRColorTarget",
-        });
+        if (_hdr_color_temporal != nullptr && _hdr_color_temporal->is_allocated())
+        {
+            const auto hdr_desc = _hdr_color_temporal->get_desc().desc;
+            const auto write_h = _hdr_color_temporal->get_write_texture();
+            const auto write_v = _hdr_color_temporal->get_write_view();
+            const auto write_att_v = _hdr_color_temporal->get_write_attachment_view();
+            const auto write_desc = _hdr_color_temporal->get_write_sampled_descriptor();
+
+            _hdr_color_target = _graph.import_texture(write_h, write_v, rhi::image_layout::undefined, write_desc,
+                                                      hdr_desc, write_att_v);
+            _graph.track_temporal_resource(_hdr_color_temporal.get());
+
+            if (_hdr_color_temporal->is_history_valid(1) && had_prev_camera)
+            {
+                const auto hist_h = _hdr_color_temporal->get_history_texture(1);
+                const auto hist_v = _hdr_color_temporal->get_history_view(1);
+                const auto hist_desc = _hdr_color_temporal->get_history_sampled_descriptor(1);
+                _prev_hdr_color_target =
+                    _graph.import_texture(hist_h, hist_v, rhi::image_layout::general, hist_desc, hdr_desc);
+            }
+            else
+            {
+                _prev_hdr_color_target = {};
+            }
+        }
+        else
+        {
+            _hdr_color_target = _graph.create_texture(render_graph::rg_texture_desc{
+                .size = render_graph::rg_texture_size::surface_relative(1.0F, 1.0F),
+                .format = _cfg.hdr_color_format,
+                .usage = rhi::texture_usage::color_attachment | rhi::texture_usage::sampled,
+                .mip_levels = 1,
+                .array_layers = 1,
+                .name = "HDRColorTarget",
+            });
+            _prev_hdr_color_target = {};
+        }
 
         _depth_target = _graph.create_texture(render_graph::rg_texture_desc{
             .size = render_graph::rg_texture_size::surface_relative(1.0F, 1.0F),
@@ -1813,8 +1940,17 @@ namespace tempest::render_system
             add_transparency_blend_pass(_graph, _pool, _shaders, pbr_masked_data.hdr_color, resolve_data.accum_texture,
                                         gather_data.zeroth_moment_texture, rhi::data_format::rgba16_float, gfx_stats);
 
+        auto tonemap_input_hdr = blend_data.hdr_color;
+        if (active_ssil_settings.has_value() && _hdr_color_temporal != nullptr && _hdr_color_temporal->is_allocated())
+        {
+            const auto& mip_data =
+                add_hdr_mipmap_pass(_graph, _pool, _shaders, blend_data.hdr_color, depth_data.depth_texture,
+                                    *_hdr_color_temporal, active_ssil_settings->max_luminance, cs_stats);
+            tonemap_input_hdr = mip_data.hdr_color;
+        }
+
         const auto& tonemap_data =
-            add_tonemapping_pass(_graph, _pool, _shaders, blend_data.hdr_color, _tonemapped_color_target,
+            add_tonemapping_pass(_graph, _pool, _shaders, tonemap_input_hdr, _tonemapped_color_target,
                                  _cfg.tonemapped_color_format, 0.0F, gfx_stats);
         _tonemapped_color_target = tonemap_data.tonemapped_output;
 

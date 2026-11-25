@@ -40,7 +40,7 @@ namespace tempest::render_graph
 
     auto dag_compiler::import_texture(rhi::texture_handle handle, rhi::texture_view_handle view,
                                       rhi::image_layout initial_layout, rhi::descriptor_handle sampled_descriptor,
-                                      optional<rg_texture_desc> desc)
+                                      optional<rg_texture_desc> desc, rhi::texture_view_handle attachment_view)
         -> rg_texture_id
     {
         const auto resource_id = static_cast<uint32_t>(_textures.size());
@@ -50,6 +50,7 @@ namespace tempest::render_graph
             .is_imported = true,
             .imported_handle = handle,
             .imported_view = view,
+            .imported_attachment_view = attachment_view,
             .initial_layout = initial_layout,
             .imported_sampled_descriptor = sampled_descriptor,
         });

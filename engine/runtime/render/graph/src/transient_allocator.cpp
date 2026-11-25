@@ -108,10 +108,12 @@ namespace tempest::render_graph
 
             if (reg_tex.is_imported)
             {
+                const auto attach_view = (reg_tex.imported_attachment_view.handle != 0) ? reg_tex.imported_attachment_view
+                                                                                        : reg_tex.imported_view;
                 _active_textures[tex_id] = physical_texture_allocation{
                     .handle = reg_tex.imported_handle,
                     .default_view = reg_tex.imported_view,
-                    .attachment_view = reg_tex.imported_view,
+                    .attachment_view = attach_view,
                     .sampled_descriptor = reg_tex.imported_sampled_descriptor,
                     .storage_descriptor = {},
                     .size = reg_tex.desc.size.evaluate(surface_width, surface_height),

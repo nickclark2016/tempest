@@ -44,7 +44,8 @@ namespace tempest::render_graph
         auto import_texture(rhi::texture_handle handle, rhi::texture_view_handle view,
                             rhi::image_layout initial_layout = rhi::image_layout::undefined,
                             rhi::descriptor_handle sampled_descriptor = {},
-                            optional<rg_texture_desc> desc = nullopt) -> rg_texture_id;
+                            optional<rg_texture_desc> desc = nullopt,
+                            rhi::texture_view_handle attachment_view = {}) -> rg_texture_id;
         auto import_texture(rhi::texture_handle handle,
                             rhi::image_layout initial_layout = rhi::image_layout::undefined) -> rg_texture_id;
         auto import_buffer(rhi::buffer_handle handle) -> rg_buffer_id;
