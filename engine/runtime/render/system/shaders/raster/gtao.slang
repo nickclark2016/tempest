@@ -5,8 +5,8 @@ import "../common/scene";
 
 struct GTAOPushConstants {
     uint64_t scene_constants_address;
-    uint32_t depth_texture_index;
-    uint32_t point_sampler_index;
+    uint32_t linear_depth_texture_index;
+    uint32_t point_clamp_sampler_index;
 
     uint32_t slice_count;
     uint32_t steps_per_slice;
@@ -14,10 +14,10 @@ struct GTAOPushConstants {
     float radius;
     float thickness;
     float power;
-    
-    uint32_t _pad0;
-    uint32_t _pad1;
-    uint32_t _pad2;
+
+    float max_depth_mip;
+    float target_width;
+    float target_height;
 };
 
 [[vk::push_constant]]
@@ -34,43 +34,41 @@ VSOutput VSMain(uint id : SV_VertexID) {
     return VSOutput(vtx.position, vtx.uv);
 }
 
-float retrieve_frag_depth(float2 uv, Texture2D depth_texture, SamplerState depth_sampler) {
-    return depth_texture.SampleLevel(depth_sampler, uv, 0).r;
+float retrieve_linear_depth(float2 uv, Texture2D linear_depth_texture, SamplerState depth_sampler, float mip_level) {
+    return linear_depth_texture.SampleLevel(depth_sampler, uv, mip_level).r;
 }
 
 struct UnprojectParams {
     float inv_p00;
     float inv_p11;
-    float inv_near;
 };
 
-float3 reconstruct_view_position(float2 uv, float frag_depth, UnprojectParams params) {
-    let neg_zv = 1.0f / max(frag_depth * params.inv_near, 1e-6f);
+float3 reconstruct_view_position(float2 uv, float linear_depth, UnprojectParams params) {
     let xy = uv * 2.0f - 1.0f;
-    return float3(xy.x * neg_zv * params.inv_p00, xy.y * neg_zv * params.inv_p11, -neg_zv);
+    return float3(xy.x * linear_depth * params.inv_p00, xy.y * linear_depth * params.inv_p11, -linear_depth);
 }
 
 // TODO: Use normal from G-buffer if available for more accurate reconstruction
 // This should allow for GTAO to respect shading normals instead of just geometric normals
-float3 reconstruct_view_normal(float2 uv, float center_depth, UnprojectParams params, Texture2D depth_tex, SamplerState point_sampler, float2 inv_screen_size) {
+float3 reconstruct_view_normal(float2 uv, float center_depth, UnprojectParams params, Texture2D linear_depth_tex, SamplerState point_sampler, float2 inv_screen_size) {
     let uv_l = uv - float2(inv_screen_size.x, 0.0f);
     let uv_r = uv + float2(inv_screen_size.x, 0.0f);
     let uv_u = uv - float2(0.0f, inv_screen_size.y);
     let uv_d = uv + float2(0.0f, inv_screen_size.y);
-    let z_l = retrieve_frag_depth(uv_l, depth_tex, point_sampler);
-    let z_r = retrieve_frag_depth(uv_r, depth_tex, point_sampler);
-    let z_u = retrieve_frag_depth(uv_u, depth_tex, point_sampler);
-    let z_d = retrieve_frag_depth(uv_d, depth_tex, point_sampler);
+    let z_l = retrieve_linear_depth(uv_l, linear_depth_tex, point_sampler, 0.0f);
+    let z_r = retrieve_linear_depth(uv_r, linear_depth_tex, point_sampler, 0.0f);
+    let z_u = retrieve_linear_depth(uv_u, linear_depth_tex, point_sampler, 0.0f);
+    let z_d = retrieve_linear_depth(uv_d, linear_depth_tex, point_sampler, 0.0f);
     let p_c = reconstruct_view_position(uv, center_depth, params);
     let p_l = reconstruct_view_position(uv_l, z_l, params);
     let p_r = reconstruct_view_position(uv_r, z_r, params);
     let p_u = reconstruct_view_position(uv_u, z_u, params);
     let p_d = reconstruct_view_position(uv_d, z_d, params);
     // Select neighbor with smallest depth step to avoid crossing silhouettes
-    let diff_r = select(z_r > 1e-5f, abs(z_r - center_depth), 1e20f);
-    let diff_l = select(z_l > 1e-5f, abs(z_l - center_depth), 1e20f);
-    let diff_d = select(z_d > 1e-5f, abs(z_d - center_depth), 1e20f);
-    let diff_u = select(z_u > 1e-5f, abs(z_u - center_depth), 1e20f);
+    let diff_r = select(z_r > 0.0f, abs(z_r - center_depth), 1e20f);
+    let diff_l = select(z_l > 0.0f, abs(z_l - center_depth), 1e20f);
+    let diff_d = select(z_d > 0.0f, abs(z_d - center_depth), 1e20f);
+    let diff_u = select(z_u > 0.0f, abs(z_u - center_depth), 1e20f);
     let dp_dx = (diff_r < diff_l) ? (p_r - p_c) : (p_c - p_l);
     let dp_dy = (diff_d < diff_u) ? (p_d - p_c) : (p_c - p_u);
     let len_dx_sq = dot(dp_dx, dp_dx);
@@ -116,8 +114,10 @@ void march_slice_direction(
         float3 view_direction,
         float3 slice_tangent,
         float normal_angle,
+        float2 full_res_size,
         float2 target_size,
         float2 inv_target_size,
+        float max_depth_mip,
         float2 uv,
         float2 uv_direction,
         float sampling_direction,
@@ -127,7 +127,7 @@ void march_slice_direction(
         float thickness,
         float radius,
         UnprojectParams unproject_params,
-        Texture2D depth_texture,
+        Texture2D linear_depth_texture,
         SamplerState depth_sampler,
         inout uint visibility_mask) {
     let min_step_scale = length(inv_target_size) / max(length(uv_direction), 1e-6f);
@@ -136,20 +136,27 @@ void march_slice_direction(
     }
 
     let inv_step_count = 1.0f / (float(step_count) + 0.1f);
+    let dir_px_len = length(uv_direction * full_res_size);
+    var prev_step_scale = 0.0f;
     for (var step = 0u; step < step_count; ++step) {
         let t = (float(step) + step_offset + 0.1f) * inv_step_count;
         let step_scale = lerp(min_step_scale, 1.0f, t * t);
+        let step_footprint_px = max((step_scale - prev_step_scale) * dir_px_len, 1.0f);
+        prev_step_scale = step_scale;
+
         let sample_uv = uv + uv_direction * (step_scale * sampling_direction);
         
         if (any(sample_uv < 0.0f || sample_uv > 1.0f)) {
             break; // This will never go back into the valid UV range
         }
 
-        let snapped_uv = (floor(sample_uv * target_size) + 0.5f) * inv_target_size;
-        let sample_depth = retrieve_frag_depth(snapped_uv, depth_texture, depth_sampler);
+        let mip = clamp(floor(log2(max(step_footprint_px, 1.0f))), 0.0f, max_depth_mip);
+        let mip_size = max(floor(full_res_size / exp2(mip)), float2(1.0f, 1.0f));
+        let snapped_uv = (floor(sample_uv * mip_size) + 0.5f) / mip_size;
+        let sample_depth = retrieve_linear_depth(snapped_uv, linear_depth_texture, depth_sampler, mip);
         
-        // We're hitting the skybox or extremely far away geometry
-        if (sample_depth <= 1e-5f) {
+        // Skybox sentinel (0.0) written by LinearDepthMipPass
+        if (sample_depth <= 0.0f) {
             continue;
         }
         let sample_view_position = reconstruct_view_position(snapped_uv, sample_depth, unproject_params);
@@ -198,24 +205,26 @@ struct FragmentOutput {
 [shader("fragment")]
 FragmentOutput FSMain(VSOutput vs_out) {
     let scene = (SceneGlobals*)gtao_push_constants.scene_constants_address;
-    let point_sampler = bindless_samplers[gtao_push_constants.point_sampler_index];
-    let depth_texture = bindless_textures[gtao_push_constants.depth_texture_index];
-    let depth_value = retrieve_frag_depth(vs_out.uv, depth_texture, point_sampler);
+    let point_clamp_sampler = bindless_samplers[gtao_push_constants.point_clamp_sampler_index];
+    let linear_depth_texture = bindless_textures[gtao_push_constants.linear_depth_texture_index];
+    let linear_depth = retrieve_linear_depth(vs_out.uv, linear_depth_texture, point_clamp_sampler, 0.0f);
 
-    // If the depth value is too small, it's either the clear value or the background, so we can early out.
-    if (depth_value <= 1e-5f) {
+    // Skybox sentinel (0.0) written by LinearDepthMipPass
+    if (linear_depth <= 0.0f) {
         return FragmentOutput(1.0f);
     }
 
     let unproject_params = UnprojectParams(
         scene.camera.inv_projection[0][0],
-        scene.camera.inv_projection[1][1],
-        scene.camera.inv_projection[3][2]
+        scene.camera.inv_projection[1][1]
     );
 
-    let view_position = reconstruct_view_position(vs_out.uv, depth_value, unproject_params);
-    let view_normal = reconstruct_view_normal(vs_out.uv, depth_value, unproject_params, depth_texture, point_sampler, scene.inv_screen_size);
+    let view_position = reconstruct_view_position(vs_out.uv, linear_depth, unproject_params);
+    let view_normal = reconstruct_view_normal(vs_out.uv, linear_depth, unproject_params, linear_depth_texture, point_clamp_sampler, scene.inv_screen_size);
     let view_direction = normalize(-view_position);
+
+    let target_size = float2(gtao_push_constants.target_width, gtao_push_constants.target_height);
+    let inv_target_size = 1.0f / max(target_size, float2(1.0f, 1.0f));
 
     let noise_angle = interleaved_gradient_noise(vs_out.position.xy);
     let base_angle = noise_angle * PI;
@@ -224,7 +233,7 @@ FragmentOutput FSMain(VSOutput vs_out) {
     let noise_step = interleaved_gradient_noise(vs_out.position.xy + float2(47.0f, 17.0f));
     let noise_sector = interleaved_gradient_noise(vs_out.position.xy + float2(113.0f, 59.0f));
 
-    let proj_radius = (gtao_push_constants.radius / max(-view_position.z, 0.1f)) * 0.5f;
+    let proj_radius = (gtao_push_constants.radius / max(linear_depth, 0.1f)) * 0.5f;
     let radius_uv = proj_radius * float2(scene.camera.projection[0][0], abs(scene.camera.projection[1][1]));
     let slice_count = max(gtao_push_constants.slice_count, 1u); // Ensure there is at least one slice to sample
     let step_count = max(gtao_push_constants.steps_per_slice, 1u); // Ensure there is at least one step to sample in each slice
@@ -235,7 +244,7 @@ FragmentOutput FSMain(VSOutput vs_out) {
     let inv_slice_count = rcp(float(slice_count));
     let inv_sector_count = rcp(32.0f);
 
-    let sample_origin = view_position + view_normal * (1e-4f * -view_position.z);
+    let sample_origin = view_position + view_normal * (1e-4f * linear_depth);
     for (var slice = 0u; slice < slice_count; ++slice) {
         let phi = base_angle + float(slice) * PI * inv_slice_count;
         let dir = float2(cos(phi), sin(phi));
@@ -260,7 +269,9 @@ FragmentOutput FSMain(VSOutput vs_out) {
             slice_tangent,
             normal_angle,
             scene.screen_size,
-            scene.inv_screen_size,
+            target_size,
+            inv_target_size,
+            gtao_push_constants.max_depth_mip,
             vs_out.uv,
             dir_uv,
             1.0f,
@@ -270,8 +281,8 @@ FragmentOutput FSMain(VSOutput vs_out) {
             gtao_push_constants.thickness,
             gtao_push_constants.radius,
             unproject_params,
-            depth_texture,
-            point_sampler,
+            linear_depth_texture,
+            point_clamp_sampler,
             slice_bitfield);
 
         // March the slice in the negative direction along the slice normal
@@ -281,7 +292,9 @@ FragmentOutput FSMain(VSOutput vs_out) {
             slice_tangent,
             normal_angle,
             scene.screen_size,
-            scene.inv_screen_size,
+            target_size,
+            inv_target_size,
+            gtao_push_constants.max_depth_mip,
             vs_out.uv,
             dir_uv,
             -1.0f,
@@ -291,8 +304,8 @@ FragmentOutput FSMain(VSOutput vs_out) {
             gtao_push_constants.thickness,
             gtao_push_constants.radius,
             unproject_params,
-            depth_texture,
-            point_sampler,
+            linear_depth_texture,
+            point_clamp_sampler,
             slice_bitfield);
         
         let occluded_sectors = countbits(slice_bitfield);

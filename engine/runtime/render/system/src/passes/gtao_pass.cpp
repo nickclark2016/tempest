@@ -1,6 +1,9 @@
+#include <tempest/algorithm.hpp>
 #include <tempest/array.hpp>
+#include <tempest/math.hpp>
 #include <tempest/render_graph/types.hpp>
 #include <tempest/render_system/passes/gtao_pass.hpp>
+#include <tempest/render_system/passes/linear_depth_pass.hpp>
 #include <tempest/render_system/shader_manager.hpp>
 #include <tempest/rhi.hpp>
 
@@ -9,27 +12,31 @@ namespace tempest::render_system
     // NOLINTNEXTLINE -- Align the struct to 16 bytes for GPU compatibility
     struct alignas(16) gtao_push_constants
     {
-        uint64_t scene_constants_address;
-        uint32_t depth_texture_id;
-        uint32_t point_sampler_index;
+        static constexpr uint64_t default_address = 0ULL;
+        static constexpr uint32_t default_uint = 0U;
+        static constexpr float default_float = 0.0F;
 
-        uint32_t slice_count;
-        uint32_t steps_per_slice;
+        uint64_t scene_constants_address = default_address;
+        uint32_t linear_depth_texture_id = default_uint;
+        uint32_t point_clamp_sampler_index = default_uint;
 
-        float radius;
-        float thickness;
-        float power;
+        uint32_t slice_count = default_uint;
+        uint32_t steps_per_slice = default_uint;
 
-        uint32_t _pad0;
-        uint32_t _pad1;
-        uint32_t _pad2;
+        float radius = default_float;
+        float thickness = default_float;
+        float power = default_float;
+
+        float max_depth_mip = default_float;
+        float target_width = default_float;
+        float target_height = default_float;
     };
 
     // NOLINTNEXTLINE -- Ensure the size of the push constants struct is as expected for GPU compatibility
     static_assert(sizeof(gtao_push_constants) == 48, "gtao_push_constants must be 48 bytes in size");
 
     auto add_gtao_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
-                       render_graph::rg_texture_id depth_tex, uint32_t slice_count, uint32_t steps_per_slice,
+                       render_graph::rg_texture_id linear_depth_tex, uint32_t slice_count, uint32_t steps_per_slice,
                        float radius, float thickness, float power,
                        enum_mask<rhi::pipeline_statistic_flags> pipeline_stats) -> const gtao_pass_data&
     {
@@ -67,20 +74,22 @@ namespace tempest::render_system
 
         return graph.add_graphics_pass<gtao_pass_data>(
             "GtaoPass",
-            [depth_tex, &pool, pipeline_stats](render_graph::pass_builder& builder, gtao_pass_data& data) -> void {
+            [linear_depth_tex, &pool, pipeline_stats](render_graph::pass_builder& builder,
+                                                      gtao_pass_data& data) -> void {
                 if (pipeline_stats != rhi::pipeline_statistic_flags::none)
                 {
                     builder.enable_pipeline_statistics(pipeline_stats);
                 }
 
-                data.depth_texture = builder.read(depth_tex, enum_mask(rhi::pipeline_stage::fragment),
-                                                  enum_mask(rhi::resource_access::read), rhi::image_layout::general,
-                                                  render_graph::rg_subresource_range{
-                                                      .base_mip_level = 0,
-                                                      .mip_level_count = 1,
-                                                      .base_array_layer = 0,
-                                                      .array_layer_count = 1,
-                                                  });
+                data.linear_depth_texture =
+                    builder.read(linear_depth_tex, enum_mask(rhi::pipeline_stage::fragment),
+                                 enum_mask(rhi::resource_access::read), rhi::image_layout::general,
+                                 render_graph::rg_subresource_range{
+                                     .base_mip_level = 0,
+                                     .mip_level_count = ~0U,
+                                     .base_array_layer = 0,
+                                     .array_layer_count = 1,
+                                 });
 
                 auto gtao_raw = builder.create_texture(render_graph::rg_texture_desc{
                     .size = render_graph::rg_texture_size::surface_relative(1.0F, 1.0F),
@@ -129,24 +138,37 @@ namespace tempest::render_system
 
                 pass_cmd.bind_pipeline(rhi_pipeline);
 
-                const auto depth_desc_idx = ctx.get_texture_descriptor(data.depth_texture);
+                const auto linear_depth_desc_idx = ctx.get_texture_descriptor(data.linear_depth_texture);
                 const auto scene_constants_bda = pool.get_scene_constants_address();
+                const auto linear_depth_size = ctx.get_resolved_size(data.linear_depth_texture);
+                const auto target_size = ctx.get_resolved_size(data.gtao_raw);
 
-                // Ensure that the depth texture descriptor and scene constants buffer are valid before proceeding.
-                if (depth_desc_idx == ~0U || scene_constants_bda == 0)
+                // Ensure that the linear depth texture descriptor and scene constants buffer are valid before proceeding.
+                if (linear_depth_desc_idx == ~0U || scene_constants_bda == 0 || linear_depth_size.width == 0U ||
+                    linear_depth_size.height == 0U || target_size.width == 0U || target_size.height == 0U)
                 {
                     return;
                 }
 
+                const auto max_dim = tempest::max(linear_depth_size.width, linear_depth_size.height);
+                const auto max_possible_mips =
+                    static_cast<uint32_t>(math::floor(math::log2(static_cast<float>(max_dim)))) + 1U;
+                const auto depth_mip_count = tempest::min(max_linear_depth_mips, max_possible_mips);
+                const auto max_depth_mip =
+                    (depth_mip_count > 1U) ? static_cast<float>(depth_mip_count - 1U) : 0.0F;
+
                 const auto constants = gtao_push_constants{
                     .scene_constants_address = scene_constants_bda,
-                    .depth_texture_id = depth_desc_idx,
-                    .point_sampler_index = pool.get_point_sampler_descriptor().index,
+                    .linear_depth_texture_id = linear_depth_desc_idx,
+                    .point_clamp_sampler_index = pool.get_point_clamp_sampler_descriptor().index,
                     .slice_count = slice_count,
                     .steps_per_slice = steps_per_slice,
                     .radius = radius,
                     .thickness = thickness,
                     .power = power,
+                    .max_depth_mip = max_depth_mip,
+                    .target_width = static_cast<float>(target_size.width),
+                    .target_height = static_cast<float>(target_size.height),
                 };
 
                 pass_cmd.push_constants(rhi::shader_stage::fragment, 0, as_bytes(span(&constants, 1)));

@@ -2003,7 +2003,7 @@ namespace tempest::render_system
         visit(visitor_set{
                   [&](const gtao_settings& settings) -> void {
                       const auto gtao_raw = add_gtao_pass(
-                          _graph, _pool, _shaders, depth_data.depth_texture, settings.slice_count,
+                          _graph, _pool, _shaders, _linear_depth_target, settings.slice_count,
                           settings.steps_per_slice, settings.radius, settings.thickness, settings.power, gfx_stats);
                       const auto gtao_blurred =
                           add_gtao_blur_pass(_graph, _pool, _shaders, gtao_raw.gtao_raw, depth_data.depth_texture,
