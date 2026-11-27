@@ -411,6 +411,21 @@ namespace tempest::render_system
             return (_hdr_color_temporal != nullptr) ? _hdr_color_temporal->get_mip_count() : 0U;
         }
 
+        [[nodiscard]] auto has_linear_depth_temporal_allocated() const noexcept -> bool
+        {
+            return _linear_depth_temporal != nullptr && _linear_depth_temporal->is_allocated();
+        }
+
+        [[nodiscard]] auto get_linear_depth_temporal_mip_count() const noexcept -> uint32_t
+        {
+            return (_linear_depth_temporal != nullptr) ? _linear_depth_temporal->get_mip_count() : 0U;
+        }
+
+        [[nodiscard]] auto get_linear_depth_texture() const noexcept -> render_graph::rg_texture_id
+        {
+            return _linear_depth_target;
+        }
+
         [[nodiscard]] auto get_tracked_point_light_count() const noexcept -> size_t
         {
             return _point_light_entities.size();
@@ -530,12 +545,19 @@ namespace tempest::render_system
         uint32_t _hdr_temporal_width = default_render_dimension;
         uint32_t _hdr_temporal_height = default_render_dimension;
 
+        // Persistent Temporal Linear Depth (allocated only when SSIL is enabled)
+        unique_ptr<render_graph::temporal_texture> _linear_depth_temporal{nullptr};
+        uint32_t _linear_depth_temporal_width = default_render_dimension;
+        uint32_t _linear_depth_temporal_height = default_render_dimension;
+
         // Render Targets (Transient in Render Graph)
         render_graph::rg_texture_id _directional_shadow_atlas_target{};
         render_graph::rg_texture_id _punctual_shadow_atlas_target{};
         render_graph::rg_texture_id _hdr_color_target{};
         render_graph::rg_texture_id _prev_hdr_color_target{};
         render_graph::rg_texture_id _depth_target{};
+        render_graph::rg_texture_id _linear_depth_target{};
+        render_graph::rg_texture_id _prev_linear_depth_target{};
         render_graph::rg_texture_id _ao_target{};
         render_graph::rg_texture_id _moments_target{};
         render_graph::rg_texture_id _zeroth_moment_target{};
@@ -620,6 +642,7 @@ namespace tempest::render_system
         void process_deferred_texture_retirements();
         void clear_retired_textures();
         void _retire_hdr_temporal();
+        void _retire_linear_depth_temporal();
 
         struct retired_surface_entry
         {

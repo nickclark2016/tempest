@@ -11,6 +11,7 @@
 #include <tempest/render_system/passes/gtao_blur_pass.hpp>
 #include <tempest/render_system/passes/gtao_pass.hpp>
 #include <tempest/render_system/passes/hdr_mipmap_pass.hpp>
+#include <tempest/render_system/passes/linear_depth_pass.hpp>
 #include <tempest/render_system/passes/light_clustering_pass.hpp>
 #include <tempest/render_system/passes/light_culling_pass.hpp>
 #include <tempest/render_system/passes/pbr_masked_pass.hpp>
@@ -184,6 +185,11 @@ namespace tempest::render_system
                 _hdr_color_temporal->release(*_device);
                 _hdr_color_temporal.reset();
             }
+            if (_linear_depth_temporal != nullptr)
+            {
+                _linear_depth_temporal->release(*_device);
+                _linear_depth_temporal.reset();
+            }
             if (_directional_shadow_atlas_descriptor.index != render_graph::invalid_descriptor_index)
             {
                 _device->free_descriptor(rhi::descriptor_type::sampled_image, _directional_shadow_atlas_descriptor);
@@ -231,11 +237,17 @@ namespace tempest::render_system
           _hdr_color_temporal{tempest::move(other._hdr_color_temporal)},
           _hdr_temporal_width{tempest::exchange(other._hdr_temporal_width, default_render_dimension)},
           _hdr_temporal_height{tempest::exchange(other._hdr_temporal_height, default_render_dimension)},
+          _linear_depth_temporal{tempest::move(other._linear_depth_temporal)},
+          _linear_depth_temporal_width{tempest::exchange(other._linear_depth_temporal_width, default_render_dimension)},
+          _linear_depth_temporal_height{
+              tempest::exchange(other._linear_depth_temporal_height, default_render_dimension)},
           _directional_shadow_atlas_target{tempest::exchange(other._directional_shadow_atlas_target, {})},
           _punctual_shadow_atlas_target{tempest::exchange(other._punctual_shadow_atlas_target, {})},
           _hdr_color_target{tempest::exchange(other._hdr_color_target, {})},
           _prev_hdr_color_target{tempest::exchange(other._prev_hdr_color_target, {})},
           _depth_target{tempest::exchange(other._depth_target, {})},
+          _linear_depth_target{tempest::exchange(other._linear_depth_target, {})},
+          _prev_linear_depth_target{tempest::exchange(other._prev_linear_depth_target, {})},
           _ao_target{tempest::exchange(other._ao_target, {})},
           _moments_target{tempest::exchange(other._moments_target, {})},
           _zeroth_moment_target{tempest::exchange(other._zeroth_moment_target, {})},
@@ -291,6 +303,11 @@ namespace tempest::render_system
             {
                 _hdr_color_temporal->release(*_device);
                 _hdr_color_temporal.reset();
+            }
+            if (_linear_depth_temporal != nullptr)
+            {
+                _linear_depth_temporal->release(*_device);
+                _linear_depth_temporal.reset();
             }
             for (auto& surf : _surfaces)
             {
@@ -381,6 +398,10 @@ namespace tempest::render_system
         _hdr_color_temporal = tempest::move(other._hdr_color_temporal);
         _hdr_temporal_width = tempest::exchange(other._hdr_temporal_width, default_render_dimension);
         _hdr_temporal_height = tempest::exchange(other._hdr_temporal_height, default_render_dimension);
+        _linear_depth_temporal = tempest::move(other._linear_depth_temporal);
+        _linear_depth_temporal_width = tempest::exchange(other._linear_depth_temporal_width, default_render_dimension);
+        _linear_depth_temporal_height =
+            tempest::exchange(other._linear_depth_temporal_height, default_render_dimension);
         _retired_textures = tempest::move(other._retired_textures);
         _retired_surfaces = tempest::move(other._retired_surfaces);
         _directional_shadow_atlas_target = tempest::exchange(other._directional_shadow_atlas_target, {});
@@ -388,6 +409,8 @@ namespace tempest::render_system
         _hdr_color_target = tempest::exchange(other._hdr_color_target, {});
         _prev_hdr_color_target = tempest::exchange(other._prev_hdr_color_target, {});
         _depth_target = tempest::exchange(other._depth_target, {});
+        _linear_depth_target = tempest::exchange(other._linear_depth_target, {});
+        _prev_linear_depth_target = tempest::exchange(other._prev_linear_depth_target, {});
         _ao_target = tempest::exchange(other._ao_target, {});
         _moments_target = tempest::exchange(other._moments_target, {});
         _zeroth_moment_target = tempest::exchange(other._zeroth_moment_target, {});
@@ -618,6 +641,10 @@ namespace tempest::render_system
         {
             _hdr_color_temporal->invalidate();
         }
+        if (_linear_depth_temporal != nullptr)
+        {
+            _linear_depth_temporal->invalidate();
+        }
     }
 
     void renderer::set_ssil_settings(const screen_space_indirect_settings& settings)
@@ -633,6 +660,7 @@ namespace tempest::render_system
         if (!ssil_enabled)
         {
             _retire_hdr_temporal();
+            _retire_linear_depth_temporal();
         }
         invalidate_temporal_history();
     }
@@ -647,6 +675,18 @@ namespace tempest::render_system
         _hdr_temporal_width = default_render_dimension;
         _hdr_temporal_height = default_render_dimension;
         _prev_hdr_color_target = {};
+    }
+
+    void renderer::_retire_linear_depth_temporal()
+    {
+        if (_linear_depth_temporal != nullptr)
+        {
+            enqueue_texture_retirement(_linear_depth_temporal->extract_resources());
+            _linear_depth_temporal.reset();
+        }
+        _linear_depth_temporal_width = default_render_dimension;
+        _linear_depth_temporal_height = default_render_dimension;
+        _prev_linear_depth_target = {};
     }
 
     void renderer::enqueue_texture_retirement(render_graph::temporal_resources res)
@@ -1542,11 +1582,20 @@ namespace tempest::render_system
               },
               _cfg.ssil_settings);
 
+        const auto gtao_enabled = visit(
+            visitor_set{
+                [](const gtao_settings&) -> bool { return true; },
+                [](const auto&) -> bool { return false; },
+            },
+            _cfg.ao_settings);
+
         auto hdr_mip_levels = 1U;
+        auto linear_depth_mip_levels = 1U;
         if (active_ssil_settings.has_value() && _device != nullptr)
         {
             const auto max_dim = tempest::max(width, height);
             hdr_mip_levels = static_cast<uint32_t>(math::floor(math::log2(static_cast<float>(max_dim)))) + 1U;
+            linear_depth_mip_levels = tempest::min(max_linear_depth_mips, hdr_mip_levels);
 
             if (_hdr_color_temporal == nullptr || _hdr_temporal_width != width || _hdr_temporal_height != height)
             {
@@ -1571,14 +1620,44 @@ namespace tempest::render_system
                 _hdr_temporal_height = height;
             }
 
+            if (_linear_depth_temporal == nullptr || _linear_depth_temporal_width != width ||
+                _linear_depth_temporal_height != height)
+            {
+                _retire_linear_depth_temporal();
+                const auto linear_depth_temporal_desc = render_graph::temporal_texture_desc{
+                    .desc =
+                        render_graph::rg_texture_desc{
+                            .size = render_graph::rg_texture_size::absolute(width, height),
+                            .format = rhi::data_format::r32_float,
+                            .usage = rhi::texture_usage::sampled | rhi::texture_usage::storage,
+                            .mip_levels = linear_depth_mip_levels,
+                            .array_layers = 1,
+                            .name = "LinearDepthTemporalTarget",
+                        },
+                    .history_count = 1,
+                };
+                const auto min_slots = tempest::max(2U, _frames_in_flight + 1U);
+                _linear_depth_temporal = make_unique<render_graph::temporal_texture>(
+                    *_device, linear_depth_temporal_desc, width, height, min_slots);
+                _linear_depth_temporal_width = width;
+                _linear_depth_temporal_height = height;
+            }
+
             if (_hdr_color_temporal->is_allocated() && _hdr_color_temporal->is_history_valid(1) && had_prev_camera)
             {
                 scene.indirect_lighting_flags |= scene_constants::indirect_flag_prev_hdr_valid;
             }
         }
-        else if (_hdr_color_temporal != nullptr)
+        else
         {
-            _retire_hdr_temporal();
+            if (_hdr_color_temporal != nullptr)
+            {
+                _retire_hdr_temporal();
+            }
+            if (_linear_depth_temporal != nullptr)
+            {
+                _retire_linear_depth_temporal();
+            }
         }
 
         scene.shadow_comparison_sampler_index =
@@ -1737,6 +1816,53 @@ namespace tempest::render_system
             .name = "DepthTarget",
         });
 
+        if (_linear_depth_temporal != nullptr && _linear_depth_temporal->is_allocated())
+        {
+            const auto lin_desc = _linear_depth_temporal->get_desc().desc;
+            const auto write_h = _linear_depth_temporal->get_write_texture();
+            const auto write_v = _linear_depth_temporal->get_write_view();
+            const auto write_desc = _linear_depth_temporal->get_write_sampled_descriptor();
+
+            _linear_depth_target =
+                _graph.import_texture(write_h, write_v, rhi::image_layout::undefined, write_desc, lin_desc);
+            _graph.track_temporal_resource(_linear_depth_temporal.get());
+
+            if (_linear_depth_temporal->is_history_valid(1) && had_prev_camera)
+            {
+                const auto hist_h = _linear_depth_temporal->get_history_texture(1);
+                const auto hist_v = _linear_depth_temporal->get_history_view(1);
+                const auto hist_desc = _linear_depth_temporal->get_history_sampled_descriptor(1);
+                _prev_linear_depth_target =
+                    _graph.import_texture(hist_h, hist_v, rhi::image_layout::general, hist_desc, lin_desc);
+            }
+            else
+            {
+                _prev_linear_depth_target = {};
+            }
+        }
+        else if (gtao_enabled)
+        {
+            const auto max_dim = tempest::max(width, height);
+            const auto max_possible_mips =
+                static_cast<uint32_t>(math::floor(math::log2(static_cast<float>(max_dim)))) + 1U;
+            const auto transient_lin_mips = tempest::min(max_linear_depth_mips, max_possible_mips);
+
+            _linear_depth_target = _graph.create_texture(render_graph::rg_texture_desc{
+                .size = render_graph::rg_texture_size::surface_relative(1.0F, 1.0F),
+                .format = rhi::data_format::r32_float,
+                .usage = rhi::texture_usage::sampled | rhi::texture_usage::storage,
+                .mip_levels = transient_lin_mips,
+                .array_layers = 1,
+                .name = "LinearDepthTarget",
+            });
+            _prev_linear_depth_target = {};
+        }
+        else
+        {
+            _linear_depth_target = {};
+            _prev_linear_depth_target = {};
+        }
+
         _moments_target = _graph.create_texture(render_graph::rg_texture_desc{
             .size = render_graph::rg_texture_size::surface_relative(1.0F, 1.0F),
             .format = rhi::data_format::rgba16_float,
@@ -1861,6 +1987,17 @@ namespace tempest::render_system
         const auto& depth_data =
             add_depth_prepass(_graph, _pool, _shaders, _depth_target, _opaque_draw_count, _opaque_draw_offset,
                               _alpha_masked_draw_count, _alpha_masked_draw_offset, gfx_stats);
+
+        if (gtao_enabled || active_ssil_settings.has_value())
+        {
+            const auto* temporal_ptr =
+                (_linear_depth_temporal != nullptr && _linear_depth_temporal->is_allocated())
+                    ? _linear_depth_temporal.get()
+                    : nullptr;
+            const auto& linear_depth_data = add_linear_depth_pass(
+                _graph, _pool, _shaders, depth_data.depth_texture, _linear_depth_target, temporal_ptr, cs_stats);
+            _linear_depth_target = linear_depth_data.linear_depth;
+        }
 
         // Handle Ambient Occlusion
         visit(visitor_set{

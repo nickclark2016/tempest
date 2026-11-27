@@ -8,7 +8,9 @@
 #include <tempest/render_system/camera_system.hpp>
 #include <tempest/render_system/passes/depth_prepass.hpp>
 #include <tempest/render_system/passes/frame_upload_pass.hpp>
+#include <tempest/render_system/passes/hdr_mipmap_pass.hpp>
 #include <tempest/render_system/passes/light_clustering_pass.hpp>
+#include <tempest/render_system/passes/linear_depth_pass.hpp>
 #include <tempest/render_system/passes/light_culling_pass.hpp>
 #include <tempest/render_system/passes/pbr_masked_pass.hpp>
 #include <tempest/render_system/passes/pbr_opaque_pass.hpp>
@@ -2799,6 +2801,340 @@ namespace tempest::render_system::tests
         rend->prepare_frame(640, 360);
         rend->render();
         EXPECT_FALSE(rend->has_hdr_temporal_allocated());
+    }
+
+    /// @brief Verifies that LinearDepthMipPass accurately linearizes both infinite and finite reverse-Z depth,
+    ///        maps skybox depths (<= 1e-5) to 0.0 sentinel, and downsamples via closest-valid representative taps
+    ///        without averaging across skybox or silhouette boundaries.
+    TEST(render_system_tests, linear_depth_pass_conversion_and_closest_valid_mip_downsampling)
+    {
+        // Setup: Create test Vulkan device, resource pool, shader manager, and render graph
+        auto fixture = create_test_device();
+        auto* dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        auto pool = resource_pool{*dev, resource_pool_config{.frames_in_flight = 2U}};
+        auto shaders = shader_manager{*dev, fixture.asset_db};
+        auto graph = render_graph::render_graph{4U, 4U};
+
+        const auto run_case = [&](const math::mat4<float>& proj, const array<float, 16>& input_depths,
+                                  float expected_mip0_01, float expected_mip1_00, float expected_mip2_00) -> void {
+            const auto inv_proj = math::inverse(proj);
+            auto scene = scene_constants{};
+            scene.projection = proj;
+            scene.inv_projection = inv_proj;
+            scene.screen_size = {4.0F, 4.0F};
+            scene.inv_screen_size = {0.25F, 0.25F};
+            pool.write_scene_constants(scene);
+
+            // Upload 4x4 depth32_float test pattern
+            auto staging = dev->create_buffer(rhi::buffer_desc{
+                .size = 16U * sizeof(float),
+                .memory_usage = rhi::memory_usage::upload,
+                .usage = rhi::buffer_usage::transfer_src,
+                .name = "LinearDepthTestUpload",
+            });
+            tempest::memcpy(staging.cpu_address, input_depths.data(), 16U * sizeof(float));
+
+            auto depth_tex = dev->create_texture(rhi::texture_desc{
+                .width = 4U,
+                .height = 4U,
+                .mip_levels = 1U,
+                .format = rhi::data_format::depth32_float,
+                .usage = rhi::texture_usage::transfer_dst | rhi::texture_usage::sampled,
+                .name = "LinearDepthTestInputDepth",
+            });
+            auto depth_view = dev->create_texture_view(depth_tex, rhi::texture_view_desc{
+                .base_mip_level = 0U,
+                .mip_level_count = 1U,
+                .base_array_layer = 0U,
+                .array_layer_count = 1U,
+            });
+            auto depth_desc = dev->allocate_descriptor(rhi::descriptor_type::sampled_image);
+            dev->write_sampled_image_descriptor(depth_desc, depth_view, rhi::image_layout::general);
+
+            {
+                auto& port = dev->get_graphics_execution_port();
+                auto& cmd = port.acquire_command_list();
+                cmd.begin();
+                const auto to_dst = rhi::texture_barrier{
+                    .texture = depth_tex,
+                    .src = {.stages = rhi::pipeline_stage::top_of_pipe,
+                            .access = rhi::resource_access::none,
+                            .layout = rhi::image_layout::undefined},
+                    .dst = {.stages = rhi::pipeline_stage::copy,
+                            .access = rhi::resource_access::write,
+                            .layout = rhi::image_layout::general},
+                    .base_mip_level = 0U,
+                    .mip_level_count = 1U,
+                    .base_array_layer = 0U,
+                    .array_layer_count = 1U,
+                };
+                cmd.pipeline_barrier(span<const rhi::texture_barrier>{&to_dst, 1U}, {});
+
+                const auto copy_region = rhi::buffer_texture_copy_region{
+                    .buffer_offset = 0,
+                    .mip_level = 0,
+                    .base_array_layer = 0,
+                    .array_layer_count = 1,
+                    .image_extent_width = 4,
+                    .image_extent_height = 4,
+                    .image_extent_depth = 1,
+                };
+                cmd.copy_buffer_to_texture(staging, depth_tex,
+                                           span<const rhi::buffer_texture_copy_region>{&copy_region, 1U});
+
+                const auto to_general = rhi::texture_barrier{
+                    .texture = depth_tex,
+                    .src = {.stages = rhi::pipeline_stage::copy,
+                            .access = rhi::resource_access::write,
+                            .layout = rhi::image_layout::general},
+                    .dst = {.stages = rhi::pipeline_stage::compute,
+                            .access = rhi::resource_access::read,
+                            .layout = rhi::image_layout::general},
+                    .base_mip_level = 0U,
+                    .mip_level_count = 1U,
+                    .base_array_layer = 0U,
+                    .array_layer_count = 1U,
+                };
+                cmd.pipeline_barrier(span<const rhi::texture_barrier>{&to_general, 1U}, {});
+                cmd.end();
+
+                auto cmd_ptrs = array<const rhi::command_list*, 1>{&cmd};
+                [[maybe_unused]] auto submit_res =
+                    port.submit(span<const rhi::command_list*>{cmd_ptrs.data(), cmd_ptrs.size()}, {}, {});
+                dev->wait_idle();
+            }
+
+            // Act: Run LinearDepthMipPass on a 4x4 transient r32_float texture (3 mips: 4x4, 2x2, 1x1)
+            graph.reset();
+            graph.set_surface_size(4U, 4U);
+
+            const auto imported_depth = graph.import_texture(
+                depth_tex, depth_view, rhi::image_layout::general, depth_desc,
+                render_graph::rg_texture_desc{
+                    .size = render_graph::rg_texture_size::absolute(4U, 4U),
+                    .format = rhi::data_format::depth32_float,
+                    .usage = rhi::texture_usage::sampled,
+                    .mip_levels = 1U,
+                    .array_layers = 1U,
+                    .name = "ImportedTestDepth",
+                });
+
+            const auto linear_tex = graph.create_texture(render_graph::rg_texture_desc{
+                .size = render_graph::rg_texture_size::absolute(4U, 4U),
+                .format = rhi::data_format::r32_float,
+                .usage = rhi::texture_usage::sampled | rhi::texture_usage::storage | rhi::texture_usage::transfer_src,
+                .mip_levels = 3U,
+                .array_layers = 1U,
+                .name = "LinearDepthTestOutput",
+            });
+
+            const auto& pass_data =
+                add_linear_depth_pass(graph, pool, shaders, imported_depth, linear_tex, nullptr);
+            graph.compile();
+            [[maybe_unused]] auto exec_res = graph.execute(*dev);
+            dev->wait_idle();
+
+            // Assert: Read back mips 0, 1, and 2
+            const auto* out_alloc = graph.get_physical_texture(pass_data.linear_depth.id);
+            ASSERT_NE(out_alloc, nullptr);
+
+            auto readback = dev->create_buffer(rhi::buffer_desc{
+                .size = (16U + 4U + 1U) * sizeof(float),
+                .memory_usage = rhi::memory_usage::readback,
+                .usage = rhi::buffer_usage::transfer_dst,
+                .name = "LinearDepthReadback",
+            });
+
+            {
+                auto& port = dev->get_graphics_execution_port();
+                auto& cmd = port.acquire_command_list();
+                cmd.begin();
+                const auto regions = array<rhi::buffer_texture_copy_region, 3>{
+                    rhi::buffer_texture_copy_region{
+                        .buffer_offset = 0ULL,
+                        .mip_level = 0U,
+                        .base_array_layer = 0U,
+                        .array_layer_count = 1U,
+                        .image_extent_width = 4U,
+                        .image_extent_height = 4U,
+                        .image_extent_depth = 1U,
+                    },
+                    rhi::buffer_texture_copy_region{
+                        .buffer_offset = 16ULL * sizeof(float),
+                        .mip_level = 1U,
+                        .base_array_layer = 0U,
+                        .array_layer_count = 1U,
+                        .image_extent_width = 2U,
+                        .image_extent_height = 2U,
+                        .image_extent_depth = 1U,
+                    },
+                    rhi::buffer_texture_copy_region{
+                        .buffer_offset = 20ULL * sizeof(float),
+                        .mip_level = 2U,
+                        .base_array_layer = 0U,
+                        .array_layer_count = 1U,
+                        .image_extent_width = 1U,
+                        .image_extent_height = 1U,
+                        .image_extent_depth = 1U,
+                    },
+                };
+                cmd.copy_texture_to_buffer(out_alloc->handle, readback,
+                                           span<const rhi::buffer_texture_copy_region>{regions.data(), regions.size()});
+                cmd.end();
+
+                auto cmd_ptrs = array<const rhi::command_list*, 1>{&cmd};
+                [[maybe_unused]] auto submit_res =
+                    port.submit(span<const rhi::command_list*>{cmd_ptrs.data(), cmd_ptrs.size()}, {}, {});
+                dev->wait_idle();
+            }
+
+            const auto* out_floats = static_cast<const float*>(readback.cpu_address);
+            ASSERT_NE(out_floats, nullptr);
+
+            // Mip 0: (0,0) skybox -> 0.0, (1,0) -> expected_mip0_01, (3,3) sub-threshold -> 0.0
+            EXPECT_FLOAT_EQ(out_floats[0], 0.0F);
+            EXPECT_NEAR(out_floats[1], expected_mip0_01, 1e-3F);
+            EXPECT_FLOAT_EQ(out_floats[15], 0.0F);
+
+            // Mip 1: (0,0) closest-valid ignoring 0.0, (1,0) all skybox -> 0.0, (1,1) all skybox -> 0.0
+            EXPECT_NEAR(out_floats[16], expected_mip1_00, 1e-3F);
+            EXPECT_FLOAT_EQ(out_floats[17], 0.0F);
+            EXPECT_FLOAT_EQ(out_floats[19], 0.0F);
+
+            // Mip 2: (0,0) closest-valid across entire 4x4
+            EXPECT_NEAR(out_floats[20], expected_mip2_00, 1e-3F);
+
+            dev->destroy_buffer(readback);
+            dev->destroy_buffer(staging);
+            dev->free_descriptor(rhi::descriptor_type::sampled_image, depth_desc);
+            dev->destroy_texture_view(depth_view);
+            dev->destroy_texture(depth_tex);
+        };
+
+        // Case A: Infinite reverse-Z (near = 0.1)
+        const auto inf_proj = math::perspective(16.0F / 9.0F, 1.0F, 0.1F);
+        const auto inf_depths = array<float, 16>{
+            0.0F,          0.1F / 5.0F,  0.0F,   0.0F,
+            0.1F / 20.0F,  0.0F,         0.0F,   0.0F,
+            0.1F / 2.0F,   0.1F / 8.0F,  1e-6F,  0.0F,
+            0.1F / 4.0F,   0.1F / 10.0F, 0.0F,   5e-6F,
+        };
+        run_case(inf_proj, inf_depths, 5.0F, 5.0F, 2.0F);
+
+        // Case B: Finite reverse-Z (near = 0.1, far = 100.0)
+        const auto fin_proj = math::perspective(16.0F / 9.0F, 1.0F, 0.1F, 100.0F);
+        const auto depth_for_z = [&](float view_z) -> float {
+            const auto clip = fin_proj * math::vec4<float>{0.0F, 0.0F, -view_z, 1.0F};
+            return clip.z / clip.w;
+        };
+        const auto fin_depths = array<float, 16>{
+            0.0F,              depth_for_z(10.0F), 0.0F,  0.0F,
+            depth_for_z(25.0F), 0.0F,              0.0F,  0.0F,
+            depth_for_z(3.0F),  depth_for_z(8.0F), 0.0F,  0.0F,
+            depth_for_z(6.0F),  depth_for_z(9.0F), 0.0F,  1e-6F,
+        };
+        run_case(fin_proj, fin_depths, 10.0F, 10.0F, 3.0F);
+
+        graph.get_allocator().release_all(*dev);
+    }
+
+    /// @brief Verifies that _linear_depth_temporal is allocated when SSIL is enabled, retired cleanly on resize
+    ///        and SSIL toggle-off, and that AO-only mode uses the transient linear depth path with 0 VVL errors.
+    TEST(render_system_tests, renderer_linear_depth_temporal_lifecycle_and_gating)
+    {
+        // Setup: Create test Vulkan device and renderer with AO off and SSIL off
+        auto fixture = create_test_device();
+        auto* dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        auto sink = stdout_log_sink{};
+        auto log = logger{sink};
+        auto events = event::event_registry{};
+        auto types = ecs::component_type_registry{};
+        auto reg = ecs::registry{events, types};
+        auto cam_sys = camera_system{reg, events};
+        auto meshes = core::mesh_registry{};
+        auto textures = core::texture_registry{};
+        auto materials = core::material_registry{};
+
+        auto builder = renderer::builder{};
+        builder.set_config(renderer_config{
+            .render_width = 320,
+            .render_height = 180,
+            .ao_settings = ambient_occlusion_off{},
+            .ssil_settings = ssil_off{},
+        });
+        builder.set_inputs(renderer_inputs{
+            .entity_registry = &reg,
+            .camera_sys = &cam_sys,
+            .meshes = &meshes,
+            .textures = &textures,
+            .materials = &materials,
+            .asset_db = &fixture.asset_db,
+        });
+
+        auto rend = builder.build(*dev, log);
+        ASSERT_NE(rend, nullptr);
+
+        // Act: Render 1 frame with AO off and SSIL off -> neither temporal nor transient linear depth allocated
+        rend->prepare_frame(320, 180);
+        rend->render();
+        EXPECT_FALSE(rend->has_linear_depth_temporal_allocated());
+        EXPECT_EQ(rend->get_linear_depth_temporal_mip_count(), 0U);
+        EXPECT_FALSE(rend->get_linear_depth_texture().is_valid());
+
+        // Act: Enable SSIL -> allocates _linear_depth_temporal capped at max_linear_depth_mips (6 mips at 320x180)
+        rend->set_ssil_settings(low_ssil_settings);
+        for (uint32_t frame_idx = 0U; frame_idx < 3U; ++frame_idx)
+        {
+            rend->prepare_frame(320, 180);
+            EXPECT_TRUE(rend->has_linear_depth_temporal_allocated());
+            EXPECT_EQ(rend->get_linear_depth_temporal_mip_count(), max_linear_depth_mips);
+            EXPECT_TRUE(rend->get_linear_depth_texture().is_valid());
+            rend->render();
+        }
+
+        // Act: Resize viewport -> retires old temporal linear depth and reallocates cleanly
+        rend->prepare_frame(640, 360);
+        EXPECT_TRUE(rend->has_linear_depth_temporal_allocated());
+        EXPECT_EQ(rend->get_linear_depth_temporal_mip_count(), max_linear_depth_mips);
+        rend->render();
+
+        // Act: Toggle SSIL off -> retires temporal linear depth
+        rend->set_ssil_settings(ssil_off{});
+        EXPECT_FALSE(rend->has_linear_depth_temporal_allocated());
+        EXPECT_EQ(rend->get_linear_depth_temporal_mip_count(), 0U);
+
+        rend->prepare_frame(640, 360);
+        rend->render();
+        EXPECT_FALSE(rend->has_linear_depth_temporal_allocated());
+        EXPECT_FALSE(rend->get_linear_depth_texture().is_valid());
+
+        // Act: Create AO-only renderer (GTAO on, SSIL off) -> uses transient linear depth path with 0 VVL errors
+        auto ao_builder = renderer::builder{};
+        ao_builder.set_config(renderer_config{
+            .render_width = 320,
+            .render_height = 180,
+            .ao_settings = low_gtao_settings,
+            .ssil_settings = ssil_off{},
+        });
+        ao_builder.set_inputs(renderer_inputs{
+            .entity_registry = &reg,
+            .camera_sys = &cam_sys,
+            .meshes = &meshes,
+            .textures = &textures,
+            .materials = &materials,
+            .asset_db = &fixture.asset_db,
+        });
+
+        auto ao_rend = ao_builder.build(*dev, log);
+        ASSERT_NE(ao_rend, nullptr);
+        ao_rend->prepare_frame(320, 180);
+        EXPECT_FALSE(ao_rend->has_linear_depth_temporal_allocated());
+        EXPECT_TRUE(ao_rend->get_linear_depth_texture().is_valid());
+        ao_rend->render();
     }
 
     /// @brief Verifies memory layout, field offsets, and total byte size of directional_shadow_data.
