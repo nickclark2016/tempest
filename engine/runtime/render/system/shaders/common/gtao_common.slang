@@ -1,0 +1,330 @@
+import "consts";
+import "fsquad";
+import "material";
+import "scene";
+
+public struct GTAOPushConstants {
+    public uint64_t scene_constants_address;
+    public uint32_t linear_depth_texture_index;
+    public uint32_t point_clamp_sampler_index;
+
+    public uint32_t slice_count;
+    public uint32_t steps_per_slice;
+
+    public float radius;
+    public float thickness;
+    public float power;
+
+    public float max_depth_mip;
+    public float target_width;
+    public float target_height;
+
+    public uint32_t prev_hdr_texture_index;
+    public uint32_t prev_linear_depth_texture_index;
+    public uint32_t linear_clamp_sampler_index;
+    public float max_hdr_mip;
+
+    public float indirect_intensity;
+    public float max_luminance;
+    public float edge_fade_margin;
+    public float disocclusion_depth_tolerance;
+};
+
+public struct GTAOVSOutput {
+    public float4 position : SV_Position;
+    public float2 uv       : TEXCOORD0;
+};
+
+public GTAOVSOutput gtao_vs_main(uint id) {
+    let vtx = generate_quad_vertex(id);
+    return GTAOVSOutput(vtx.position, vtx.uv);
+}
+
+float retrieve_linear_depth(float2 uv, Texture2D linear_depth_texture, SamplerState depth_sampler, float mip_level) {
+    return linear_depth_texture.SampleLevel(depth_sampler, uv, mip_level).r;
+}
+
+struct UnprojectParams {
+    float inv_p00;
+    float inv_p11;
+};
+
+float3 reconstruct_view_position(float2 uv, float linear_depth, UnprojectParams params) {
+    let xy = uv * 2.0f - 1.0f;
+    return float3(xy.x * linear_depth * params.inv_p00, xy.y * linear_depth * params.inv_p11, -linear_depth);
+}
+
+// TODO: Use normal from G-buffer if available for more accurate reconstruction
+// This should allow for GTAO to respect shading normals instead of just geometric normals
+float3 reconstruct_view_normal(float2 uv, float center_depth, UnprojectParams params, Texture2D linear_depth_tex, SamplerState point_sampler, float2 inv_screen_size) {
+    let uv_l = uv - float2(inv_screen_size.x, 0.0f);
+    let uv_r = uv + float2(inv_screen_size.x, 0.0f);
+    let uv_u = uv - float2(0.0f, inv_screen_size.y);
+    let uv_d = uv + float2(0.0f, inv_screen_size.y);
+    let z_l = retrieve_linear_depth(uv_l, linear_depth_tex, point_sampler, 0.0f);
+    let z_r = retrieve_linear_depth(uv_r, linear_depth_tex, point_sampler, 0.0f);
+    let z_u = retrieve_linear_depth(uv_u, linear_depth_tex, point_sampler, 0.0f);
+    let z_d = retrieve_linear_depth(uv_d, linear_depth_tex, point_sampler, 0.0f);
+    let p_c = reconstruct_view_position(uv, center_depth, params);
+    let p_l = reconstruct_view_position(uv_l, z_l, params);
+    let p_r = reconstruct_view_position(uv_r, z_r, params);
+    let p_u = reconstruct_view_position(uv_u, z_u, params);
+    let p_d = reconstruct_view_position(uv_d, z_d, params);
+    // Select neighbor with smallest depth step to avoid crossing silhouettes
+    let diff_r = select(z_r > 0.0f, abs(z_r - center_depth), 1e20f);
+    let diff_l = select(z_l > 0.0f, abs(z_l - center_depth), 1e20f);
+    let diff_d = select(z_d > 0.0f, abs(z_d - center_depth), 1e20f);
+    let diff_u = select(z_u > 0.0f, abs(z_u - center_depth), 1e20f);
+    let dp_dx = (diff_r < diff_l) ? (p_r - p_c) : (p_c - p_l);
+    let dp_dy = (diff_d < diff_u) ? (p_d - p_c) : (p_c - p_u);
+    let len_dx_sq = dot(dp_dx, dp_dx);
+    let len_dy_sq = dot(dp_dy, dp_dy);
+    if (len_dx_sq < 1e-12f || len_dy_sq < 1e-12f) {
+        return float3(0.0f, 0.0f, 1.0f);
+    }
+    let dir_x = dp_dx * rsqrt(len_dx_sq);
+    let dir_y = dp_dy * rsqrt(len_dy_sq);
+    let normal = cross(dir_y, dir_x);
+    let len_sq = dot(normal, normal);
+    return select(len_sq < 1e-8f, float3(0.0f, 0.0f, 1.0f), normal * rsqrt(max(len_sq, 1e-8f)));
+}
+
+float interleaved_gradient_noise(float2 screen_position) {
+    let magic = float3(0.06711056f, 0.00583715f, 52.9829189f);
+    return frac(magic.z * frac(dot(screen_position, magic.xy)));
+}
+
+uint32_t update_sectors<let N : uint32_t>(float min_horizon, float max_horizon, float dither, uint32_t current_bitfield) {
+    // Validate horizons
+    if (min_horizon >= max_horizon || min_horizon >= 1.0f || max_horizon <= 0.0f) {
+        return current_bitfield;
+    }
+
+    // Clamp to prevent out-of-bounds bit indices
+    let start_bit = min(uint(max(min_horizon * float(N) + dither, 0.0f)), N);
+    let end_bit = min(uint(max(max_horizon * float(N) + dither, 0.0f)), N);
+
+    if (end_bit <= start_bit) {
+        return current_bitfield;
+    }
+
+    let span = end_bit - start_bit;
+    let span_mask = select(span >= 32, 0xFFFFFFFFu, (1u << min(span, 31u)) - 1u);
+    let sample_bitmask = span_mask << start_bit;
+    return current_bitfield | sample_bitmask;
+}
+
+void march_slice_direction(
+        float3 view_position,
+        float3 view_normal,
+        float3 view_direction,
+        float3 slice_tangent,
+        float normal_angle,
+        float2 full_res_size,
+        float2 target_size,
+        float2 inv_target_size,
+        float max_depth_mip,
+        float2 uv,
+        float2 uv_direction,
+        float sampling_direction,
+        float step_offset,
+        float sector_dither,
+        uint32_t step_count,
+        float thickness,
+        float radius,
+        UnprojectParams unproject_params,
+        Texture2D linear_depth_texture,
+        SamplerState depth_sampler,
+        inout uint visibility_mask) {
+    let min_step_scale = length(inv_target_size) / max(length(uv_direction), 1e-6f);
+    if (min_step_scale > 1.0f) {
+        return;
+    }
+
+    let inv_step_count = 1.0f / (float(step_count) + 0.1f);
+    let dir_px_len = length(uv_direction * full_res_size);
+    var prev_step_scale = 0.0f;
+    for (var step = 0u; step < step_count; ++step) {
+        let t = (float(step) + step_offset + 0.1f) * inv_step_count;
+        let step_scale = lerp(min_step_scale, 1.0f, t * t);
+        let step_footprint_px = max((step_scale - prev_step_scale) * dir_px_len, 1.0f);
+        prev_step_scale = step_scale;
+
+        let sample_uv = uv + uv_direction * (step_scale * sampling_direction);
+        
+        if (any(sample_uv < 0.0f || sample_uv > 1.0f)) {
+            break; // This will never go back into the valid UV range
+        }
+
+        let mip = clamp(floor(log2(max(step_footprint_px, 1.0f))), 0.0f, max_depth_mip);
+        let mip_size = max(floor(full_res_size / exp2(mip)), float2(1.0f, 1.0f));
+        let snapped_uv = (floor(sample_uv * mip_size) + 0.5f) / mip_size;
+        let sample_depth = retrieve_linear_depth(snapped_uv, linear_depth_texture, depth_sampler, mip);
+        
+        // Skybox sentinel (0.0) written by LinearDepthMipPass
+        if (sample_depth <= 0.0f) {
+            continue;
+        }
+        let sample_view_position = reconstruct_view_position(snapped_uv, sample_depth, unproject_params);
+        let delta_front = sample_view_position - view_position;
+        let dist_sq = dot(delta_front, delta_front);
+
+        // Check to see if the sample point is within the valid range and above the tangent plane
+        if (dist_sq <= 1e-6f || dist_sq > radius * radius || dot(delta_front, view_normal) <= 1e-4f) {
+            continue;
+        }
+
+        let dist_ratio_sq = dist_sq / (radius * radius);
+        let falloff = saturate(1.0f - dist_ratio_sq);
+        let effective_thickness = thickness * falloff;
+
+        // Compute the position of the sample point relative to the back of the slice
+        let delta_back = delta_front - view_direction * effective_thickness;
+
+        let front_t = dot(delta_front, slice_tangent);
+        let front_v = dot(delta_front, view_direction);
+        let back_v = dot(delta_back, view_direction);
+
+        let side = select(front_t >= 0.0f, 1.0f, -1.0f);
+        let abs_t = abs(front_t);
+        let theta_front = side * atan2(abs_t, front_v);
+        let theta_back = side * atan2(abs_t, back_v);
+
+        let psi_front_raw = clamp(theta_front - normal_angle, -PI * 0.5f, PI * 0.5f);
+        let psi_back = clamp(theta_back - normal_angle, -PI * 0.5f, PI * 0.5f);
+        let psi_front = lerp(psi_back, psi_front_raw, falloff);
+        let horizons = sin(float2(psi_front, psi_back)) * 0.5f + 0.5f;
+
+        let clamped_horizons = clamp(horizons, 0.0f, 1.0f);
+
+        let min_h = min(clamped_horizons.x, clamped_horizons.y);
+        let max_h = max(clamped_horizons.x, clamped_horizons.y);
+
+        visibility_mask = update_sectors<32>(min_h, max_h, sector_dither, visibility_mask);
+    }
+}
+
+public float4 gtao_fs_main<let SSIL_ENABLED : bool>(GTAOVSOutput vs_out, GTAOPushConstants pc) {
+    let scene = (SceneGlobals*)pc.scene_constants_address;
+    let point_clamp_sampler = bindless_samplers[pc.point_clamp_sampler_index];
+    let linear_depth_texture = bindless_textures[pc.linear_depth_texture_index];
+    let linear_depth = retrieve_linear_depth(vs_out.uv, linear_depth_texture, point_clamp_sampler, 0.0f);
+
+    // Skybox sentinel (0.0) written by LinearDepthMipPass
+    if (linear_depth <= 0.0f) {
+        if (SSIL_ENABLED) {
+            return float4(0.0f, 0.0f, 0.0f, 1.0f);
+        } else {
+            return float4(1.0f, 0.0f, 0.0f, 0.0f);
+        }
+    }
+
+    let unproject_params = UnprojectParams(
+        scene.camera.inv_projection[0][0],
+        scene.camera.inv_projection[1][1]
+    );
+
+    let view_position = reconstruct_view_position(vs_out.uv, linear_depth, unproject_params);
+    let view_normal = reconstruct_view_normal(vs_out.uv, linear_depth, unproject_params, linear_depth_texture, point_clamp_sampler, scene.inv_screen_size);
+    let view_direction = normalize(-view_position);
+
+    let target_size = float2(pc.target_width, pc.target_height);
+    let inv_target_size = 1.0f / max(target_size, float2(1.0f, 1.0f));
+
+    let noise_angle = interleaved_gradient_noise(vs_out.position.xy);
+    let base_angle = noise_angle * PI;
+
+    // Spatial Hash Offset with prime spatial offset
+    let noise_step = interleaved_gradient_noise(vs_out.position.xy + float2(47.0f, 17.0f));
+    let noise_sector = interleaved_gradient_noise(vs_out.position.xy + float2(113.0f, 59.0f));
+
+    let proj_radius = (pc.radius / max(linear_depth, 0.1f)) * 0.5f;
+    let radius_uv = proj_radius * float2(scene.camera.projection[0][0], abs(scene.camera.projection[1][1]));
+    let slice_count = max(pc.slice_count, 1u); // Ensure there is at least one slice to sample
+    let step_count = max(pc.steps_per_slice, 1u); // Ensure there is at least one step to sample in each slice
+    
+    var total_visibility = 0.0f;
+    var total_weight = 0.0f;
+
+    let inv_slice_count = rcp(float(slice_count));
+    let inv_sector_count = rcp(32.0f);
+
+    let sample_origin = view_position + view_normal * (1e-4f * linear_depth);
+    for (var slice = 0u; slice < slice_count; ++slice) {
+        let phi = base_angle + float(slice) * PI * inv_slice_count;
+        let dir = float2(cos(phi), sin(phi));
+        let dir_uv = float2(dir.x, -dir.y) * radius_uv; // Flip Y to account for screen space UV orientation
+
+        let plane_normal = normalize(cross(float3(dir, 0.0f), view_direction));
+        let slice_tangent = cross(view_direction, plane_normal);
+        let proj_normal = view_normal - plane_normal * dot(view_normal, plane_normal);
+        let proj_normal_len = length(proj_normal);
+        if (proj_normal_len <= 1e-4f) {
+            continue;
+        }
+        let n_proj = proj_normal / proj_normal_len;
+        let normal_angle = atan2(dot(n_proj, slice_tangent), dot(n_proj, view_direction));
+
+        var slice_bitfield = 0u;
+        
+        // March the slice in the positive direction along the slice normal
+        march_slice_direction(sample_origin,
+            view_normal,
+            view_direction,
+            slice_tangent,
+            normal_angle,
+            scene.screen_size,
+            target_size,
+            inv_target_size,
+            pc.max_depth_mip,
+            vs_out.uv,
+            dir_uv,
+            1.0f,
+            noise_step,
+            noise_sector,
+            step_count,
+            pc.thickness,
+            pc.radius,
+            unproject_params,
+            linear_depth_texture,
+            point_clamp_sampler,
+            slice_bitfield);
+
+        // March the slice in the negative direction along the slice normal
+        march_slice_direction(sample_origin,
+            view_normal,
+            view_direction,
+            slice_tangent,
+            normal_angle,
+            scene.screen_size,
+            target_size,
+            inv_target_size,
+            pc.max_depth_mip,
+            vs_out.uv,
+            dir_uv,
+            -1.0f,
+            frac(noise_step + 0.5f),
+            frac(noise_sector + 0.5f),
+            step_count,
+            pc.thickness,
+            pc.radius,
+            unproject_params,
+            linear_depth_texture,
+            point_clamp_sampler,
+            slice_bitfield);
+        
+        let occluded_sectors = countbits(slice_bitfield);
+        let slice_visibility = 1.0f - float(occluded_sectors) * inv_sector_count;
+        total_visibility += slice_visibility * proj_normal_len;
+        total_weight += proj_normal_len;
+    }
+
+    let average_visibility = select(total_weight > 1e-5f, clamp(total_visibility / total_weight, 0.0f, 1.0f), 1.0f);
+    if (SSIL_ENABLED) {
+        return float4(0.0f, 0.0f, 0.0f, average_visibility);
+    } else {
+        let power = select(pc.power > 0.0f, pc.power, 1.5f);
+        let final_visibility = pow(average_visibility, power);
+        return float4(final_visibility, 0.0f, 0.0f, 0.0f);
+    }
+}

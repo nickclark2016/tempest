@@ -665,6 +665,13 @@ namespace tempest::render_system
         invalidate_temporal_history();
     }
 
+    void renderer::set_indirect_lighting_settings(const indirect_lighting_settings& settings)
+    {
+        _cfg.ao_settings = settings.ao;
+        _cfg.far_field_mode = settings.far_field_mode;
+        set_ssil_settings(settings.ssil);
+    }
+
     void renderer::_retire_hdr_temporal()
     {
         if (_hdr_color_temporal != nullptr)
@@ -1999,23 +2006,45 @@ namespace tempest::render_system
             _linear_depth_target = linear_depth_data.linear_depth;
         }
 
-        // Handle Ambient Occlusion
-        visit(visitor_set{
-                  [&](const gtao_settings& settings) -> void {
-                      const auto gtao_raw = add_gtao_pass(
-                          _graph, _pool, _shaders, _linear_depth_target, settings.slice_count,
-                          settings.steps_per_slice, settings.radius, settings.thickness, settings.power, gfx_stats);
-                      const auto gtao_blurred =
-                          add_gtao_blur_pass(_graph, _pool, _shaders, gtao_raw.gtao_raw, depth_data.depth_texture,
-                                             settings.depth_discontinuity_threshold, gfx_stats);
+        // Handle Ambient Occlusion & Near-Field SSIL
+        auto ssil_pass_params = gtao_ssil_params{};
+        if (active_ssil_settings.has_value())
+        {
+            ssil_pass_params = gtao_ssil_params{
+                .enabled = true,
+                .resolution_scale = active_ssil_settings->resolution_scale,
+                .indirect_intensity = active_ssil_settings->indirect_intensity,
+                .max_luminance = active_ssil_settings->max_luminance,
+                .edge_fade_margin = active_ssil_settings->edge_fade_margin,
+                .disocclusion_depth_tolerance = active_ssil_settings->disocclusion_depth_tolerance,
+                .prev_hdr_tex = _prev_hdr_color_target,
+                .prev_linear_depth_tex = _prev_linear_depth_target,
+            };
+        }
 
-                      _ao_target = gtao_blurred.gtao_blurred;
+        if (gtao_enabled || ssil_pass_params.enabled)
+        {
+            auto active_ao_settings = low_gtao_settings;
+            visit(visitor_set{
+                      [&](const gtao_settings& settings) -> void { active_ao_settings = settings; },
+                      [](const auto&) -> void {},
                   },
-                  [&]([[maybe_unused]] const auto& settings) -> void {
-                      _ao_target = {}; // Force AO off if the settings indicate no AO or the AO is not supported
-                  },
-              },
-              _cfg.ao_settings);
+                  _cfg.ao_settings);
+
+            const auto gtao_raw = add_gtao_pass(
+                _graph, _pool, _shaders, _linear_depth_target, active_ao_settings.slice_count,
+                active_ao_settings.steps_per_slice, active_ao_settings.radius, active_ao_settings.thickness,
+                active_ao_settings.power, ssil_pass_params, gfx_stats);
+            const auto gtao_blurred =
+                add_gtao_blur_pass(_graph, _pool, _shaders, gtao_raw.gtao_raw, depth_data.depth_texture,
+                                   active_ao_settings.depth_discontinuity_threshold, gfx_stats);
+
+            _ao_target = gtao_blurred.gtao_blurred;
+        }
+        else
+        {
+            _ao_target = {}; // Force AO off if neither GTAO nor SSIL is enabled
+        }
 
         const auto& skybox_data = add_skybox_pass(_graph, _pool, _shaders, _hdr_color_target, -1, gfx_stats);
         const auto& pbr_opaque_data = add_pbr_opaque_pass(_graph, _pool, _shaders,

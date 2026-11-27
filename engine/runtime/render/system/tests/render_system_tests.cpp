@@ -8,6 +8,7 @@
 #include <tempest/render_system/camera_system.hpp>
 #include <tempest/render_system/passes/depth_prepass.hpp>
 #include <tempest/render_system/passes/frame_upload_pass.hpp>
+#include <tempest/render_system/passes/gtao_pass.hpp>
 #include <tempest/render_system/passes/hdr_mipmap_pass.hpp>
 #include <tempest/render_system/passes/light_clustering_pass.hpp>
 #include <tempest/render_system/passes/linear_depth_pass.hpp>
@@ -3135,6 +3136,188 @@ namespace tempest::render_system::tests
         EXPECT_FALSE(ao_rend->has_linear_depth_temporal_allocated());
         EXPECT_TRUE(ao_rend->get_linear_depth_texture().is_valid());
         ao_rend->render();
+    }
+
+    /// @brief Verifies that add_gtao_pass tiers gtao_raw format (r16_float vs rgba16_float) and resolution scale
+    ///        (1.0x vs 0.5x) cleanly and executes both gtao and gtao_ssil pipelines with 0 VVL errors.
+    TEST(render_system_tests, gtao_pass_tiering_format_and_resolution_scale)
+    {
+        // Setup: Create test Vulkan device, resource pool, shader manager, and render graph
+        auto fixture = create_test_device();
+        auto* dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        auto pool = resource_pool{*dev, resource_pool_config{.frames_in_flight = 2U}};
+        auto shaders = shader_manager{*dev, fixture.asset_db};
+        auto graph = render_graph::render_graph{320U, 180U};
+
+        auto scene = scene_constants{};
+        scene.screen_size = {320.0F, 180.0F};
+        scene.inv_screen_size = {1.0F / 320.0F, 1.0F / 180.0F};
+        pool.write_scene_constants(scene);
+
+        // Act: Compile and execute AO-only GtaoPass (1.0x, r16_float)
+        {
+            graph.reset();
+            graph.set_surface_size(320U, 180U);
+            const auto lin_depth = graph.create_texture(render_graph::rg_texture_desc{
+                .size = render_graph::rg_texture_size::surface_relative(1.0F, 1.0F),
+                .format = rhi::data_format::r32_float,
+                .usage = rhi::texture_usage::sampled | rhi::texture_usage::storage,
+                .mip_levels = 1U,
+                .array_layers = 1U,
+                .name = "TestLinearDepthAO",
+            });
+            const auto& gtao_data =
+                add_gtao_pass(graph, pool, shaders, lin_depth, 2U, 4U, 0.75F, 0.3F, 1.0F, gtao_ssil_params{});
+
+            struct sink_data
+            {
+                render_graph::rg_texture_id tex;
+            };
+            graph.add_graphics_pass<sink_data>(
+                "GtaoTieringTestSinkAO",
+                [&gtao_data](render_graph::pass_builder& b, sink_data& d) -> void {
+                    b.mark_sink();
+                    d.tex = b.read(gtao_data.gtao_raw, enum_mask(rhi::pipeline_stage::fragment),
+                                   enum_mask(rhi::resource_access::read), rhi::image_layout::general);
+                },
+                [](const sink_data&, render_graph::pass_execution_context&, rhi::command_list&) -> void {});
+
+            [[maybe_unused]] auto compile_res = graph.compile();
+            [[maybe_unused]] auto exec_res = graph.execute(*dev);
+            dev->wait_idle();
+
+            const auto* out_alloc = graph.get_physical_texture(gtao_data.gtao_raw.id);
+            ASSERT_NE(out_alloc, nullptr);
+            EXPECT_EQ(out_alloc->format, rhi::data_format::r16_float);
+            EXPECT_EQ(out_alloc->size.width, 320U);
+            EXPECT_EQ(out_alloc->size.height, 180U);
+        }
+
+        // Act: Compile and execute SSIL-enabled GtaoPass (0.5x, rgba16_float)
+        {
+            graph.reset();
+            graph.set_surface_size(320U, 180U);
+            const auto lin_depth = graph.create_texture(render_graph::rg_texture_desc{
+                .size = render_graph::rg_texture_size::surface_relative(1.0F, 1.0F),
+                .format = rhi::data_format::r32_float,
+                .usage = rhi::texture_usage::sampled | rhi::texture_usage::storage,
+                .mip_levels = 1U,
+                .array_layers = 1U,
+                .name = "TestLinearDepthSSIL",
+            });
+            const auto ssil_params = gtao_ssil_params{
+                .enabled = true,
+                .resolution_scale = 0.5F,
+            };
+            const auto& gtao_data =
+                add_gtao_pass(graph, pool, shaders, lin_depth, 2U, 4U, 0.75F, 0.3F, 1.0F, ssil_params);
+
+            struct sink_data
+            {
+                render_graph::rg_texture_id tex;
+            };
+            graph.add_graphics_pass<sink_data>(
+                "GtaoTieringTestSinkSSIL",
+                [&gtao_data](render_graph::pass_builder& b, sink_data& d) -> void {
+                    b.mark_sink();
+                    d.tex = b.read(gtao_data.gtao_raw, enum_mask(rhi::pipeline_stage::fragment),
+                                   enum_mask(rhi::resource_access::read), rhi::image_layout::general);
+                },
+                [](const sink_data&, render_graph::pass_execution_context&, rhi::command_list&) -> void {});
+
+            [[maybe_unused]] auto compile_res = graph.compile();
+            [[maybe_unused]] auto exec_res = graph.execute(*dev);
+            dev->wait_idle();
+
+            const auto* out_alloc = graph.get_physical_texture(gtao_data.gtao_raw.id);
+            ASSERT_NE(out_alloc, nullptr);
+            EXPECT_EQ(out_alloc->format, rhi::data_format::rgba16_float);
+            EXPECT_EQ(out_alloc->size.width, 160U);
+            EXPECT_EQ(out_alloc->size.height, 90U);
+        }
+
+        graph.get_allocator().release_all(*dev);
+    }
+
+    /// @brief Verifies runtime toggling via renderer::set_indirect_lighting_settings across AO-only,
+    ///        0.5x SSIL, 1.0x SSIL, and Off without validation errors.
+    TEST(render_system_tests, renderer_indirect_lighting_settings_runtime_toggle)
+    {
+        // Setup: Create test Vulkan device and renderer
+        auto fixture = create_test_device();
+        auto* dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        auto sink = stdout_log_sink{};
+        auto log = logger{sink};
+        auto events = event::event_registry{};
+        auto types = ecs::component_type_registry{};
+        auto reg = ecs::registry{events, types};
+        auto cam_sys = camera_system{reg, events};
+        auto meshes = core::mesh_registry{};
+        auto textures = core::texture_registry{};
+        auto materials = core::material_registry{};
+
+        auto builder = renderer::builder{};
+        builder.set_config(renderer_config{
+            .render_width = 320,
+            .render_height = 180,
+            .ao_settings = low_gtao_settings,
+            .ssil_settings = ssil_off{},
+        });
+        builder.set_inputs(renderer_inputs{
+            .entity_registry = &reg,
+            .camera_sys = &cam_sys,
+            .meshes = &meshes,
+            .textures = &textures,
+            .materials = &materials,
+            .asset_db = &fixture.asset_db,
+        });
+
+        auto rend = builder.build(*dev, log);
+        ASSERT_NE(rend, nullptr);
+
+        // Act: Frame 0 AO-only
+        rend->prepare_frame(320, 180);
+        rend->render();
+        EXPECT_FALSE(rend->has_hdr_temporal_allocated());
+        EXPECT_FALSE(rend->has_linear_depth_temporal_allocated());
+
+        // Act: Switch to 0.5x SSIL
+        rend->set_indirect_lighting_settings(indirect_lighting_settings{
+            .ao = low_gtao_settings,
+            .ssil = low_ssil_settings,
+            .far_field_mode = far_field_gi_mode::sky_ambient,
+        });
+        rend->prepare_frame(320, 180);
+        rend->render();
+        EXPECT_TRUE(rend->has_hdr_temporal_allocated());
+        EXPECT_TRUE(rend->has_linear_depth_temporal_allocated());
+        EXPECT_EQ(rend->get_indirect_lighting_settings().far_field_mode, far_field_gi_mode::sky_ambient);
+
+        // Act: Switch to 1.0x SSIL
+        rend->set_indirect_lighting_settings(indirect_lighting_settings{
+            .ao = high_gtao_settings,
+            .ssil = high_ssil_settings,
+            .far_field_mode = far_field_gi_mode::sky_ambient,
+        });
+        rend->prepare_frame(320, 180);
+        rend->render();
+        EXPECT_TRUE(rend->has_hdr_temporal_allocated());
+        EXPECT_TRUE(rend->has_linear_depth_temporal_allocated());
+
+        // Act: Switch everything Off -> retires temporal resources
+        rend->set_indirect_lighting_settings(indirect_lighting_settings{
+            .ao = ambient_occlusion_off{},
+            .ssil = ssil_off{},
+            .far_field_mode = far_field_gi_mode::sky_ambient,
+        });
+        EXPECT_FALSE(rend->has_hdr_temporal_allocated());
+        EXPECT_FALSE(rend->has_linear_depth_temporal_allocated());
+        rend->prepare_frame(320, 180);
+        rend->render();
     }
 
     /// @brief Verifies memory layout, field offsets, and total byte size of directional_shadow_data.

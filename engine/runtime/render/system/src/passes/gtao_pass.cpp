@@ -30,24 +30,42 @@ namespace tempest::render_system
         float max_depth_mip = default_float;
         float target_width = default_float;
         float target_height = default_float;
+
+        uint32_t prev_hdr_texture_index = default_uint;
+        uint32_t prev_linear_depth_texture_index = default_uint;
+        uint32_t linear_clamp_sampler_index = default_uint;
+        float max_hdr_mip = default_float;
+
+        float indirect_intensity = default_float;
+        float max_luminance = default_float;
+        float edge_fade_margin = default_float;
+        float disocclusion_depth_tolerance = default_float;
     };
 
-    // NOLINTNEXTLINE -- Ensure the size of the push constants struct is as expected for GPU compatibility
-    static_assert(sizeof(gtao_push_constants) == 48, "gtao_push_constants must be 48 bytes in size");
+    // NOLINTNEXTLINE -- Ensure the size of the push constants struct is within Vulkan's 128-byte guarantee
+    static_assert(sizeof(gtao_push_constants) == 80, "gtao_push_constants must be 80 bytes in size");
+    static_assert(sizeof(gtao_push_constants) <= 128, "gtao_push_constants must fit within 128 bytes");
 
     auto add_gtao_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
                        render_graph::rg_texture_id linear_depth_tex, uint32_t slice_count, uint32_t steps_per_slice,
-                       float radius, float thickness, float power,
+                       float radius, float thickness, float power, const gtao_ssil_params& ssil_params,
                        enum_mask<rhi::pipeline_statistic_flags> pipeline_stats) -> const gtao_pass_data&
     {
-        auto gtao_pipeline_handle_res = shaders.find_graphics_pipeline("gtao_pipeline");
+        const auto ssil_enabled = ssil_params.enabled;
+        const auto pipeline_name = ssil_enabled ? "gtao_ssil_pipeline" : "gtao_pipeline";
+        const auto output_format = ssil_enabled ? rhi::data_format::rgba16_float : rhi::data_format::r16_float;
+        const auto resolution_scale = ssil_enabled ? tempest::clamp(ssil_params.resolution_scale, 0.25F, 1.0F) : 1.0F;
+
+        auto gtao_pipeline_handle_res = shaders.find_graphics_pipeline(pipeline_name);
         if (!gtao_pipeline_handle_res)
         {
-            auto vert_shader = shaders.register_shader_module("gtao.vert.spv", rhi::shader_stage::vertex, "VSMain");
-            auto frag_shader = shaders.register_shader_module("gtao.frag.spv", rhi::shader_stage::fragment, "FSMain");
+            const auto vert_name = ssil_enabled ? "gtao_ssil.vert.spv" : "gtao.vert.spv";
+            const auto frag_name = ssil_enabled ? "gtao_ssil.frag.spv" : "gtao.frag.spv";
+            auto vert_shader = shaders.register_shader_module(vert_name, rhi::shader_stage::vertex, "VSMain");
+            auto frag_shader = shaders.register_shader_module(frag_name, rhi::shader_stage::fragment, "FSMain");
             auto stages = array{vert_shader, frag_shader};
             auto color_formats = array{
-                rhi::data_format::r16_float,
+                output_format,
             };
 
             auto tmpl = graphics_pipeline_template{
@@ -67,15 +85,15 @@ namespace tempest::render_system
                     },
             };
 
-            gtao_pipeline_handle_res = shaders.register_graphics_pipeline("gtao_pipeline", tmpl);
+            gtao_pipeline_handle_res = shaders.register_graphics_pipeline(pipeline_name, tmpl);
         }
 
         const auto gtao_pipeline_handle = *gtao_pipeline_handle_res;
 
         return graph.add_graphics_pass<gtao_pass_data>(
             "GtaoPass",
-            [linear_depth_tex, &pool, pipeline_stats](render_graph::pass_builder& builder,
-                                                      gtao_pass_data& data) -> void {
+            [linear_depth_tex, &pool, ssil_enabled, output_format, resolution_scale, ssil_params,
+             pipeline_stats](render_graph::pass_builder& builder, gtao_pass_data& data) -> void {
                 if (pipeline_stats != rhi::pipeline_statistic_flags::none)
                 {
                     builder.enable_pipeline_statistics(pipeline_stats);
@@ -91,28 +109,51 @@ namespace tempest::render_system
                                      .array_layer_count = 1,
                                  });
 
+                if (ssil_enabled && ssil_params.prev_hdr_tex.is_valid())
+                {
+                    data.prev_hdr_texture =
+                        builder.read(ssil_params.prev_hdr_tex, enum_mask(rhi::pipeline_stage::fragment),
+                                     enum_mask(rhi::resource_access::read), rhi::image_layout::general,
+                                     render_graph::rg_subresource_range{
+                                         .base_mip_level = 0,
+                                         .mip_level_count = ~0U,
+                                         .base_array_layer = 0,
+                                         .array_layer_count = 1,
+                                     });
+                }
+
+                if (ssil_enabled && ssil_params.prev_linear_depth_tex.is_valid())
+                {
+                    data.prev_linear_depth_texture =
+                        builder.read(ssil_params.prev_linear_depth_tex, enum_mask(rhi::pipeline_stage::fragment),
+                                     enum_mask(rhi::resource_access::read), rhi::image_layout::general,
+                                     render_graph::rg_subresource_range{
+                                         .base_mip_level = 0,
+                                         .mip_level_count = ~0U,
+                                         .base_array_layer = 0,
+                                         .array_layer_count = 1,
+                                     });
+                }
+
                 auto gtao_raw = builder.create_texture(render_graph::rg_texture_desc{
-                    .size = render_graph::rg_texture_size::surface_relative(1.0F, 1.0F),
-                    .format = rhi::data_format::r16_float, // Using 16-bit float for higher precision to avoid
-                                                           // quantization artifacts
+                    .size = render_graph::rg_texture_size::surface_relative(resolution_scale, resolution_scale),
+                    .format = output_format,
                     .usage = rhi::texture_usage::color_attachment | rhi::texture_usage::sampled,
                     .mip_levels = 1,
                     .array_layers = 1,
                     .name = "gtao_raw",
                 });
 
+                const auto clear_val =
+                    ssil_enabled ? rhi::clear_color_value{.r = 0.0F, .g = 0.0F, .b = 0.0F, .a = 1.0F}
+                                 : rhi::clear_color_value{.r = 1.0F, .g = 0.0F, .b = 0.0F, .a = 0.0F};
+
                 data.gtao_raw =
                     builder.set_color_attachment(0, {
                                                         .texture = gtao_raw,
                                                         .load_op = rhi::load_op::clear,
                                                         .store_op = rhi::store_op::store,
-                                                        .clear_value =
-                                                            rhi::clear_color_value{
-                                                                .r = 1.0F, // GTAO raw red channel, 1.0 = no occlusion
-                                                                .g = 0.0F,
-                                                                .b = 0.0F,
-                                                                .a = 0.0F,
-                                                            },
+                                                        .clear_value = clear_val,
                                                         .subresource =
                                                             render_graph::rg_subresource_range{
                                                                 .base_mip_level = 0,
@@ -127,9 +168,9 @@ namespace tempest::render_system
                 data.scene_constants = builder.read(scene_constants, enum_mask(rhi::pipeline_stage::fragment),
                                                     enum_mask(rhi::resource_access::read));
             },
-            [gtao_pipeline_handle, &shaders, &pool, slice_count, steps_per_slice, radius, thickness,
-             power](const gtao_pass_data& data, render_graph::pass_execution_context& ctx,
-                    rhi::command_list& pass_cmd) -> void {
+            [gtao_pipeline_handle, &shaders, &pool, slice_count, steps_per_slice, radius, thickness, power,
+             ssil_params](const gtao_pass_data& data, render_graph::pass_execution_context& ctx,
+                          rhi::command_list& pass_cmd) -> void {
                 auto rhi_pipeline = shaders.get_rhi_pipeline(gtao_pipeline_handle);
                 if (rhi_pipeline.handle == 0)
                 {
@@ -156,6 +197,15 @@ namespace tempest::render_system
                 const auto depth_mip_count = tempest::min(max_linear_depth_mips, max_possible_mips);
                 const auto max_depth_mip =
                     (depth_mip_count > 1U) ? static_cast<float>(depth_mip_count - 1U) : 0.0F;
+                const auto max_hdr_mip =
+                    (max_possible_mips > 1U) ? static_cast<float>(max_possible_mips - 1U) : 0.0F;
+
+                const auto prev_hdr_desc_idx =
+                    data.prev_hdr_texture.is_valid() ? ctx.get_texture_descriptor(data.prev_hdr_texture) : ~0U;
+                const auto prev_linear_depth_desc_idx =
+                    data.prev_linear_depth_texture.is_valid()
+                        ? ctx.get_texture_descriptor(data.prev_linear_depth_texture)
+                        : ~0U;
 
                 const auto constants = gtao_push_constants{
                     .scene_constants_address = scene_constants_bda,
@@ -169,6 +219,14 @@ namespace tempest::render_system
                     .max_depth_mip = max_depth_mip,
                     .target_width = static_cast<float>(target_size.width),
                     .target_height = static_cast<float>(target_size.height),
+                    .prev_hdr_texture_index = prev_hdr_desc_idx,
+                    .prev_linear_depth_texture_index = prev_linear_depth_desc_idx,
+                    .linear_clamp_sampler_index = pool.get_linear_clamp_sampler_descriptor().index,
+                    .max_hdr_mip = max_hdr_mip,
+                    .indirect_intensity = ssil_params.indirect_intensity,
+                    .max_luminance = ssil_params.max_luminance,
+                    .edge_fade_margin = ssil_params.edge_fade_margin,
+                    .disocclusion_depth_tolerance = ssil_params.disocclusion_depth_tolerance,
                 };
 
                 pass_cmd.push_constants(rhi::shader_stage::fragment, 0, as_bytes(span(&constants, 1)));

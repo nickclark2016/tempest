@@ -120,6 +120,20 @@ namespace tempest::render_system
 
     using screen_space_indirect_settings = variant<ssil_off, ssil_settings>;
 
+    enum class far_field_gi_mode : uint8_t
+    {
+        sky_ambient = 0,
+    };
+
+    struct indirect_lighting_settings
+    {
+        static constexpr far_field_gi_mode default_far_field_mode = far_field_gi_mode::sky_ambient;
+
+        ambient_occlusion_settings ao = ambient_occlusion_off{};
+        screen_space_indirect_settings ssil = ssil_off{};
+        far_field_gi_mode far_field_mode = default_far_field_mode;
+    };
+
     struct TEMPEST_API renderer_config
     {
         uint32_t render_width = 1920;
@@ -129,6 +143,7 @@ namespace tempest::render_system
         rhi::data_format tonemapped_color_format = rhi::data_format::rgba8_srgb;
         ambient_occlusion_settings ao_settings = ambient_occlusion_off{};
         screen_space_indirect_settings ssil_settings = ssil_off{};
+        far_field_gi_mode far_field_mode = far_field_gi_mode::sky_ambient;
         shadow_debug_mode shadow_debug = shadow_debug_mode::none;
         float cluster_far_plane = 1000.0F;
         resource_pool_config pool_config = {};
@@ -399,6 +414,17 @@ namespace tempest::render_system
         [[nodiscard]] auto get_ssil_settings() const noexcept -> const screen_space_indirect_settings&
         {
             return _cfg.ssil_settings;
+        }
+
+        void set_indirect_lighting_settings(const indirect_lighting_settings& settings);
+
+        [[nodiscard]] auto get_indirect_lighting_settings() const noexcept -> indirect_lighting_settings
+        {
+            return indirect_lighting_settings{
+                .ao = _cfg.ao_settings,
+                .ssil = _cfg.ssil_settings,
+                .far_field_mode = _cfg.far_field_mode,
+            };
         }
 
         [[nodiscard]] auto has_hdr_temporal_allocated() const noexcept -> bool
