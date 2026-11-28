@@ -83,9 +83,9 @@ float4 FSMain(VSOutput input) : SV_Target0 {
         return current;
     }
 
-    // 3x3 neighborhood AABB clamp in current frame to suppress ghosting on fast lighting/camera changes
-    var n_min = current;
-    var n_max = current;
+    // 3x3 variance-guided neighborhood clamping on the spatially blurred current frame
+    var m1 = current;
+    var m2 = current * current;
     [unroll]
     for (var dy = -1; dy <= 1; ++dy) {
         [unroll]
@@ -95,14 +95,19 @@ float4 FSMain(VSOutput input) : SV_Target0 {
             }
             let sample_uv = input.uv + float2(float(dx), float(dy)) * pc.inv_target_size;
             let tap = current_tex.SampleLevel(point_clamp_sampler, sample_uv, 0.0f);
-            n_min = min(n_min, tap);
-            n_max = max(n_max, tap);
+            m1 += tap;
+            m2 += tap * tap;
         }
     }
 
+    let mean = m1 * (1.0f / 9.0f);
+    let stddev = sqrt(max(m2 * (1.0f / 9.0f) - mean * mean, float4(0.0f)));
+    let clamp_min = mean - 1.5f * stddev;
+    let clamp_max = mean + 1.5f * stddev;
+
     let history_tex = bindless_textures[pc.history_ssil_texture];
     var history = history_tex.SampleLevel(linear_clamp_sampler, prev_uv, 0.0f);
-    history = clamp(history, n_min, n_max);
+    history = clamp(history, clamp_min, clamp_max);
 
     let effective_alpha = lerp(1.0f, pc.blend_alpha, history_weight);
     return lerp(history, current, effective_alpha);

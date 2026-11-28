@@ -2155,31 +2155,31 @@ namespace tempest::render_system
                 active_ao_settings.steps_per_slice, active_ao_settings.radius, active_ao_settings.thickness,
                 active_ao_settings.power, ssil_pass_params, gfx_stats);
 
-            auto blur_input_tex = gtao_raw.gtao_raw;
+            const auto blur_scale = ssil_pass_params.enabled ? ssil_pass_params.resolution_scale : 1.0F;
+            const auto gtao_blurred = add_gtao_blur_pass(
+                _graph, _pool, _shaders, gtao_raw.gtao_raw, _linear_depth_target,
+                active_ao_settings.depth_discontinuity_threshold, ssil_pass_params.enabled, blur_scale, gfx_stats);
+
+            auto upsample_input_tex = gtao_blurred.gtao_blurred;
             if (ssil_pass_params.enabled && _ssil_target.is_valid())
             {
                 const auto& ssil_temporal_data = add_ssil_temporal_pass(
-                    _graph, _pool, _shaders, gtao_raw.gtao_raw, _prev_ssil_target, _ssil_target, _linear_depth_target,
-                    _prev_linear_depth_target, ssil_pass_params.resolution_scale,
+                    _graph, _pool, _shaders, gtao_blurred.gtao_blurred, _prev_ssil_target, _ssil_target,
+                    _linear_depth_target, _prev_linear_depth_target, ssil_pass_params.resolution_scale,
                     default_ssil_temporal_blend_alpha, ssil_pass_params.disocclusion_depth_tolerance, gfx_stats);
-                blur_input_tex = ssil_temporal_data.ssil_accumulated;
+                upsample_input_tex = ssil_temporal_data.ssil_accumulated;
             }
-
-            const auto blur_scale = ssil_pass_params.enabled ? ssil_pass_params.resolution_scale : 1.0F;
-            const auto gtao_blurred = add_gtao_blur_pass(
-                _graph, _pool, _shaders, blur_input_tex, _linear_depth_target,
-                active_ao_settings.depth_discontinuity_threshold, ssil_pass_params.enabled, blur_scale, gfx_stats);
 
             if (ssil_pass_params.enabled && blur_scale < 1.0F)
             {
                 const auto& gtao_upsampled = add_gtao_upsample_pass(
-                    _graph, _pool, _shaders, gtao_blurred.gtao_blurred, _linear_depth_target,
+                    _graph, _pool, _shaders, upsample_input_tex, _linear_depth_target,
                     active_ao_settings.depth_discontinuity_threshold, gfx_stats);
                 _ao_target = gtao_upsampled.gtao_upsampled;
             }
             else
             {
-                _ao_target = gtao_blurred.gtao_blurred;
+                _ao_target = upsample_input_tex;
             }
         }
         else
