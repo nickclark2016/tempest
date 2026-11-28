@@ -3794,6 +3794,36 @@ namespace tempest::render_system::tests
         rend->render();
     }
 
+    /// @brief Verifies resource_pool::load_materials reads emissive_factor stored via set_vec3 (used by .tmaterial).
+    TEST(render_system_tests, resource_pool_loads_vec3_emissive_factor)
+    {
+        // Setup: Headless Vulkan device, resource_pool, render_graph, and material with vec3 emissive_factor
+        auto fixture = create_test_device();
+        auto* dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        auto pool = resource_pool{*dev};
+        auto graph = render_graph::render_graph{128U, 128U};
+        auto materials = core::material_registry{};
+
+        auto mat = core::material{};
+        mat.set_vec4(core::material::base_color_factor_name, {0.95F, 0.06F, 0.06F, 1.0F});
+        mat.set_vec3(core::material::emissive_factor_name, {2.5F, 0.25F, 0.1F});
+        const auto mat_id = materials.register_material(tempest::move(mat));
+
+        // Act: Load material into resource_pool
+        const auto ids = array{mat_id};
+        pool.load_materials(span<const guid>{ids.data(), ids.size()}, materials, graph);
+
+        // Assert: material_payload.emissive_factor reflects the vec3 values
+        const auto payload_opt = pool.get_material(mat_id);
+        ASSERT_TRUE(payload_opt.has_value());
+        EXPECT_FLOAT_EQ(payload_opt->emissive_factor.x, 2.5F);
+        EXPECT_FLOAT_EQ(payload_opt->emissive_factor.y, 0.25F);
+        EXPECT_FLOAT_EQ(payload_opt->emissive_factor.z, 0.1F);
+        EXPECT_FLOAT_EQ(payload_opt->emissive_factor.w, 1.0F);
+    }
+
     /// @brief Verifies memory layout, field offsets, and total byte size of directional_shadow_data.
     TEST(render_system_tests, directional_shadow_data_debug_mode_layout)
     {

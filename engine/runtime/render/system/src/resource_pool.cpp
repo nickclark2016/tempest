@@ -532,9 +532,13 @@ namespace tempest::render_system
             {
                 payload.base_color_factor = *val;
             }
-            if (auto val = m.get_vec4(core::material::emissive_factor_name))
+            if (auto val = m.get_vec3(core::material::emissive_factor_name))
             {
-                payload.emissive_factor = *val;
+                payload.emissive_factor = {val->x, val->y, val->z, 1.0F};
+            }
+            else if (auto val4 = m.get_vec4(core::material::emissive_factor_name))
+            {
+                payload.emissive_factor = *val4;
             }
             if (auto val = m.get_vec4(core::material::volume_attenuation_color_name))
             {
