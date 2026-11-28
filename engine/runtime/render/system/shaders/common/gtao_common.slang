@@ -94,10 +94,10 @@ float interleaved_gradient_noise(float2 screen_position) {
     return frac(magic.z * frac(dot(screen_position, magic.xy)));
 }
 
-uint32_t update_sectors<let N : uint32_t>(float min_horizon, float max_horizon, float dither, uint32_t current_bitfield) {
+uint32_t compute_sample_bitmask<let N : uint32_t>(float min_horizon, float max_horizon, float dither) {
     // Validate horizons
     if (min_horizon >= max_horizon || min_horizon >= 1.0f || max_horizon <= 0.0f) {
-        return current_bitfield;
+        return 0u;
     }
 
     // Clamp to prevent out-of-bounds bit indices
@@ -105,16 +105,15 @@ uint32_t update_sectors<let N : uint32_t>(float min_horizon, float max_horizon, 
     let end_bit = min(uint(max(max_horizon * float(N) + dither, 0.0f)), N);
 
     if (end_bit <= start_bit) {
-        return current_bitfield;
+        return 0u;
     }
 
     let span = end_bit - start_bit;
     let span_mask = select(span >= 32, 0xFFFFFFFFu, (1u << min(span, 31u)) - 1u);
-    let sample_bitmask = span_mask << start_bit;
-    return current_bitfield | sample_bitmask;
+    return span_mask << start_bit;
 }
 
-void march_slice_direction(
+void march_slice_direction<let SSIL_ENABLED : bool>(
         float3 view_position,
         float3 view_normal,
         float3 view_direction,
@@ -135,13 +134,25 @@ void march_slice_direction(
         UnprojectParams unproject_params,
         Texture2D linear_depth_texture,
         SamplerState depth_sampler,
-        inout uint visibility_mask) {
+        bool ssil_active,
+        float4x4 inv_view,
+        float4x4 prev_view_proj,
+        Texture2D prev_hdr_texture,
+        Texture2D prev_linear_depth_texture,
+        SamplerState linear_clamp_sampler,
+        float max_hdr_mip,
+        float max_luminance,
+        float edge_fade_margin,
+        float disocclusion_depth_tolerance,
+        inout uint visibility_mask,
+        inout float3 slice_indirect) {
     let min_step_scale = length(inv_target_size) / max(length(uv_direction), 1e-6f);
     if (min_step_scale > 1.0f) {
         return;
     }
 
     let inv_step_count = 1.0f / (float(step_count) + 0.1f);
+    let inv_sector_count = rcp(32.0f);
     let dir_px_len = length(uv_direction * full_res_size);
     var prev_step_scale = 0.0f;
     for (var step = 0u; step < step_count; ++step) {
@@ -200,7 +211,40 @@ void march_slice_direction(
         let min_h = min(clamped_horizons.x, clamped_horizons.y);
         let max_h = max(clamped_horizons.x, clamped_horizons.y);
 
-        visibility_mask = update_sectors<32>(min_h, max_h, sector_dither, visibility_mask);
+        let sample_bitmask = compute_sample_bitmask<32>(min_h, max_h, sector_dither);
+        let new_bits = sample_bitmask & ~visibility_mask;
+        visibility_mask |= sample_bitmask;
+
+        if (SSIL_ENABLED && ssil_active && new_bits != 0u) {
+            let sample_world_pos = mul(inv_view, float4(sample_view_position, 1.0f)).xyz;
+            let prev_clip = mul(prev_view_proj, float4(sample_world_pos, 1.0f));
+            if (prev_clip.w > 0.0f) {
+                let prev_uv = (prev_clip.xy / prev_clip.w) * 0.5f + 0.5f;
+                if (all(prev_uv >= 0.0f && prev_uv <= 1.0f)) {
+                    let prev_depth = prev_linear_depth_texture.SampleLevel(depth_sampler, prev_uv, 0.0f).r;
+                    let rel_depth_diff = abs(prev_depth - prev_clip.w) / max(prev_clip.w, 1e-4f);
+                    if (prev_depth > 0.0f && rel_depth_diff <= disocclusion_depth_tolerance) {
+                        let hdr_mip = clamp(log2(max(step_footprint_px, 1.0f)), 0.0f, max_hdr_mip);
+                        var radiance = prev_hdr_texture.SampleLevel(linear_clamp_sampler, prev_uv, hdr_mip).rgb;
+
+                        // Hue-preserving luminance clamp to suppress specular/firefly spikes
+                        // Values derived from ITU-R BT.709/sRGB primaries
+                        let lum = dot(radiance, float3(0.2126f, 0.7152f, 0.0722f));
+                        if (lum > max_luminance && lum > 1e-5f) {
+                            radiance *= (max_luminance / lum);
+                        }
+
+                        // Smooth screen-edge fade to avoid hard clipping at frustum boundaries
+                        let edge_dist = min(min(prev_uv.x, 1.0f - prev_uv.x), min(prev_uv.y, 1.0f - prev_uv.y));
+                        let edge_fade = smoothstep(0.0f, max(edge_fade_margin, 1e-4f), edge_dist);
+                        radiance *= edge_fade;
+
+                        // Horizon mapping already weights by receiver cosine; weight by newly covered sectors only.
+                        slice_indirect += radiance * (float(countbits(new_bits)) * inv_sector_count);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -244,10 +288,19 @@ public float4 gtao_fs_main<let SSIL_ENABLED : bool>(GTAOVSOutput vs_out, GTAOPus
     let step_count = max(pc.steps_per_slice, 1u); // Ensure there is at least one step to sample in each slice
     
     var total_visibility = 0.0f;
+    var total_indirect = float3(0.0f, 0.0f, 0.0f);
     var total_weight = 0.0f;
 
     let inv_slice_count = rcp(float(slice_count));
     let inv_sector_count = rcp(32.0f);
+
+    let ssil_active = SSIL_ENABLED && ((scene.indirect_lighting_flags & 1u) != 0u) &&
+                      (pc.prev_hdr_texture_index != ~0u) && (pc.prev_linear_depth_texture_index != ~0u);
+    let safe_prev_hdr_idx = select(ssil_active, pc.prev_hdr_texture_index, pc.linear_depth_texture_index);
+    let safe_prev_depth_idx = select(ssil_active, pc.prev_linear_depth_texture_index, pc.linear_depth_texture_index);
+    let prev_hdr_texture = bindless_textures[safe_prev_hdr_idx];
+    let prev_linear_depth_texture = bindless_textures[safe_prev_depth_idx];
+    let linear_clamp_sampler = bindless_samplers[pc.linear_clamp_sampler_index];
 
     let sample_origin = view_position + view_normal * (1e-4f * linear_depth);
     for (var slice = 0u; slice < slice_count; ++slice) {
@@ -266,9 +319,10 @@ public float4 gtao_fs_main<let SSIL_ENABLED : bool>(GTAOVSOutput vs_out, GTAOPus
         let normal_angle = atan2(dot(n_proj, slice_tangent), dot(n_proj, view_direction));
 
         var slice_bitfield = 0u;
+        var slice_indirect = float3(0.0f, 0.0f, 0.0f);
         
         // March the slice in the positive direction along the slice normal
-        march_slice_direction(sample_origin,
+        march_slice_direction<SSIL_ENABLED>(sample_origin,
             view_normal,
             view_direction,
             slice_tangent,
@@ -288,10 +342,21 @@ public float4 gtao_fs_main<let SSIL_ENABLED : bool>(GTAOVSOutput vs_out, GTAOPus
             unproject_params,
             linear_depth_texture,
             point_clamp_sampler,
-            slice_bitfield);
+            ssil_active,
+            scene.camera.inv_view,
+            scene.camera.prev_view_proj,
+            prev_hdr_texture,
+            prev_linear_depth_texture,
+            linear_clamp_sampler,
+            pc.max_hdr_mip,
+            pc.max_luminance,
+            pc.edge_fade_margin,
+            pc.disocclusion_depth_tolerance,
+            slice_bitfield,
+            slice_indirect);
 
         // March the slice in the negative direction along the slice normal
-        march_slice_direction(sample_origin,
+        march_slice_direction<SSIL_ENABLED>(sample_origin,
             view_normal,
             view_direction,
             slice_tangent,
@@ -311,17 +376,32 @@ public float4 gtao_fs_main<let SSIL_ENABLED : bool>(GTAOVSOutput vs_out, GTAOPus
             unproject_params,
             linear_depth_texture,
             point_clamp_sampler,
-            slice_bitfield);
+            ssil_active,
+            scene.camera.inv_view,
+            scene.camera.prev_view_proj,
+            prev_hdr_texture,
+            prev_linear_depth_texture,
+            linear_clamp_sampler,
+            pc.max_hdr_mip,
+            pc.max_luminance,
+            pc.edge_fade_margin,
+            pc.disocclusion_depth_tolerance,
+            slice_bitfield,
+            slice_indirect);
         
         let occluded_sectors = countbits(slice_bitfield);
         let slice_visibility = 1.0f - float(occluded_sectors) * inv_sector_count;
         total_visibility += slice_visibility * proj_normal_len;
+        if (SSIL_ENABLED) {
+            total_indirect += slice_indirect * proj_normal_len;
+        }
         total_weight += proj_normal_len;
     }
 
     let average_visibility = select(total_weight > 1e-5f, clamp(total_visibility / total_weight, 0.0f, 1.0f), 1.0f);
     if (SSIL_ENABLED) {
-        return float4(0.0f, 0.0f, 0.0f, average_visibility);
+        let indirect_irradiance = select(total_weight > 1e-5f, total_indirect / total_weight, float3(0.0f, 0.0f, 0.0f));
+        return float4(max(indirect_irradiance * pc.indirect_intensity, float3(0.0f, 0.0f, 0.0f)), average_visibility);
     } else {
         let power = select(pc.power > 0.0f, pc.power, 1.5f);
         let final_visibility = pow(average_visibility, power);
