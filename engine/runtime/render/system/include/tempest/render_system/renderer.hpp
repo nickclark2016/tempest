@@ -80,7 +80,7 @@ namespace tempest::render_system
     struct ssil_settings
     {
         static constexpr float default_resolution_scale = 0.5F;
-        static constexpr float default_indirect_intensity = 0.3F;
+        static constexpr float default_indirect_intensity = 1.25F;
         static constexpr float default_max_luminance = 10.0F;
         static constexpr float default_edge_fade_margin = 0.05F;
         static constexpr float default_disocclusion_depth_tolerance = 0.1F;
@@ -94,7 +94,7 @@ namespace tempest::render_system
 
     inline constexpr auto low_ssil_settings = ssil_settings{
         .resolution_scale = 0.5F,
-        .indirect_intensity = 0.3F,
+        .indirect_intensity = 1.25F,
         .max_luminance = 10.0F,
         .edge_fade_margin = 0.05F,
         .disocclusion_depth_tolerance = 0.1F,
@@ -102,7 +102,7 @@ namespace tempest::render_system
 
     inline constexpr auto medium_ssil_settings = ssil_settings{
         .resolution_scale = 0.5F,
-        .indirect_intensity = 0.3F,
+        .indirect_intensity = 1.25F,
         .max_luminance = 10.0F,
         .edge_fade_margin = 0.05F,
         .disocclusion_depth_tolerance = 0.1F,
@@ -110,7 +110,7 @@ namespace tempest::render_system
 
     inline constexpr auto high_ssil_settings = ssil_settings{
         .resolution_scale = 1.0F,
-        .indirect_intensity = 0.3F,
+        .indirect_intensity = 1.25F,
         .max_luminance = 12.0F,
         .edge_fade_margin = 0.05F,
         .disocclusion_depth_tolerance = 0.1F,

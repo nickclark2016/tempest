@@ -7,6 +7,7 @@
 #include "importers/exr_importer.hpp"
 #include "importers/glb_importer.hpp"
 #include "importers/gltf_importer.hpp"
+#include "importers/material_importer.hpp"
 #include "importers/render_target_importer.hpp"
 
 #include <tempest/render_target_asset.hpp>
@@ -128,6 +129,7 @@ namespace tempest::assets
         database.register_importer(make_unique<gltf_importer>(mesh_reg, texture_reg, material_reg), ".gltf");
         database.register_importer(make_unique<glb_importer>(mesh_reg, texture_reg, material_reg), ".glb");
         database.register_importer(make_unique<exr_importer>(texture_reg), ".exr");
+        database.register_importer(make_unique<material_importer>(material_reg), ".tmaterial");
         database.register_importer(make_unique<render_target_importer>(texture_reg), ".trendertarget");
     }
 

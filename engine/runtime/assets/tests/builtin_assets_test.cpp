@@ -2,6 +2,7 @@
 
 #include <tempest/asset_database.hpp>
 #include <tempest/builtin_assets.hpp>
+#include <tempest/default_importers.hpp>
 #include <tempest/filesystem.hpp>
 #include <tempest/material.hpp>
 #include <tempest/material_asset.hpp>
@@ -270,4 +271,116 @@ TEST(builtin_assets_tests, transient_asset_detection)
     // Assert: Non-existent asset GUID returns false
     const auto non_existent_guid = tempest::guid::generate_random_guid();
     EXPECT_FALSE(database.is_transient_asset(non_existent_guid));
+}
+
+/// @brief Verify .tmaterial files are imported by default importers using the sidecar sub_assets root GUID
+/// and registered in both asset_database and core::material_registry.
+TEST(builtin_assets_tests, tmaterial_default_importer_registers_material_with_sidecar_guid)
+{
+    // Setup: Temp directory with a .tmaterial and .tmaterial.tmeta sidecar
+    const auto temp_dir = tempest::filesystem::temp_directory_path() / "tempest_tmaterial_import_test";
+    tempest::filesystem::remove_all(temp_dir);
+    tempest::filesystem::create_directories(temp_dir);
+
+    const auto mat_path = temp_dir / "red_test.tmaterial";
+    auto source_mat = tempest::assets::material_asset{};
+    source_mat.name = "red_test";
+    source_mat.base_color_factor = {0.95F, 0.06F, 0.06F, 1.0F};
+    source_mat.roughness_factor = 0.9F;
+    ASSERT_TRUE(source_mat.save_to_file(mat_path.generic_string()));
+
+    const auto expected_guid = tempest::guid::generate_random_guid();
+    auto sidecar = tempest::assets::sidecar_meta{};
+    sidecar.source_guid = tempest::guid::generate_random_guid();
+    sidecar.importer = "material";
+    sidecar.sub_assets.insert({"root", expected_guid});
+    sidecar.sub_asset_types.insert({"root", tempest::assets::asset_type_id::of<tempest::core::material>()});
+    auto meta_path = mat_path.generic_string();
+    meta_path.append(".tmeta");
+    ASSERT_TRUE(sidecar.save_to_file(meta_path));
+
+    // Act: Mount root, register default importers, and import the .tmaterial file
+    auto database = tempest::assets::asset_database{};
+    auto mesh_reg = tempest::core::mesh_registry{};
+    auto tex_reg = tempest::core::texture_registry{};
+    auto mat_reg = tempest::core::material_registry{};
+    tempest::assets::register_default_importers(database, &mesh_reg, &tex_reg, &mat_reg);
+    database.mount_root(temp_dir.generic_string(), 0, "assets");
+
+    auto event_reg = tempest::event::event_registry{};
+    auto type_reg = tempest::ecs::component_type_registry{};
+    auto registry = tempest::ecs::archetype_registry{event_reg, type_reg};
+    const auto ent = database.load("red_test.tmaterial", registry);
+
+    // Assert: Entity has material_component with expected_guid, and material is registered
+    ASSERT_TRUE(ent != tempest::ecs::tombstone);
+    ASSERT_TRUE(registry.has<tempest::core::material_component>(ent));
+    EXPECT_EQ(registry.get<tempest::core::material_component>(ent).material_id, expected_guid);
+    EXPECT_NE(database.find_by_guid(expected_guid), nullptr);
+    EXPECT_TRUE(mat_reg.find(expected_guid).has_value());
+
+    tempest::filesystem::remove_all(temp_dir);
+}
+
+/// @brief Verify ensure_asset_loaded resolves @alias virtual paths after rebuild_from_workspace
+/// and hydrates the material into core::material_registry.
+TEST(builtin_assets_tests, ensure_asset_loaded_hydrates_aliased_tmaterial_after_workspace_rebuild)
+{
+    // Setup: Workspace with @assets mount containing a .tmaterial and .tmaterial.tmeta sidecar
+    const auto temp_dir = tempest::filesystem::temp_directory_path() / "tempest_aliased_tmaterial_test";
+    const auto assets_dir = temp_dir / "assets";
+    const auto materials_dir = assets_dir / "materials";
+    tempest::filesystem::remove_all(temp_dir);
+    tempest::filesystem::create_directories(materials_dir);
+
+    const auto mat_path = materials_dir / "corner_red.tmaterial";
+    auto source_mat = tempest::assets::material_asset{};
+    source_mat.name = "corner_red";
+    source_mat.base_color_factor = {0.95F, 0.06F, 0.06F, 1.0F};
+    source_mat.roughness_factor = 0.9F;
+    ASSERT_TRUE(source_mat.save_to_file(mat_path.generic_string()));
+
+    const auto expected_guid = tempest::guid::generate_random_guid();
+    auto sidecar = tempest::assets::sidecar_meta{};
+    sidecar.source_guid = tempest::guid::generate_random_guid();
+    sidecar.importer = "material";
+    sidecar.sub_assets.insert({"root", expected_guid});
+    sidecar.sub_asset_types.insert({"root", tempest::assets::asset_type_id::of<tempest::core::material>()});
+    auto meta_path = mat_path.generic_string();
+    meta_path.append(".tmeta");
+    ASSERT_TRUE(sidecar.save_to_file(meta_path));
+
+    auto workspace = tempest::assets::project_workspace{};
+    workspace.name = "test_project";
+    workspace.root_directory = temp_dir.generic_string();
+    workspace.mounts.push_back(tempest::assets::mount_point{
+        .path = "assets",
+        .priority = 0,
+        .alias = "assets",
+    });
+
+    auto database = tempest::assets::asset_database{};
+    auto mesh_reg = tempest::core::mesh_registry{};
+    auto tex_reg = tempest::core::texture_registry{};
+    auto mat_reg = tempest::core::material_registry{};
+    tempest::assets::register_default_importers(database, &mesh_reg, &tex_reg, &mat_reg);
+    ASSERT_TRUE(database.rebuild_from_workspace(workspace, false));
+
+    // Precondition: Indexed by GUID in asset_database, not yet hydrated into material_registry
+    ASSERT_NE(database.find_by_guid(expected_guid), nullptr);
+    EXPECT_FALSE(mat_reg.find(expected_guid).has_value());
+
+    // Act: Hydrate by GUID using @assets virtual source path
+    EXPECT_TRUE(database.ensure_asset_loaded(expected_guid));
+
+    // Assert: Material is now registered in material_registry with expected properties
+    const auto loaded_opt = mat_reg.find(expected_guid);
+    ASSERT_TRUE(loaded_opt.has_value());
+    const auto base_color = loaded_opt->get_vec4(tempest::core::material::base_color_factor_name);
+    ASSERT_TRUE(base_color.has_value());
+    EXPECT_FLOAT_EQ(base_color->x, 0.95F);
+    EXPECT_FLOAT_EQ(base_color->y, 0.06F);
+    EXPECT_FLOAT_EQ(base_color->z, 0.06F);
+
+    tempest::filesystem::remove_all(temp_dir);
 }

@@ -1,0 +1,27 @@
+#ifndef tempest_assets_importers_material_importer_hpp
+#define tempest_assets_importers_material_importer_hpp
+
+#include <tempest/asset_importer.hpp>
+#include <tempest/material.hpp>
+
+namespace tempest::assets
+{
+    class material_importer : public asset_importer
+    {
+      public:
+        explicit material_importer(core::material_registry* material_reg);
+
+        [[nodiscard]] auto importer_name() const noexcept -> string_view override
+        {
+            return "material";
+        }
+
+        auto import(asset_database& db, span<const byte> data, ecs::archetype_registry& registry,
+                    optional<string_view> path) -> ecs::entity override;
+
+      private:
+        core::material_registry* _material_reg;
+    };
+} // namespace tempest::assets
+
+#endif // tempest_assets_importers_material_importer_hpp

@@ -62,21 +62,43 @@ void CSMain(uint3 dispatch_thread_id : SV_DispatchThreadID) {
         let depth01 = src_tex.Load(int3(coord01, 0)).r;
         let depth11 = src_tex.Load(int3(coord11, 0)).r;
 
-        // Closest-valid representative tap ignoring 0.0 skybox sentinels to avoid mid-air silhouette averaging.
+        // Average valid taps on continuous surfaces to avoid slanted-wall pull-forward banding,
+        // and fall back to closest valid tap on depth discontinuities to preserve silhouette edges.
         var closest = 0.0f;
+        var farthest = 0.0f;
+        var sum = 0.0f;
+        var valid_count = 0.0f;
+
         if (depth00 > 0.0f) {
-            closest = select(closest > 0.0f, min(closest, depth00), depth00);
+            closest = depth00;
+            farthest = depth00;
+            sum += depth00;
+            valid_count += 1.0f;
         }
         if (depth10 > 0.0f) {
-            closest = select(closest > 0.0f, min(closest, depth10), depth10);
+            closest = select(valid_count > 0.0f, min(closest, depth10), depth10);
+            farthest = select(valid_count > 0.0f, max(farthest, depth10), depth10);
+            sum += depth10;
+            valid_count += 1.0f;
         }
         if (depth01 > 0.0f) {
-            closest = select(closest > 0.0f, min(closest, depth01), depth01);
+            closest = select(valid_count > 0.0f, min(closest, depth01), depth01);
+            farthest = select(valid_count > 0.0f, max(farthest, depth01), depth01);
+            sum += depth01;
+            valid_count += 1.0f;
         }
         if (depth11 > 0.0f) {
-            closest = select(closest > 0.0f, min(closest, depth11), depth11);
+            closest = select(valid_count > 0.0f, min(closest, depth11), depth11);
+            farthest = select(valid_count > 0.0f, max(farthest, depth11), depth11);
+            sum += depth11;
+            valid_count += 1.0f;
         }
 
-        dst_storage[dispatch_thread_id.xy] = closest;
+        if (valid_count <= 0.0f) {
+            dst_storage[dispatch_thread_id.xy] = 0.0f;
+        } else {
+            let rel_spread = (farthest - closest) / max(closest, 1e-4f);
+            dst_storage[dispatch_thread_id.xy] = select(rel_spread <= 0.1f, sum / valid_count, closest);
+        }
     }
 }

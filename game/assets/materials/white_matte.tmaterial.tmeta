@@ -1,0 +1,12 @@
+{
+  "source_guid": "B0030000-0000-0000-0000-000000000113",
+  "importer": "material",
+  "importer_version": 1,
+  "settings": {},
+  "sub_assets": {
+    "root": "B0030000-0000-0000-0000-000000000013"
+  },
+  "sub_asset_types": {
+    "root": 17908490372700497843
+  }
+}

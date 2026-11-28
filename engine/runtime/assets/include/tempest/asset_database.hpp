@@ -136,6 +136,7 @@ namespace tempest::assets
         [[nodiscard]] auto save() const -> bool;
 
         [[nodiscard]] auto load(string_view source_path, ecs::archetype_registry& registry) -> ecs::entity;
+        auto ensure_asset_loaded(const guid& asset_id) -> bool;
         [[nodiscard]] auto find_by_guid(const guid& asset_id) const -> const asset_entry*;
         [[nodiscard]] auto find_by_path(string_view path) const -> const asset_entry*;
 

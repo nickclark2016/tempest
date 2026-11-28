@@ -2997,6 +2997,68 @@ namespace tempest::assets
         static_cast<void>(_load_via_import(source_path, temporary_registry));
     }
 
+    auto asset_database::ensure_asset_loaded(const guid& asset_id) -> bool
+    {
+        const auto* entry = find_by_guid(asset_id);
+        if (entry == nullptr)
+        {
+            return false;
+        }
+
+        if (entry->type == asset_type_id::of<core::material>() && _material_reg != nullptr &&
+            _material_reg->find(asset_id).has_value())
+        {
+            return true;
+        }
+        if (entry->type == asset_type_id::of<core::mesh>() && _mesh_reg != nullptr &&
+            _mesh_reg->find(asset_id).has_value())
+        {
+            return true;
+        }
+        if (entry->type == asset_type_id::of<core::texture>() && _texture_reg != nullptr &&
+            _texture_reg->get_texture(asset_id).has_value())
+        {
+            return true;
+        }
+
+        const auto* src = find_source_by_id(entry->source_id);
+        if (src != nullptr && !src->source_path.empty())
+        {
+            const auto source_path_view = string_view{src->source_path};
+            const auto* extension_it = search_last_of(source_path_view, '.');
+            if (extension_it != source_path_view.end() &&
+                has_importer(string_view{extension_it, source_path_view.end()}))
+            {
+                _reimport_source_if_supported(src->source_path);
+                return true;
+            }
+        }
+
+        // Fallback for memory/pre-serialized assets without a file importer: never call get_blob()
+        // on uncached source files because get_blob() populates raw file bytes instead of binary archives.
+        const auto cached_it = _cached_blobs.find(asset_id);
+        if (cached_it != _cached_blobs.end() && !cached_it->second.empty())
+        {
+            if (entry->type == asset_type_id::of<core::material>())
+            {
+                _hot_swap_material(asset_id);
+                return _material_reg != nullptr && _material_reg->find(asset_id).has_value();
+            }
+            if (entry->type == asset_type_id::of<core::mesh>())
+            {
+                _hot_swap_mesh(asset_id);
+                return _mesh_reg != nullptr && _mesh_reg->find(asset_id).has_value();
+            }
+            if (entry->type == asset_type_id::of<core::texture>())
+            {
+                _hot_swap_texture(asset_id);
+                return _texture_reg != nullptr && _texture_reg->get_texture(asset_id).has_value();
+            }
+        }
+
+        return false;
+    }
+
     auto asset_database::_hot_swap_mesh(const guid& asset_id) -> void
     {
         if (_mesh_reg == nullptr)

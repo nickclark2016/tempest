@@ -502,7 +502,15 @@ namespace tempest::render_system
         {
             for (const auto& mat_id : mat_ids)
             {
-                if (auto mat_opt = _inputs.materials->find(mat_id))
+                auto mat_opt = _inputs.materials->find(mat_id);
+                if (!mat_opt.has_value() && _inputs.asset_db != nullptr)
+                {
+                    if (_inputs.asset_db->ensure_asset_loaded(mat_id))
+                    {
+                        mat_opt = _inputs.materials->find(mat_id);
+                    }
+                }
+                if (mat_opt.has_value())
                 {
                     const auto& m = *mat_opt;
                     auto check_tex = [&](const string& tex_name) -> void {

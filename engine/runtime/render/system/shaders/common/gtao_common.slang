@@ -172,8 +172,8 @@ void march_slice_direction<let SSIL_ENABLED : bool>(
             break; // This will never go back into the valid UV range
         }
 
-        let mip = clamp(log2(max(step_footprint_px, 1.0f)), 0.0f, max_depth_mip);
-        let mip_size = max(floor(full_res_size / exp2(floor(mip))), float2(1.0f, 1.0f));
+        let mip = clamp(floor(log2(max(step_footprint_px, 1.0f))), 0.0f, max_depth_mip);
+        let mip_size = max(floor(full_res_size / exp2(mip)), float2(1.0f, 1.0f));
         let snapped_uv = (floor(sample_uv * mip_size) + 0.5f) / mip_size;
         let sample_depth = retrieve_linear_depth(snapped_uv, linear_depth_texture, depth_sampler, mip);
         
@@ -185,8 +185,12 @@ void march_slice_direction<let SSIL_ENABLED : bool>(
         let delta_front = sample_view_position - view_position;
         let dist_sq = dot(delta_front, delta_front);
 
-        // Check to see if the sample point is within the valid range and above the tangent plane
-        if (dist_sq <= 1e-6f || dist_sq > radius * radius || dot(delta_front, view_normal) <= 1e-4f) {
+        // Check to see if the sample point is within the valid range and above the tangent plane.
+        // Scale bias with mip footprint and grazing angle to suppress flat-floor self-hits.
+        let ndotv = max(dot(view_normal, view_direction), 0.15f);
+        let mip_scale = exp2(mip);
+        let plane_bias = (2e-3f + 5e-4f * mip_scale / ndotv) * max(-view_position.z, 0.1f);
+        if (dist_sq <= 1e-6f || dist_sq > radius * radius || dot(delta_front, view_normal) <= plane_bias) {
             continue;
         }
 
