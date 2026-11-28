@@ -212,18 +212,20 @@ float4 evaluate_material_openpbr(
 
     var color = half4(0.0h, 0.0h, 0.0h, px.diffuse.a);
     
+    let crevice_attenuation = lerp(0.35f, 1.0f, ao);
+
     if (mat_state.mat.type == MaterialType::TRANSMISSIVE) {
         let dielectric_f0 = 0.16h * half(mat_state.mat.reflectance) * half(mat_state.mat.reflectance);
         let roughness = float(px.roughness);
         let fresnel = float(dielectric_f0) + (max(1.0 - roughness, float(dielectric_f0)) - float(dielectric_f0)) * pow(1.0 - n_dot_v, 5.0);
-        let diffuse_indirect = select(use_ssil, indirect_irradiance + sky_ambient * ao, sky_ambient * diffuse_ao);
+        let diffuse_indirect = select(use_ssil, indirect_irradiance * crevice_attenuation + sky_ambient * ao, sky_ambient * diffuse_ao);
         let diffuse_ambient = px.diffuse.rgb * diffuse_indirect * (1.0f - fresnel) * (1.0 - px.transmission_factor);
         let specular_ambient = sky_ambient * fresnel * specular_ao;
         color.rgb = half3(diffuse_ambient + specular_ambient);
     } else {
         let roughness = float(px.roughness);
         let fresnel = float3(px.f0) + (max(float3(1.0f - roughness), float3(px.f0)) - float3(px.f0)) * pow(1.0f - n_dot_v, 5.0);
-        let diffuse_indirect = select(use_ssil, indirect_irradiance + sky_ambient * ao, sky_ambient * diffuse_ao);
+        let diffuse_indirect = select(use_ssil, indirect_irradiance * crevice_attenuation + sky_ambient * ao, sky_ambient * diffuse_ao);
         let diffuse_ambient = px.diffuse.rgb * diffuse_indirect * (1.0f - fresnel) * (1.0 - px.transmission_factor) * (1.0f - float(px.metallic));
         let specular_ambient = sky_ambient * fresnel * specular_ao;
         color.rgb = half3(diffuse_ambient + specular_ambient);

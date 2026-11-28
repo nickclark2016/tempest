@@ -25,6 +25,7 @@ namespace tempest::render_system
         float max_luminance = default_max_luminance;
         float edge_fade_margin = default_edge_fade_margin;
         float disocclusion_depth_tolerance = default_disocclusion_depth_tolerance;
+        uint32_t frame_index = 0U;
         render_graph::rg_texture_id prev_hdr_tex{};
         render_graph::rg_texture_id prev_linear_depth_tex{};
     };

@@ -28,6 +28,11 @@ public struct GTAOPushConstants {
     public float max_luminance;
     public float edge_fade_margin;
     public float disocclusion_depth_tolerance;
+
+    public uint32_t frame_index;
+    public uint32_t _pad0;
+    public uint32_t _pad1;
+    public uint32_t _pad2;
 };
 
 public struct GTAOVSOutput {
@@ -167,8 +172,8 @@ void march_slice_direction<let SSIL_ENABLED : bool>(
             break; // This will never go back into the valid UV range
         }
 
-        let mip = clamp(floor(log2(max(step_footprint_px, 1.0f))), 0.0f, max_depth_mip);
-        let mip_size = max(floor(full_res_size / exp2(mip)), float2(1.0f, 1.0f));
+        let mip = clamp(log2(max(step_footprint_px, 1.0f)), 0.0f, max_depth_mip);
+        let mip_size = max(floor(full_res_size / exp2(floor(mip))), float2(1.0f, 1.0f));
         let snapped_uv = (floor(sample_uv * mip_size) + 0.5f) / mip_size;
         let sample_depth = retrieve_linear_depth(snapped_uv, linear_depth_texture, depth_sampler, mip);
         
@@ -223,7 +228,12 @@ void march_slice_direction<let SSIL_ENABLED : bool>(
                 if (all(prev_uv >= 0.0f && prev_uv <= 1.0f)) {
                     let prev_depth = prev_linear_depth_texture.SampleLevel(depth_sampler, prev_uv, 0.0f).r;
                     let rel_depth_diff = abs(prev_depth - prev_clip.w) / max(prev_clip.w, 1e-4f);
-                    if (prev_depth > 0.0f && rel_depth_diff <= disocclusion_depth_tolerance) {
+                    let disocc_weight = (prev_depth > 0.0f)
+                        ? (1.0f - smoothstep(disocclusion_depth_tolerance * 0.5f,
+                                             disocclusion_depth_tolerance * 1.5f,
+                                             rel_depth_diff))
+                        : 0.0f;
+                    if (disocc_weight > 0.0f) {
                         let hdr_mip = clamp(log2(max(step_footprint_px, 1.0f)), 0.0f, max_hdr_mip);
                         var radiance = prev_hdr_texture.SampleLevel(linear_clamp_sampler, prev_uv, hdr_mip).rgb;
 
@@ -237,7 +247,7 @@ void march_slice_direction<let SSIL_ENABLED : bool>(
                         // Smooth screen-edge fade to avoid hard clipping at frustum boundaries
                         let edge_dist = min(min(prev_uv.x, 1.0f - prev_uv.x), min(prev_uv.y, 1.0f - prev_uv.y));
                         let edge_fade = smoothstep(0.0f, max(edge_fade_margin, 1e-4f), edge_dist);
-                        radiance *= edge_fade;
+                        radiance *= edge_fade * disocc_weight;
 
                         // Horizon mapping already weights by receiver cosine; weight by newly covered sectors only.
                         slice_indirect += radiance * (float(countbits(new_bits)) * inv_sector_count);
@@ -275,12 +285,19 @@ public float4 gtao_fs_main<let SSIL_ENABLED : bool>(GTAOVSOutput vs_out, GTAOPus
     let target_size = float2(pc.target_width, pc.target_height);
     let inv_target_size = 1.0f / max(target_size, float2(1.0f, 1.0f));
 
-    let noise_angle = interleaved_gradient_noise(vs_out.position.xy);
+    let frame_phase = float(pc.frame_index & 63u);
+    let temporal_offset = select(
+        SSIL_ENABLED,
+        float2(frac(frame_phase * 0.75487766f), frac(frame_phase * 0.56984029f)) * 64.0f,
+        float2(0.0f, 0.0f));
+    let noise_pos = vs_out.position.xy + temporal_offset;
+
+    let noise_angle = interleaved_gradient_noise(noise_pos);
     let base_angle = noise_angle * PI;
 
     // Spatial Hash Offset with prime spatial offset
-    let noise_step = interleaved_gradient_noise(vs_out.position.xy + float2(47.0f, 17.0f));
-    let noise_sector = interleaved_gradient_noise(vs_out.position.xy + float2(113.0f, 59.0f));
+    let noise_step = interleaved_gradient_noise(noise_pos + float2(47.0f, 17.0f));
+    let noise_sector = interleaved_gradient_noise(noise_pos + float2(113.0f, 59.0f));
 
     let proj_radius = (pc.radius / max(linear_depth, 0.1f)) * 0.5f;
     let radius_uv = proj_radius * float2(scene.camera.projection[0][0], abs(scene.camera.projection[1][1]));

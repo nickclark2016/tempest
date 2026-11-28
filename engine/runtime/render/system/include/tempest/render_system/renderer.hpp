@@ -80,7 +80,7 @@ namespace tempest::render_system
     struct ssil_settings
     {
         static constexpr float default_resolution_scale = 0.5F;
-        static constexpr float default_indirect_intensity = 1.0F;
+        static constexpr float default_indirect_intensity = 0.3F;
         static constexpr float default_max_luminance = 10.0F;
         static constexpr float default_edge_fade_margin = 0.05F;
         static constexpr float default_disocclusion_depth_tolerance = 0.1F;
@@ -94,7 +94,7 @@ namespace tempest::render_system
 
     inline constexpr auto low_ssil_settings = ssil_settings{
         .resolution_scale = 0.5F,
-        .indirect_intensity = 1.0F,
+        .indirect_intensity = 0.3F,
         .max_luminance = 10.0F,
         .edge_fade_margin = 0.05F,
         .disocclusion_depth_tolerance = 0.1F,
@@ -102,7 +102,7 @@ namespace tempest::render_system
 
     inline constexpr auto medium_ssil_settings = ssil_settings{
         .resolution_scale = 0.5F,
-        .indirect_intensity = 1.0F,
+        .indirect_intensity = 0.3F,
         .max_luminance = 10.0F,
         .edge_fade_margin = 0.05F,
         .disocclusion_depth_tolerance = 0.1F,
@@ -110,7 +110,7 @@ namespace tempest::render_system
 
     inline constexpr auto high_ssil_settings = ssil_settings{
         .resolution_scale = 1.0F,
-        .indirect_intensity = 1.0F,
+        .indirect_intensity = 0.3F,
         .max_luminance = 12.0F,
         .edge_fade_margin = 0.05F,
         .disocclusion_depth_tolerance = 0.1F,
@@ -576,6 +576,13 @@ namespace tempest::render_system
         uint32_t _linear_depth_temporal_width = default_render_dimension;
         uint32_t _linear_depth_temporal_height = default_render_dimension;
 
+        // Persistent Temporal SSIL Accumulation (allocated only when SSIL is enabled)
+        static constexpr float default_ssil_temporal_scale = 0.5F;
+        unique_ptr<render_graph::temporal_texture> _ssil_temporal{nullptr};
+        uint32_t _ssil_temporal_width = default_render_dimension;
+        uint32_t _ssil_temporal_height = default_render_dimension;
+        float _ssil_temporal_scale = default_ssil_temporal_scale;
+
         // Render Targets (Transient in Render Graph)
         render_graph::rg_texture_id _directional_shadow_atlas_target{};
         render_graph::rg_texture_id _punctual_shadow_atlas_target{};
@@ -584,6 +591,8 @@ namespace tempest::render_system
         render_graph::rg_texture_id _depth_target{};
         render_graph::rg_texture_id _linear_depth_target{};
         render_graph::rg_texture_id _prev_linear_depth_target{};
+        render_graph::rg_texture_id _ssil_target{};
+        render_graph::rg_texture_id _prev_ssil_target{};
         render_graph::rg_texture_id _ao_target{};
         render_graph::rg_texture_id _moments_target{};
         render_graph::rg_texture_id _zeroth_moment_target{};
@@ -669,6 +678,7 @@ namespace tempest::render_system
         void clear_retired_textures();
         void _retire_hdr_temporal();
         void _retire_linear_depth_temporal();
+        void _retire_ssil_temporal();
 
         struct retired_surface_entry
         {

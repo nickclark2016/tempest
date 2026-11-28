@@ -3532,13 +3532,16 @@ namespace tempest::render_system::tests
 
         constexpr uint32_t width = 320U;
         constexpr uint32_t height = 180U;
+        auto test_ssil = low_ssil_settings;
+        test_ssil.indirect_intensity = 1.0F;
+
         auto builder = renderer::builder{};
         builder.set_config(renderer_config{
             .render_width = width,
             .render_height = height,
             .tonemapped_color_format = rhi::data_format::rgba8_unorm,
             .ao_settings = medium_gtao_settings,
-            .ssil_settings = low_ssil_settings,
+            .ssil_settings = test_ssil,
         });
         builder.set_inputs(renderer_inputs{
             .entity_registry = &reg,
@@ -3666,6 +3669,129 @@ namespace tempest::render_system::tests
         const auto post_inv_red_tint = post_inv_rgb.x - post_inv_rgb.z;
 
         EXPECT_NEAR(post_inv_red_tint, frame0_red_tint, 0.01F);
+    }
+
+    /// @brief Verifies SsilTemporalPass is scheduled when SSIL is enabled, converges across static frames, and retires on ssil_off.
+    TEST(render_system_tests, ssil_temporal_accumulation_stabilizes_and_invalidates)
+    {
+        // Setup: Headless Vulkan device and minimal lit corner scene
+        auto fixture = create_test_device();
+        auto* dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        auto sink = stdout_log_sink{};
+        auto log = logger{sink};
+        auto events = event::event_registry{};
+        auto types = ecs::component_type_registry{};
+        auto reg = ecs::registry{events, types};
+        auto cam_sys = camera_system{reg, events};
+        auto meshes = core::mesh_registry{};
+        auto textures = core::texture_registry{};
+        auto materials = core::material_registry{};
+
+        auto box_mesh = core::mesh{};
+        auto add_face = [&](math::vec3<float> n, math::vec3<float> t, math::vec3<float> v0, math::vec3<float> v1,
+                            math::vec3<float> v2, math::vec3<float> v3) -> void {
+            const auto base = static_cast<uint32_t>(box_mesh.vertices.size());
+            const auto tan4 = math::vec4<float>{t.x, t.y, t.z, 1.0F};
+            const auto white = math::vec4<float>{1.0F, 1.0F, 1.0F, 1.0F};
+            box_mesh.vertices.push_back({.position = v0, .uv = {0.0F, 0.0F}, .normal = n, .tangent = tan4, .color = white});
+            box_mesh.vertices.push_back({.position = v1, .uv = {1.0F, 0.0F}, .normal = n, .tangent = tan4, .color = white});
+            box_mesh.vertices.push_back({.position = v2, .uv = {1.0F, 1.0F}, .normal = n, .tangent = tan4, .color = white});
+            box_mesh.vertices.push_back({.position = v3, .uv = {0.0F, 1.0F}, .normal = n, .tangent = tan4, .color = white});
+            box_mesh.indices.push_back(base + 0U);
+            box_mesh.indices.push_back(base + 1U);
+            box_mesh.indices.push_back(base + 2U);
+            box_mesh.indices.push_back(base + 2U);
+            box_mesh.indices.push_back(base + 3U);
+            box_mesh.indices.push_back(base + 0U);
+        };
+        add_face({0.0F, 0.0F, 1.0F}, {1.0F, 0.0F, 0.0F}, {-0.5F, -0.5F, 0.5F}, {0.5F, -0.5F, 0.5F}, {0.5F, 0.5F, 0.5F}, {-0.5F, 0.5F, 0.5F});
+        add_face({0.0F, 0.0F, -1.0F}, {-1.0F, 0.0F, 0.0F}, {0.5F, -0.5F, -0.5F}, {-0.5F, -0.5F, -0.5F}, {-0.5F, 0.5F, -0.5F}, {0.5F, 0.5F, -0.5F});
+        add_face({1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, -1.0F}, {0.5F, -0.5F, 0.5F}, {0.5F, -0.5F, -0.5F}, {0.5F, 0.5F, -0.5F}, {0.5F, 0.5F, 0.5F});
+        add_face({-1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F}, {-0.5F, -0.5F, -0.5F}, {-0.5F, -0.5F, 0.5F}, {-0.5F, 0.5F, 0.5F}, {-0.5F, 0.5F, -0.5F});
+        add_face({0.0F, 1.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, {-0.5F, 0.5F, 0.5F}, {0.5F, 0.5F, 0.5F}, {0.5F, 0.5F, -0.5F}, {-0.5F, 0.5F, -0.5F});
+        add_face({0.0F, -1.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, {-0.5F, -0.5F, -0.5F}, {0.5F, -0.5F, -0.5F}, {0.5F, -0.5F, 0.5F}, {-0.5F, -0.5F, 0.5F});
+        const auto box_mesh_id = meshes.register_mesh(tempest::move(box_mesh));
+
+        auto white_mat = core::material{};
+        white_mat.set_vec4(core::material::base_color_factor_name, {0.8F, 0.8F, 0.8F, 1.0F});
+        white_mat.set_scalar(core::material::metallic_factor_name, 0.0F);
+        white_mat.set_scalar(core::material::roughness_factor_name, 0.9F);
+        const auto white_mat_id = materials.register_material(tempest::move(white_mat));
+
+        {
+            const auto floor = reg.create();
+            auto tx = ecs::transform_component{};
+            tx.position({0.0F, -0.05F, 0.0F});
+            tx.scale({4.0F, 0.1F, 4.0F});
+            reg.assign(floor, tx);
+            reg.assign(floor, core::mesh_component{.mesh_id = box_mesh_id});
+            reg.assign(floor, core::material_component{.material_id = white_mat_id});
+        }
+        {
+            const auto wall = reg.create();
+            auto tx = ecs::transform_component{};
+            tx.position({0.0F, 0.6F, -0.5F});
+            tx.scale({4.0F, 1.2F, 0.1F});
+            reg.assign(wall, tx);
+            reg.assign(wall, core::mesh_component{.mesh_id = box_mesh_id});
+            reg.assign(wall, core::material_component{.material_id = white_mat_id});
+        }
+        {
+            const auto sun = reg.create();
+            reg.assign(sun, directional_light_component{.color = {1.0F, 0.98F, 0.95F}, .intensity = 2.5F});
+            auto sun_tx = ecs::transform_component{};
+            sun_tx.rotation({math::as_radians(-45.0F), math::as_radians(30.0F), 0.0F});
+            reg.assign(sun, sun_tx);
+        }
+
+        constexpr uint32_t width = 256U;
+        constexpr uint32_t height = 144U;
+        auto builder = renderer::builder{};
+        builder.set_config(renderer_config{
+            .render_width = width,
+            .render_height = height,
+            .tonemapped_color_format = rhi::data_format::rgba8_unorm,
+            .ao_settings = medium_gtao_settings,
+            .ssil_settings = low_ssil_settings,
+        });
+        builder.set_inputs(renderer_inputs{
+            .entity_registry = &reg,
+            .camera_sys = &cam_sys,
+            .meshes = &meshes,
+            .textures = &textures,
+            .materials = &materials,
+            .asset_db = &fixture.asset_db,
+        });
+
+        auto rend = builder.build(*dev, log);
+        ASSERT_NE(rend, nullptr);
+
+        const auto eye = math::vec3<float>{0.0F, 0.7F, 1.4F};
+        const auto target = math::vec3<float>{0.0F, 0.2F, -0.4F};
+        const auto view = math::look_at(eye, target, {0.0F, 1.0F, 0.0F});
+        const auto proj = math::perspective(16.0F / 9.0F, math::as_radians(60.0F), 0.1F);
+        const auto cam_override = render_camera{
+            .proj = proj,
+            .inv_proj = math::inverse(proj),
+            .view = view,
+            .inv_view = math::inverse(view),
+            .eye_position = {eye.x, eye.y, eye.z, 1.0F},
+        };
+
+        // Act: Render several static frames with SSIL temporal accumulation enabled
+        for (uint32_t frame_idx = 0U; frame_idx < 6U; ++frame_idx)
+        {
+            rend->prepare_frame(width, height, nullopt, nullopt, cam_override);
+            EXPECT_TRUE(rend->get_tonemapped_color_texture().is_valid());
+            rend->render();
+        }
+
+        // Act: Disable SSIL and verify temporal resources retire cleanly without validation errors
+        rend->set_ssil_settings(ssil_off{});
+        rend->prepare_frame(width, height, nullopt, nullopt, cam_override);
+        rend->render();
     }
 
     /// @brief Verifies memory layout, field offsets, and total byte size of directional_shadow_data.

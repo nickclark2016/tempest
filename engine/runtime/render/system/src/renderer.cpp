@@ -21,6 +21,7 @@
 #include <tempest/render_system/passes/skybox_pass.hpp>
 #include <tempest/render_system/passes/ssao_blur_pass.hpp>
 #include <tempest/render_system/passes/ssao_pass.hpp>
+#include <tempest/render_system/passes/ssil_temporal_pass.hpp>
 #include <tempest/render_system/passes/tonemapping_pass.hpp>
 #include <tempest/render_system/passes/transparency_blend_pass.hpp>
 #include <tempest/render_system/passes/transparency_clear_pass.hpp>
@@ -191,6 +192,11 @@ namespace tempest::render_system
                 _linear_depth_temporal->release(*_device);
                 _linear_depth_temporal.reset();
             }
+            if (_ssil_temporal != nullptr)
+            {
+                _ssil_temporal->release(*_device);
+                _ssil_temporal.reset();
+            }
             if (_directional_shadow_atlas_descriptor.index != render_graph::invalid_descriptor_index)
             {
                 _device->free_descriptor(rhi::descriptor_type::sampled_image, _directional_shadow_atlas_descriptor);
@@ -242,6 +248,10 @@ namespace tempest::render_system
           _linear_depth_temporal_width{tempest::exchange(other._linear_depth_temporal_width, default_render_dimension)},
           _linear_depth_temporal_height{
               tempest::exchange(other._linear_depth_temporal_height, default_render_dimension)},
+          _ssil_temporal{tempest::move(other._ssil_temporal)},
+          _ssil_temporal_width{tempest::exchange(other._ssil_temporal_width, default_render_dimension)},
+          _ssil_temporal_height{tempest::exchange(other._ssil_temporal_height, default_render_dimension)},
+          _ssil_temporal_scale{tempest::exchange(other._ssil_temporal_scale, default_ssil_temporal_scale)},
           _directional_shadow_atlas_target{tempest::exchange(other._directional_shadow_atlas_target, {})},
           _punctual_shadow_atlas_target{tempest::exchange(other._punctual_shadow_atlas_target, {})},
           _hdr_color_target{tempest::exchange(other._hdr_color_target, {})},
@@ -249,6 +259,8 @@ namespace tempest::render_system
           _depth_target{tempest::exchange(other._depth_target, {})},
           _linear_depth_target{tempest::exchange(other._linear_depth_target, {})},
           _prev_linear_depth_target{tempest::exchange(other._prev_linear_depth_target, {})},
+          _ssil_target{tempest::exchange(other._ssil_target, {})},
+          _prev_ssil_target{tempest::exchange(other._prev_ssil_target, {})},
           _ao_target{tempest::exchange(other._ao_target, {})},
           _moments_target{tempest::exchange(other._moments_target, {})},
           _zeroth_moment_target{tempest::exchange(other._zeroth_moment_target, {})},
@@ -309,6 +321,11 @@ namespace tempest::render_system
             {
                 _linear_depth_temporal->release(*_device);
                 _linear_depth_temporal.reset();
+            }
+            if (_ssil_temporal != nullptr)
+            {
+                _ssil_temporal->release(*_device);
+                _ssil_temporal.reset();
             }
             for (auto& surf : _surfaces)
             {
@@ -403,6 +420,10 @@ namespace tempest::render_system
         _linear_depth_temporal_width = tempest::exchange(other._linear_depth_temporal_width, default_render_dimension);
         _linear_depth_temporal_height =
             tempest::exchange(other._linear_depth_temporal_height, default_render_dimension);
+        _ssil_temporal = tempest::move(other._ssil_temporal);
+        _ssil_temporal_width = tempest::exchange(other._ssil_temporal_width, default_render_dimension);
+        _ssil_temporal_height = tempest::exchange(other._ssil_temporal_height, default_render_dimension);
+        _ssil_temporal_scale = tempest::exchange(other._ssil_temporal_scale, default_ssil_temporal_scale);
         _retired_textures = tempest::move(other._retired_textures);
         _retired_surfaces = tempest::move(other._retired_surfaces);
         _directional_shadow_atlas_target = tempest::exchange(other._directional_shadow_atlas_target, {});
@@ -412,6 +433,8 @@ namespace tempest::render_system
         _depth_target = tempest::exchange(other._depth_target, {});
         _linear_depth_target = tempest::exchange(other._linear_depth_target, {});
         _prev_linear_depth_target = tempest::exchange(other._prev_linear_depth_target, {});
+        _ssil_target = tempest::exchange(other._ssil_target, {});
+        _prev_ssil_target = tempest::exchange(other._prev_ssil_target, {});
         _ao_target = tempest::exchange(other._ao_target, {});
         _moments_target = tempest::exchange(other._moments_target, {});
         _zeroth_moment_target = tempest::exchange(other._zeroth_moment_target, {});
@@ -646,6 +669,10 @@ namespace tempest::render_system
         {
             _linear_depth_temporal->invalidate();
         }
+        if (_ssil_temporal != nullptr)
+        {
+            _ssil_temporal->invalidate();
+        }
     }
 
     void renderer::set_ssil_settings(const screen_space_indirect_settings& settings)
@@ -662,6 +689,7 @@ namespace tempest::render_system
         {
             _retire_hdr_temporal();
             _retire_linear_depth_temporal();
+            _retire_ssil_temporal();
         }
         invalidate_temporal_history();
     }
@@ -695,6 +723,19 @@ namespace tempest::render_system
         _linear_depth_temporal_width = default_render_dimension;
         _linear_depth_temporal_height = default_render_dimension;
         _prev_linear_depth_target = {};
+    }
+
+    void renderer::_retire_ssil_temporal()
+    {
+        if (_ssil_temporal != nullptr)
+        {
+            enqueue_texture_retirement(_ssil_temporal->extract_resources());
+            _ssil_temporal.reset();
+        }
+        _ssil_temporal_width = default_render_dimension;
+        _ssil_temporal_height = default_render_dimension;
+        _ssil_temporal_scale = default_ssil_temporal_scale;
+        _prev_ssil_target = {};
     }
 
     void renderer::enqueue_texture_retirement(render_graph::temporal_resources res)
@@ -1651,6 +1692,35 @@ namespace tempest::render_system
                 _linear_depth_temporal_height = height;
             }
 
+            const auto clamped_ssil_scale = tempest::clamp(active_ssil_settings->resolution_scale, 0.25F, 1.0F);
+            const auto ssil_width =
+                tempest::max(1U, static_cast<uint32_t>(math::round(static_cast<float>(width) * clamped_ssil_scale)));
+            const auto ssil_height =
+                tempest::max(1U, static_cast<uint32_t>(math::round(static_cast<float>(height) * clamped_ssil_scale)));
+            if (_ssil_temporal == nullptr || _ssil_temporal_width != ssil_width ||
+                _ssil_temporal_height != ssil_height)
+            {
+                _retire_ssil_temporal();
+                const auto ssil_temporal_desc = render_graph::temporal_texture_desc{
+                    .desc =
+                        render_graph::rg_texture_desc{
+                            .size = render_graph::rg_texture_size::absolute(ssil_width, ssil_height),
+                            .format = rhi::data_format::rgba16_float,
+                            .usage = rhi::texture_usage::color_attachment | rhi::texture_usage::sampled,
+                            .mip_levels = 1,
+                            .array_layers = 1,
+                            .name = "SsilTemporalTarget",
+                        },
+                    .history_count = 1,
+                };
+                const auto min_slots = tempest::max(2U, _frames_in_flight + 1U);
+                _ssil_temporal = make_unique<render_graph::temporal_texture>(*_device, ssil_temporal_desc, ssil_width,
+                                                                             ssil_height, min_slots);
+                _ssil_temporal_width = ssil_width;
+                _ssil_temporal_height = ssil_height;
+                _ssil_temporal_scale = clamped_ssil_scale;
+            }
+
             if (active_ssil_settings.has_value())
             {
                 scene.indirect_lighting_flags |= scene_constants::indirect_flag_ssil_enabled;
@@ -1669,6 +1739,10 @@ namespace tempest::render_system
             if (_linear_depth_temporal != nullptr)
             {
                 _retire_linear_depth_temporal();
+            }
+            if (_ssil_temporal != nullptr)
+            {
+                _retire_ssil_temporal();
             }
         }
 
@@ -1875,6 +1949,37 @@ namespace tempest::render_system
             _prev_linear_depth_target = {};
         }
 
+        if (_ssil_temporal != nullptr && _ssil_temporal->is_allocated())
+        {
+            const auto ssil_desc = _ssil_temporal->get_desc().desc;
+            const auto write_h = _ssil_temporal->get_write_texture();
+            const auto write_v = _ssil_temporal->get_write_view();
+            const auto write_att_v = _ssil_temporal->get_write_attachment_view();
+            const auto write_desc = _ssil_temporal->get_write_sampled_descriptor();
+
+            _ssil_target = _graph.import_texture(write_h, write_v, rhi::image_layout::undefined, write_desc, ssil_desc,
+                                                 write_att_v);
+            _graph.track_temporal_resource(_ssil_temporal.get());
+
+            if (_ssil_temporal->is_history_valid(1) && had_prev_camera)
+            {
+                const auto hist_h = _ssil_temporal->get_history_texture(1);
+                const auto hist_v = _ssil_temporal->get_history_view(1);
+                const auto hist_desc = _ssil_temporal->get_history_sampled_descriptor(1);
+                _prev_ssil_target =
+                    _graph.import_texture(hist_h, hist_v, rhi::image_layout::general, hist_desc, ssil_desc);
+            }
+            else
+            {
+                _prev_ssil_target = {};
+            }
+        }
+        else
+        {
+            _ssil_target = {};
+            _prev_ssil_target = {};
+        }
+
         _moments_target = _graph.create_texture(render_graph::rg_texture_desc{
             .size = render_graph::rg_texture_size::surface_relative(1.0F, 1.0F),
             .format = rhi::data_format::rgba16_float,
@@ -2022,6 +2127,7 @@ namespace tempest::render_system
                 .max_luminance = active_ssil_settings->max_luminance,
                 .edge_fade_margin = active_ssil_settings->edge_fade_margin,
                 .disocclusion_depth_tolerance = active_ssil_settings->disocclusion_depth_tolerance,
+                .frame_index = static_cast<uint32_t>(_frame_index),
                 .prev_hdr_tex = _prev_hdr_color_target,
                 .prev_linear_depth_tex = _prev_linear_depth_target,
             };
@@ -2041,9 +2147,19 @@ namespace tempest::render_system
                 active_ao_settings.steps_per_slice, active_ao_settings.radius, active_ao_settings.thickness,
                 active_ao_settings.power, ssil_pass_params, gfx_stats);
 
+            auto blur_input_tex = gtao_raw.gtao_raw;
+            if (ssil_pass_params.enabled && _ssil_target.is_valid())
+            {
+                const auto& ssil_temporal_data = add_ssil_temporal_pass(
+                    _graph, _pool, _shaders, gtao_raw.gtao_raw, _prev_ssil_target, _ssil_target, _linear_depth_target,
+                    _prev_linear_depth_target, ssil_pass_params.resolution_scale,
+                    default_ssil_temporal_blend_alpha, ssil_pass_params.disocclusion_depth_tolerance, gfx_stats);
+                blur_input_tex = ssil_temporal_data.ssil_accumulated;
+            }
+
             const auto blur_scale = ssil_pass_params.enabled ? ssil_pass_params.resolution_scale : 1.0F;
             const auto gtao_blurred = add_gtao_blur_pass(
-                _graph, _pool, _shaders, gtao_raw.gtao_raw, _linear_depth_target,
+                _graph, _pool, _shaders, blur_input_tex, _linear_depth_target,
                 active_ao_settings.depth_discontinuity_threshold, ssil_pass_params.enabled, blur_scale, gfx_stats);
 
             if (ssil_pass_params.enabled && blur_scale < 1.0F)

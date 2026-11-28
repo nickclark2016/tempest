@@ -233,7 +233,7 @@
           "mesh_id": "b0010000-0000-0000-0000-000000000002"
         },
         "material_component": {
-          "material_id": "b0030000-0000-0000-0000-000000000001"
+          "material_id": "b0030000-0000-0000-0000-000000000011"
         },
         "rigid_body_component": {
           "motion": "Static",
@@ -259,7 +259,7 @@
           "mesh_id": "b0010000-0000-0000-0000-000000000002"
         },
         "material_component": {
-          "material_id": "b0030000-0000-0000-0000-000000000001"
+          "material_id": "b0030000-0000-0000-0000-000000000012"
         },
         "rigid_body_component": {
           "motion": "Static",
@@ -285,7 +285,7 @@
           "mesh_id": "b0010000-0000-0000-0000-000000000002"
         },
         "material_component": {
-          "material_id": "b0030000-0000-0000-0000-000000000001"
+          "material_id": "b0030000-0000-0000-0000-000000000013"
         },
         "rigid_body_component": {
           "motion": "Static",

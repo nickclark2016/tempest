@@ -40,10 +40,15 @@ namespace tempest::render_system
         float max_luminance = default_float;
         float edge_fade_margin = default_float;
         float disocclusion_depth_tolerance = default_float;
+
+        uint32_t frame_index = default_uint;
+        uint32_t _pad0 = default_uint;
+        uint32_t _pad1 = default_uint;
+        uint32_t _pad2 = default_uint;
     };
 
     // NOLINTNEXTLINE -- Ensure the size of the push constants struct is within Vulkan's 128-byte guarantee
-    static_assert(sizeof(gtao_push_constants) == 80, "gtao_push_constants must be 80 bytes in size");
+    static_assert(sizeof(gtao_push_constants) == 96, "gtao_push_constants must be 96 bytes in size");
     static_assert(sizeof(gtao_push_constants) <= 128, "gtao_push_constants must fit within 128 bytes");
 
     auto add_gtao_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
@@ -227,6 +232,7 @@ namespace tempest::render_system
                     .max_luminance = ssil_params.max_luminance,
                     .edge_fade_margin = ssil_params.edge_fade_margin,
                     .disocclusion_depth_tolerance = ssil_params.disocclusion_depth_tolerance,
+                    .frame_index = ssil_params.frame_index,
                 };
 
                 pass_cmd.push_constants(rhi::shader_stage::fragment, 0, as_bytes(span(&constants, 1)));
