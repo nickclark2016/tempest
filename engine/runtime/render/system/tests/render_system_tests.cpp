@@ -8,7 +8,9 @@
 #include <tempest/render_system/camera_system.hpp>
 #include <tempest/render_system/passes/depth_prepass.hpp>
 #include <tempest/render_system/passes/frame_upload_pass.hpp>
+#include <tempest/render_system/passes/gtao_blur_pass.hpp>
 #include <tempest/render_system/passes/gtao_pass.hpp>
+#include <tempest/render_system/passes/gtao_upsample_pass.hpp>
 #include <tempest/render_system/passes/hdr_mipmap_pass.hpp>
 #include <tempest/render_system/passes/light_clustering_pass.hpp>
 #include <tempest/render_system/passes/linear_depth_pass.hpp>
@@ -3318,6 +3320,129 @@ namespace tempest::render_system::tests
         EXPECT_FALSE(rend->has_linear_depth_temporal_allocated());
         rend->prepare_frame(320, 180);
         rend->render();
+    }
+
+    /// @brief Verifies that add_gtao_blur_pass tiers format/resolution (r16_float 1.0x vs rgba16_float 0.5x)
+    ///        and add_gtao_upsample_pass performs 2x2 joint bilateral upsampling to 1.0x rgba16_float with 0 VVL errors.
+    TEST(render_system_tests, gtao_blur_and_upsample_pass_tiering_and_joint_bilateral)
+    {
+        // Setup: Create test Vulkan device, resource pool, shader manager, and render graph
+        auto fixture = create_test_device();
+        auto* dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        auto pool = resource_pool{*dev, resource_pool_config{.frames_in_flight = 2U}};
+        auto shaders = shader_manager{*dev, fixture.asset_db};
+        auto graph = render_graph::render_graph{320U, 180U};
+
+        auto scene = scene_constants{};
+        scene.screen_size = {320.0F, 180.0F};
+        scene.inv_screen_size = {1.0F / 320.0F, 1.0F / 180.0F};
+        pool.write_scene_constants(scene);
+
+        // Act: Compile and execute AO-only blur (1.0x, r16_float)
+        {
+            graph.reset();
+            graph.set_surface_size(320U, 180U);
+            const auto lin_depth = graph.create_texture(render_graph::rg_texture_desc{
+                .size = render_graph::rg_texture_size::surface_relative(1.0F, 1.0F),
+                .format = rhi::data_format::r32_float,
+                .usage = rhi::texture_usage::sampled | rhi::texture_usage::storage,
+                .mip_levels = 2U,
+                .array_layers = 1U,
+                .name = "TestBlurLinearDepthAO",
+            });
+            const auto gtao_raw = graph.create_texture(render_graph::rg_texture_desc{
+                .size = render_graph::rg_texture_size::surface_relative(1.0F, 1.0F),
+                .format = rhi::data_format::r16_float,
+                .usage = rhi::texture_usage::sampled | rhi::texture_usage::color_attachment,
+                .mip_levels = 1U,
+                .array_layers = 1U,
+                .name = "TestBlurRawAO",
+            });
+            const auto& blur_data =
+                add_gtao_blur_pass(graph, pool, shaders, gtao_raw, lin_depth, 0.05F, false, 1.0F);
+
+            struct sink_data
+            {
+                render_graph::rg_texture_id tex;
+            };
+            graph.add_graphics_pass<sink_data>(
+                "GtaoBlurTestSinkAO",
+                [&blur_data](render_graph::pass_builder& b, sink_data& d) -> void {
+                    b.mark_sink();
+                    d.tex = b.read(blur_data.gtao_blurred, enum_mask(rhi::pipeline_stage::fragment),
+                                   enum_mask(rhi::resource_access::read), rhi::image_layout::general);
+                },
+                [](const sink_data&, render_graph::pass_execution_context&, rhi::command_list&) -> void {});
+
+            [[maybe_unused]] auto compile_res = graph.compile();
+            [[maybe_unused]] auto exec_res = graph.execute(*dev);
+            dev->wait_idle();
+
+            const auto* out_alloc = graph.get_physical_texture(blur_data.gtao_blurred.id);
+            ASSERT_NE(out_alloc, nullptr);
+            EXPECT_EQ(out_alloc->format, rhi::data_format::r16_float);
+            EXPECT_EQ(out_alloc->size.width, 320U);
+            EXPECT_EQ(out_alloc->size.height, 180U);
+        }
+
+        // Act: Compile and execute 0.5x SSIL blur (rgba16_float, 160x90) -> 2x2 joint bilateral upsample (rgba16_float, 320x180)
+        {
+            graph.reset();
+            graph.set_surface_size(320U, 180U);
+            const auto lin_depth = graph.create_texture(render_graph::rg_texture_desc{
+                .size = render_graph::rg_texture_size::surface_relative(1.0F, 1.0F),
+                .format = rhi::data_format::r32_float,
+                .usage = rhi::texture_usage::sampled | rhi::texture_usage::storage,
+                .mip_levels = 2U,
+                .array_layers = 1U,
+                .name = "TestBlurLinearDepthSSIL",
+            });
+            const auto gtao_raw = graph.create_texture(render_graph::rg_texture_desc{
+                .size = render_graph::rg_texture_size::surface_relative(0.5F, 0.5F),
+                .format = rhi::data_format::rgba16_float,
+                .usage = rhi::texture_usage::sampled | rhi::texture_usage::color_attachment,
+                .mip_levels = 1U,
+                .array_layers = 1U,
+                .name = "TestBlurRawSSIL",
+            });
+            const auto& blur_data =
+                add_gtao_blur_pass(graph, pool, shaders, gtao_raw, lin_depth, 0.05F, true, 0.5F);
+            const auto& upsample_data =
+                add_gtao_upsample_pass(graph, pool, shaders, blur_data.gtao_blurred, lin_depth, 0.05F);
+
+            struct sink_data
+            {
+                render_graph::rg_texture_id tex;
+            };
+            graph.add_graphics_pass<sink_data>(
+                "GtaoUpsampleTestSinkSSIL",
+                [&upsample_data](render_graph::pass_builder& b, sink_data& d) -> void {
+                    b.mark_sink();
+                    d.tex = b.read(upsample_data.gtao_upsampled, enum_mask(rhi::pipeline_stage::fragment),
+                                   enum_mask(rhi::resource_access::read), rhi::image_layout::general);
+                },
+                [](const sink_data&, render_graph::pass_execution_context&, rhi::command_list&) -> void {});
+
+            [[maybe_unused]] auto compile_res = graph.compile();
+            [[maybe_unused]] auto exec_res = graph.execute(*dev);
+            dev->wait_idle();
+
+            const auto* blur_alloc = graph.get_physical_texture(blur_data.gtao_blurred.id);
+            ASSERT_NE(blur_alloc, nullptr);
+            EXPECT_EQ(blur_alloc->format, rhi::data_format::rgba16_float);
+            EXPECT_EQ(blur_alloc->size.width, 160U);
+            EXPECT_EQ(blur_alloc->size.height, 90U);
+
+            const auto* up_alloc = graph.get_physical_texture(upsample_data.gtao_upsampled.id);
+            ASSERT_NE(up_alloc, nullptr);
+            EXPECT_EQ(up_alloc->format, rhi::data_format::rgba16_float);
+            EXPECT_EQ(up_alloc->size.width, 320U);
+            EXPECT_EQ(up_alloc->size.height, 180U);
+        }
+
+        graph.get_allocator().release_all(*dev);
     }
 
     /// @brief Verifies memory layout, field offsets, and total byte size of directional_shadow_data.

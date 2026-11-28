@@ -1,6 +1,7 @@
-#include <tempest/render_system/passes/gtao_blur_pass.hpp>
-
+#include <tempest/algorithm.hpp>
+#include <tempest/math.hpp>
 #include <tempest/render_graph/types.hpp>
+#include <tempest/render_system/passes/gtao_blur_pass.hpp>
 #include <tempest/rhi.hpp>
 #include <tempest/vec2.hpp>
 
@@ -8,30 +9,40 @@ namespace tempest::render_system
 {
     struct gtao_blur_push_constants
     {
-        uint32_t depth_texture;
-        uint32_t gtao_blur_input_texture;
-        uint32_t point_sampler_index;
-        float depth_discontinuity_threshold;
-        math::float2 blur_direction;
+        static constexpr uint32_t default_uint = 0U;
+        static constexpr float default_float = 0.0F;
+
+        uint32_t linear_depth_texture = default_uint;
+        uint32_t gtao_blur_input_texture = default_uint;
+        uint32_t point_clamp_sampler_index = default_uint;
+        float depth_discontinuity_threshold = default_float;
+        math::float2 blur_direction = {};
+        float depth_mip_level = default_float;
+        uint32_t _pad0 = default_uint;
     };
 
     // NOLINTNEXTLINE -- Ensure the push constants struct has the expected size for GPU alignment.
-    static_assert(sizeof(gtao_blur_push_constants) == 24U);
+    static_assert(sizeof(gtao_blur_push_constants) == 32U);
 
     auto add_gtao_blur_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
-                            render_graph::rg_texture_id gtao_raw_tex, render_graph::rg_texture_id depth_tex,
-                            float depth_discontinuity_threshold, enum_mask<rhi::pipeline_statistic_flags> statistics)
-        -> const gtao_blur_pass_data&
+                            render_graph::rg_texture_id gtao_raw_tex, render_graph::rg_texture_id linear_depth_tex,
+                            float depth_discontinuity_threshold, bool ssil_enabled, float resolution_scale,
+                            enum_mask<rhi::pipeline_statistic_flags> statistics) -> const gtao_blur_pass_data&
     {
-        auto gtao_blur_pipeline_res = shaders.find_graphics_pipeline("gtao_blur_pipeline");
+        const auto pipeline_name = ssil_enabled ? "gtao_blur_ssil_pipeline" : "gtao_blur_pipeline";
+        const auto target_format = ssil_enabled ? rhi::data_format::rgba16_float : rhi::data_format::r16_float;
+        const auto scale = ssil_enabled ? tempest::clamp(resolution_scale, 0.25F, 1.0F) : 1.0F;
+        const auto depth_mip_level = (scale < 0.75F) ? 1.0F : 0.0F;
+
+        auto gtao_blur_pipeline_res = shaders.find_graphics_pipeline(pipeline_name);
         if (!gtao_blur_pipeline_res)
         {
-            auto vert_shader =
-                shaders.register_shader_module("gtao_blur.vert.spv", rhi::shader_stage::vertex, "VSMain");
-            auto frag_shader =
-                shaders.register_shader_module("gtao_blur.frag.spv", rhi::shader_stage::fragment, "FSMain");
+            const auto vert_name = ssil_enabled ? "gtao_blur_ssil.vert.spv" : "gtao_blur.vert.spv";
+            const auto frag_name = ssil_enabled ? "gtao_blur_ssil.frag.spv" : "gtao_blur.frag.spv";
+            auto vert_shader = shaders.register_shader_module(vert_name, rhi::shader_stage::vertex, "VSMain");
+            auto frag_shader = shaders.register_shader_module(frag_name, rhi::shader_stage::fragment, "FSMain");
             const auto stages = array{vert_shader, frag_shader};
-            const auto color_formats = array{rhi::data_format::r16_float};
+            const auto color_formats = array{target_format};
 
             auto tmpl = graphics_pipeline_template{
                 .shader_modules = stages,
@@ -50,24 +61,27 @@ namespace tempest::render_system
                     },
             };
 
-            gtao_blur_pipeline_res = shaders.register_graphics_pipeline("gtao_blur_pipeline", tmpl);
+            gtao_blur_pipeline_res = shaders.register_graphics_pipeline(pipeline_name, tmpl);
         }
         TEMPEST_ASSERT(gtao_blur_pipeline_res.has_value() && "Failed to find or register GTAO blur pipeline");
 
         const auto gtao_blur_pipeline = *gtao_blur_pipeline_res;
+        const auto clear_val =
+            ssil_enabled ? rhi::clear_color_value{.r = 0.0F, .g = 0.0F, .b = 0.0F, .a = 1.0F}
+                         : rhi::clear_color_value{.r = 1.0F, .g = 0.0F, .b = 0.0F, .a = 0.0F};
 
         const auto intermediate_pass = graph.add_graphics_pass<gtao_blur_pass_data>(
             "GtaoHorizontalBlurPass",
-            [depth_tex, gtao_raw_tex, statistics](render_graph::pass_builder& builder,
-                                                  gtao_blur_pass_data& data) -> void {
+            [linear_depth_tex, gtao_raw_tex, target_format, scale, clear_val,
+             statistics](render_graph::pass_builder& builder, gtao_blur_pass_data& data) -> void {
                 if (statistics != rhi::pipeline_statistic_flags::none)
                 {
                     builder.enable_pipeline_statistics(statistics);
                 }
 
                 auto gtao_blurred = builder.create_texture(render_graph::rg_texture_desc{
-                    .size = render_graph::rg_texture_size::surface_relative(1.0F, 1.0F),
-                    .format = rhi::data_format::r16_float,
+                    .size = render_graph::rg_texture_size::surface_relative(scale, scale),
+                    .format = target_format,
                     .usage = rhi::texture_usage::color_attachment | rhi::texture_usage::sampled,
                     .mip_levels = 1,
                     .array_layers = 1,
@@ -78,13 +92,7 @@ namespace tempest::render_system
                                                                         .texture = gtao_blurred,
                                                                         .load_op = rhi::load_op::clear,
                                                                         .store_op = rhi::store_op::store,
-                                                                        .clear_value =
-                                                                            rhi::clear_color_value{
-                                                                                .r = 1.0F,
-                                                                                .g = 0.0F,
-                                                                                .b = 0.0F,
-                                                                                .a = 0.0F,
-                                                                            },
+                                                                        .clear_value = clear_val,
                                                                         .subresource =
                                                                             render_graph::rg_subresource_range{
                                                                                 .base_mip_level = 0,
@@ -97,12 +105,19 @@ namespace tempest::render_system
                 data.gtao_raw = builder.read(gtao_raw_tex, make_enum_mask(rhi::pipeline_stage::fragment),
                                              make_enum_mask(rhi::resource_access::read), rhi::image_layout::general);
 
-                data.depth_tex = builder.read(depth_tex, make_enum_mask(rhi::pipeline_stage::fragment),
-                                              make_enum_mask(rhi::resource_access::read), rhi::image_layout::general);
+                data.linear_depth_tex =
+                    builder.read(linear_depth_tex, make_enum_mask(rhi::pipeline_stage::fragment),
+                                 make_enum_mask(rhi::resource_access::read), rhi::image_layout::general,
+                                 render_graph::rg_subresource_range{
+                                     .base_mip_level = 0,
+                                     .mip_level_count = ~0U,
+                                     .base_array_layer = 0,
+                                     .array_layer_count = 1,
+                                 });
             },
-            [&shaders, &pool, gtao_blur_pipeline,
-             depth_discontinuity_threshold](const gtao_blur_pass_data& data, render_graph::pass_execution_context& ctx,
-                                            rhi::command_list& pass_cmd) -> void {
+            [&shaders, &pool, gtao_blur_pipeline, depth_discontinuity_threshold,
+             depth_mip_level](const gtao_blur_pass_data& data, render_graph::pass_execution_context& ctx,
+                              rhi::command_list& pass_cmd) -> void {
                 auto rhi_pipeline = shaders.get_rhi_pipeline(gtao_blur_pipeline);
                 if (rhi_pipeline.handle == 0)
                 {
@@ -111,7 +126,7 @@ namespace tempest::render_system
 
                 pass_cmd.bind_pipeline(rhi_pipeline);
 
-                const auto depth_desc_idx = ctx.get_texture_descriptor(data.depth_tex);
+                const auto depth_desc_idx = ctx.get_texture_descriptor(data.linear_depth_tex);
                 const auto gtao_raw_desc_idx = ctx.get_texture_descriptor(data.gtao_raw);
                 const auto gtao_raw_size = ctx.get_resolved_size(data.gtao_raw);
 
@@ -122,11 +137,12 @@ namespace tempest::render_system
                 }
 
                 const auto constants = gtao_blur_push_constants{
-                    .depth_texture = depth_desc_idx,
+                    .linear_depth_texture = depth_desc_idx,
                     .gtao_blur_input_texture = gtao_raw_desc_idx,
-                    .point_sampler_index = pool.get_point_sampler_descriptor().index,
+                    .point_clamp_sampler_index = pool.get_point_clamp_sampler_descriptor().index,
                     .depth_discontinuity_threshold = depth_discontinuity_threshold,
-                    .blur_direction = {1.0F / static_cast<float>(ctx.get_resolved_size(data.gtao_raw).width), 0.0F},
+                    .blur_direction = {1.0F / static_cast<float>(gtao_raw_size.width), 0.0F},
+                    .depth_mip_level = depth_mip_level,
                 };
 
                 pass_cmd.push_constants(rhi::shader_stage::fragment, 0, as_bytes(span(&constants, 1)));
@@ -135,16 +151,17 @@ namespace tempest::render_system
 
         return graph.add_graphics_pass<gtao_blur_pass_data>(
             "GtaoVerticalBlurPass",
-            [statistics, depth_tex, gtao_horizontal_blurred = intermediate_pass.gtao_blurred](
-                render_graph::pass_builder& builder, gtao_blur_pass_data& data) -> void {
+            [statistics, linear_depth_tex, target_format, scale,
+             gtao_horizontal_blurred = intermediate_pass.gtao_blurred](render_graph::pass_builder& builder,
+                                                                       gtao_blur_pass_data& data) -> void {
                 if (statistics != rhi::pipeline_statistic_flags::none)
                 {
                     builder.enable_pipeline_statistics(statistics);
                 }
 
                 const auto gtao_final = builder.create_texture({
-                    .size = render_graph::rg_texture_size::surface_relative(1.0F, 1.0F),
-                    .format = rhi::data_format::r16_float,
+                    .size = render_graph::rg_texture_size::surface_relative(scale, scale),
+                    .format = target_format,
                     .usage = rhi::texture_usage::color_attachment | rhi::texture_usage::sampled,
                     .mip_levels = 1,
                     .array_layers = 1,
@@ -167,12 +184,19 @@ namespace tempest::render_system
                 data.gtao_raw = builder.read(gtao_horizontal_blurred, make_enum_mask(rhi::pipeline_stage::fragment),
                                              make_enum_mask(rhi::resource_access::read), rhi::image_layout::general);
 
-                data.depth_tex = builder.read(depth_tex, make_enum_mask(rhi::pipeline_stage::fragment),
-                                              make_enum_mask(rhi::resource_access::read), rhi::image_layout::general);
+                data.linear_depth_tex =
+                    builder.read(linear_depth_tex, make_enum_mask(rhi::pipeline_stage::fragment),
+                                 make_enum_mask(rhi::resource_access::read), rhi::image_layout::general,
+                                 render_graph::rg_subresource_range{
+                                     .base_mip_level = 0,
+                                     .mip_level_count = ~0U,
+                                     .base_array_layer = 0,
+                                     .array_layer_count = 1,
+                                 });
             },
-            [&shaders, &pool, gtao_blur_pipeline,
-             depth_discontinuity_threshold](const gtao_blur_pass_data& data, render_graph::pass_execution_context& ctx,
-                                            rhi::command_list& pass_cmd) -> void {
+            [&shaders, &pool, gtao_blur_pipeline, depth_discontinuity_threshold,
+             depth_mip_level](const gtao_blur_pass_data& data, render_graph::pass_execution_context& ctx,
+                              rhi::command_list& pass_cmd) -> void {
                 auto rhi_pipeline = shaders.get_rhi_pipeline(gtao_blur_pipeline);
                 if (rhi_pipeline.handle == 0)
                 {
@@ -181,7 +205,7 @@ namespace tempest::render_system
 
                 pass_cmd.bind_pipeline(rhi_pipeline);
 
-                const auto depth_desc_idx = ctx.get_texture_descriptor(data.depth_tex);
+                const auto depth_desc_idx = ctx.get_texture_descriptor(data.linear_depth_tex);
                 const auto gtao_raw_desc_idx = ctx.get_texture_descriptor(data.gtao_raw);
                 const auto gtao_raw_size = ctx.get_resolved_size(data.gtao_raw);
 
@@ -192,11 +216,12 @@ namespace tempest::render_system
                 }
 
                 const auto constants = gtao_blur_push_constants{
-                    .depth_texture = depth_desc_idx,
+                    .linear_depth_texture = depth_desc_idx,
                     .gtao_blur_input_texture = gtao_raw_desc_idx,
-                    .point_sampler_index = pool.get_point_sampler_descriptor().index,
+                    .point_clamp_sampler_index = pool.get_point_clamp_sampler_descriptor().index,
                     .depth_discontinuity_threshold = depth_discontinuity_threshold,
                     .blur_direction = {0.0F, 1.0F / static_cast<float>(gtao_raw_size.height)},
+                    .depth_mip_level = depth_mip_level,
                 };
 
                 pass_cmd.push_constants(rhi::shader_stage::fragment, 0, as_bytes(span(&constants, 1)));

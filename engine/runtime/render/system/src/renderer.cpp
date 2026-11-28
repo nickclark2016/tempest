@@ -10,6 +10,7 @@
 #include <tempest/render_system/passes/frame_upload_pass.hpp>
 #include <tempest/render_system/passes/gtao_blur_pass.hpp>
 #include <tempest/render_system/passes/gtao_pass.hpp>
+#include <tempest/render_system/passes/gtao_upsample_pass.hpp>
 #include <tempest/render_system/passes/hdr_mipmap_pass.hpp>
 #include <tempest/render_system/passes/linear_depth_pass.hpp>
 #include <tempest/render_system/passes/light_clustering_pass.hpp>
@@ -2035,11 +2036,23 @@ namespace tempest::render_system
                 _graph, _pool, _shaders, _linear_depth_target, active_ao_settings.slice_count,
                 active_ao_settings.steps_per_slice, active_ao_settings.radius, active_ao_settings.thickness,
                 active_ao_settings.power, ssil_pass_params, gfx_stats);
-            const auto gtao_blurred =
-                add_gtao_blur_pass(_graph, _pool, _shaders, gtao_raw.gtao_raw, depth_data.depth_texture,
-                                   active_ao_settings.depth_discontinuity_threshold, gfx_stats);
 
-            _ao_target = gtao_blurred.gtao_blurred;
+            const auto blur_scale = ssil_pass_params.enabled ? ssil_pass_params.resolution_scale : 1.0F;
+            const auto gtao_blurred = add_gtao_blur_pass(
+                _graph, _pool, _shaders, gtao_raw.gtao_raw, _linear_depth_target,
+                active_ao_settings.depth_discontinuity_threshold, ssil_pass_params.enabled, blur_scale, gfx_stats);
+
+            if (ssil_pass_params.enabled && blur_scale < 1.0F)
+            {
+                const auto& gtao_upsampled = add_gtao_upsample_pass(
+                    _graph, _pool, _shaders, gtao_blurred.gtao_blurred, _linear_depth_target,
+                    active_ao_settings.depth_discontinuity_threshold, gfx_stats);
+                _ao_target = gtao_upsampled.gtao_upsampled;
+            }
+            else
+            {
+                _ao_target = gtao_blurred.gtao_blurred;
+            }
         }
         else
         {
