@@ -64,10 +64,19 @@ FragmentOutput FSMain(VertexOutput input, bool is_front_face : SV_IsFrontFace) {
         discard;
     }
 
+    let ssil_enabled = (WaveReadLaneFirst(scene.indirect_lighting_flags) & 2u) != 0u;
+    var indirect_irradiance = float3(0.0, 0.0, 0.0);
+
     if (push_constants.ao_texture_index >= 0) {
         let ao = bindless_textures[push_constants.ao_texture_index];
         let ao_uv_location = input.position.xy * scene.inv_screen_size;
-        pd.ambient_occlusion *= (half)ao.SampleLevel(mat_state.linear_sampler, ao_uv_location, 0).r;
+        let indirect_sample = ao.SampleLevel(mat_state.linear_sampler, ao_uv_location, 0);
+        if (ssil_enabled) {
+            indirect_irradiance = indirect_sample.rgb;
+            pd.ambient_occlusion *= (half)indirect_sample.a;
+        } else {
+            pd.ambient_occlusion *= (half)indirect_sample.r;
+        }
     }
 
     float sun_shadow = 1.0;
@@ -86,7 +95,8 @@ FragmentOutput FSMain(VertexOutput input, bool is_front_face : SV_IsFrontFace) {
     float4 color = evaluate_material_openpbr(
         pd, mat_state, scene,
         input.world_position, input.view_position, input.position.xy,
-        wo, sun_shadow, push_constants.light_bitmask_address);
+        wo, sun_shadow, push_constants.light_bitmask_address,
+        indirect_irradiance, ssil_enabled);
 
     if (shadow_data != nullptr && shadow_data.debug_mode != 0) {
         color.rgb = apply_shadow_debug_visualization(color.rgb, sun_shadow, cascade_idx, shadow_data.debug_mode);

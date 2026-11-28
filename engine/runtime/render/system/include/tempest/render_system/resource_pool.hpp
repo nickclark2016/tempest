@@ -19,6 +19,7 @@ namespace tempest::render_system
     {
         static constexpr uint32_t default_indirect_lighting_flags = 0U;
         static constexpr uint32_t indirect_flag_prev_hdr_valid = 1U << 0U;
+        static constexpr uint32_t indirect_flag_ssil_enabled = 1U << 1U;
 
         // Camera (matches Camera in camera.slang, 336 bytes)
         math::mat4<float> projection{1.0F};

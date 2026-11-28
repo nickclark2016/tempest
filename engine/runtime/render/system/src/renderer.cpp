@@ -1651,6 +1651,10 @@ namespace tempest::render_system
                 _linear_depth_temporal_height = height;
             }
 
+            if (active_ssil_settings.has_value())
+            {
+                scene.indirect_lighting_flags |= scene_constants::indirect_flag_ssil_enabled;
+            }
             if (_hdr_color_temporal->is_allocated() && _hdr_color_temporal->is_history_valid(1) && had_prev_camera)
             {
                 scene.indirect_lighting_flags |= scene_constants::indirect_flag_prev_hdr_valid;

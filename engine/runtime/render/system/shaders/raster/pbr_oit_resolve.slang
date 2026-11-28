@@ -64,10 +64,13 @@ FragmentOutput FSMain(VertexOutput input, bool is_front_face : SV_IsFrontFace) {
 
     fetch_pixel_data<AlphaPolicy::Transparent>(mat_state, pd);
 
+    let ssil_enabled = (WaveReadLaneFirst(scene.indirect_lighting_flags) & 2u) != 0u;
     if (push_constants.ao_texture_index >= 0) {
         let ao = bindless_textures[push_constants.ao_texture_index];
         let ao_uv_location = input.position.xy * scene.inv_screen_size;
-        pd.ambient_occlusion *= (half)ao.SampleLevel(mat_state.linear_sampler, ao_uv_location, 0).r;
+        let indirect_sample = ao.SampleLevel(mat_state.linear_sampler, ao_uv_location, 0);
+        // Keep transparents AO-only to avoid opaque-background SSIL bleeding onto foreground glass.
+        pd.ambient_occlusion *= (half)select(ssil_enabled, indirect_sample.a, indirect_sample.r);
     }
 
     float alpha = float(pd.diffuse.a);
