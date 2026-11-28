@@ -3445,6 +3445,229 @@ namespace tempest::render_system::tests
         graph.get_allocator().release_all(*dev);
     }
 
+    /// @brief Verifies end-to-end SSILVB chromatic indirect bounce (R > G, B) on an adjacent neutral surface
+    ///        on Frame 2+, zero SSIL on Frame 0 and immediately after invalidate_temporal_history(), with 0 VVL errors.
+    TEST(render_system_tests, ssil_colored_wall_chromatic_bounce_and_invalidation)
+    {
+        // Setup: Create test Vulkan device, registries, and renderer with SSIL enabled
+        auto fixture = create_test_device();
+        auto* dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        auto sink = stdout_log_sink{};
+        auto log = logger{sink};
+        auto events = event::event_registry{};
+        auto types = ecs::component_type_registry{};
+        auto reg = ecs::registry{events, types};
+        auto cam_sys = camera_system{reg, events};
+        auto meshes = core::mesh_registry{};
+        auto textures = core::texture_registry{};
+        auto materials = core::material_registry{};
+
+        // Setup: Unit cube mesh
+        auto box_mesh = core::mesh{};
+        auto add_face = [&](math::vec3<float> n, math::vec3<float> t, math::vec3<float> v0, math::vec3<float> v1,
+                            math::vec3<float> v2, math::vec3<float> v3) -> void {
+            const auto base = static_cast<uint32_t>(box_mesh.vertices.size());
+            const auto tan4 = math::vec4<float>{t.x, t.y, t.z, 1.0F};
+            const auto white = math::vec4<float>{1.0F, 1.0F, 1.0F, 1.0F};
+            box_mesh.vertices.push_back({.position = v0, .uv = {0.0F, 0.0F}, .normal = n, .tangent = tan4, .color = white});
+            box_mesh.vertices.push_back({.position = v1, .uv = {1.0F, 0.0F}, .normal = n, .tangent = tan4, .color = white});
+            box_mesh.vertices.push_back({.position = v2, .uv = {1.0F, 1.0F}, .normal = n, .tangent = tan4, .color = white});
+            box_mesh.vertices.push_back({.position = v3, .uv = {0.0F, 1.0F}, .normal = n, .tangent = tan4, .color = white});
+            box_mesh.indices.push_back(base + 0U);
+            box_mesh.indices.push_back(base + 1U);
+            box_mesh.indices.push_back(base + 2U);
+            box_mesh.indices.push_back(base + 2U);
+            box_mesh.indices.push_back(base + 3U);
+            box_mesh.indices.push_back(base + 0U);
+        };
+        add_face({0.0F, 0.0F, 1.0F}, {1.0F, 0.0F, 0.0F}, {-0.5F, -0.5F, 0.5F}, {0.5F, -0.5F, 0.5F}, {0.5F, 0.5F, 0.5F}, {-0.5F, 0.5F, 0.5F});
+        add_face({0.0F, 0.0F, -1.0F}, {-1.0F, 0.0F, 0.0F}, {0.5F, -0.5F, -0.5F}, {-0.5F, -0.5F, -0.5F}, {-0.5F, 0.5F, -0.5F}, {0.5F, 0.5F, -0.5F});
+        add_face({1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, -1.0F}, {0.5F, -0.5F, 0.5F}, {0.5F, -0.5F, -0.5F}, {0.5F, 0.5F, -0.5F}, {0.5F, 0.5F, 0.5F});
+        add_face({-1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F}, {-0.5F, -0.5F, -0.5F}, {-0.5F, -0.5F, 0.5F}, {-0.5F, 0.5F, 0.5F}, {-0.5F, 0.5F, -0.5F});
+        add_face({0.0F, 1.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, {-0.5F, 0.5F, 0.5F}, {0.5F, 0.5F, 0.5F}, {0.5F, 0.5F, -0.5F}, {-0.5F, 0.5F, -0.5F});
+        add_face({0.0F, -1.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, {-0.5F, -0.5F, -0.5F}, {0.5F, -0.5F, -0.5F}, {0.5F, -0.5F, 0.5F}, {-0.5F, -0.5F, 0.5F});
+        const auto box_mesh_id = meshes.register_mesh(tempest::move(box_mesh));
+
+        auto make_mat = [&](math::vec4<float> base_color, math::vec3<float> emissive = {0.0F, 0.0F, 0.0F}) -> guid {
+            auto mat = core::material{};
+            mat.set_vec4(core::material::base_color_factor_name, base_color);
+            mat.set_vec3(core::material::emissive_factor_name, emissive);
+            mat.set_scalar(core::material::metallic_factor_name, 0.0F);
+            mat.set_scalar(core::material::roughness_factor_name, 0.9F);
+            return materials.register_material(tempest::move(mat));
+        };
+        const auto red_mat_id = make_mat({1.0F, 0.02F, 0.02F, 1.0F}, {20.0F, 0.0F, 0.0F});
+        const auto white_mat_id = make_mat({0.85F, 0.85F, 0.85F, 1.0F});
+
+        // Red back wall at z = -0.35, neutral white floor below
+        {
+            const auto wall = reg.create();
+            auto tx = ecs::transform_component{};
+            tx.position({0.0F, 0.6F, -0.35F});
+            tx.scale({2.4F, 1.2F, 0.1F});
+            reg.assign(wall, tx);
+            reg.assign(wall, core::mesh_component{.mesh_id = box_mesh_id});
+            reg.assign(wall, core::material_component{.material_id = red_mat_id});
+        }
+        {
+            const auto floor = reg.create();
+            auto tx = ecs::transform_component{};
+            tx.position({0.0F, -0.05F, 0.0F});
+            tx.scale({2.4F, 0.1F, 2.4F});
+            reg.assign(floor, tx);
+            reg.assign(floor, core::mesh_component{.mesh_id = box_mesh_id});
+            reg.assign(floor, core::material_component{.material_id = white_mat_id});
+        }
+
+        // Dim directional sun so the neutral floor is not washed out by direct white sunlight
+        {
+            const auto sun = reg.create();
+            reg.assign(sun, directional_light_component{.color = {1.0F, 1.0F, 1.0F}, .intensity = 0.1F});
+            auto sun_tx = ecs::transform_component{};
+            sun_tx.rotation({math::as_radians(-45.0F), 0.0F, 0.0F});
+            reg.assign(sun, sun_tx);
+        }
+
+        constexpr uint32_t width = 320U;
+        constexpr uint32_t height = 180U;
+        auto builder = renderer::builder{};
+        builder.set_config(renderer_config{
+            .render_width = width,
+            .render_height = height,
+            .tonemapped_color_format = rhi::data_format::rgba8_unorm,
+            .ao_settings = medium_gtao_settings,
+            .ssil_settings = low_ssil_settings,
+        });
+        builder.set_inputs(renderer_inputs{
+            .entity_registry = &reg,
+            .camera_sys = &cam_sys,
+            .meshes = &meshes,
+            .textures = &textures,
+            .materials = &materials,
+            .asset_db = &fixture.asset_db,
+        });
+
+        auto rend = builder.build(*dev, log);
+        ASSERT_NE(rend, nullptr);
+
+        // Setup: Camera looking down at the red-wall / neutral-floor corner
+        const auto eye = math::vec3<float>{0.0F, 0.6F, 1.2F};
+        const auto target = math::vec3<float>{0.0F, 0.15F, -0.35F};
+        const auto view = math::look_at(eye, target, {0.0F, 1.0F, 0.0F});
+        const auto proj = math::perspective(16.0F / 9.0F, math::as_radians(60.0F), 0.1F);
+        const auto cam_override = render_camera{
+            .proj = proj,
+            .inv_proj = math::inverse(proj),
+            .view = view,
+            .inv_view = math::inverse(view),
+            .eye_position = {eye.x, eye.y, eye.z, 1.0F},
+        };
+
+        auto read_floor_patch_rgb = [&]() -> math::vec3<float> {
+            const auto* tm_alloc =
+                rend->get_render_graph().get_physical_texture(rend->get_tonemapped_color_texture().id);
+            if (tm_alloc == nullptr)
+            {
+                return {};
+            }
+
+            auto readback = dev->create_buffer(rhi::buffer_desc{
+                .size = static_cast<size_t>(width) * height * 4U,
+                .memory_usage = rhi::memory_usage::readback,
+                .usage = rhi::buffer_usage::transfer_dst,
+                .name = "SsilBounceReadback",
+            });
+
+            {
+                auto& port = dev->get_graphics_execution_port();
+                auto& cmd = port.acquire_command_list();
+                cmd.begin();
+                const auto to_gen = rhi::texture_barrier{
+                    .texture = tm_alloc->handle,
+                    .src = {.stages = rhi::pipeline_stage::attachment_output,
+                            .access = rhi::resource_access::write,
+                            .layout = rhi::image_layout::general},
+                    .dst = {.stages = rhi::pipeline_stage::copy,
+                            .access = rhi::resource_access::read,
+                            .layout = rhi::image_layout::general},
+                    .base_mip_level = 0U,
+                    .mip_level_count = 1U,
+                    .base_array_layer = 0U,
+                    .array_layer_count = 1U,
+                };
+                cmd.pipeline_barrier(span<const rhi::texture_barrier>{&to_gen, 1U}, {});
+                const auto region = rhi::buffer_texture_copy_region{
+                    .buffer_offset = 0ULL,
+                    .mip_level = 0U,
+                    .base_array_layer = 0U,
+                    .array_layer_count = 1U,
+                    .image_extent_width = width,
+                    .image_extent_height = height,
+                    .image_extent_depth = 1U,
+                };
+                cmd.copy_texture_to_buffer(tm_alloc->handle, readback,
+                                           span<const rhi::buffer_texture_copy_region>{&region, 1U});
+                cmd.end();
+                auto cmd_ptrs = array<const rhi::command_list*, 1>{&cmd};
+                [[maybe_unused]] auto submit_res =
+                    port.submit(span<const rhi::command_list*>{cmd_ptrs.data(), cmd_ptrs.size()}, {}, {});
+                dev->wait_idle();
+            }
+
+            const auto* pixels = static_cast<const uint8_t*>(readback.cpu_address);
+            auto sum_r = 0.0F;
+            auto sum_g = 0.0F;
+            auto sum_b = 0.0F;
+            auto count = 0.0F;
+            // Sample neutral floor patch adjacent to the red wall
+            for (uint32_t py = 96U; py < 112U; ++py)
+            {
+                for (uint32_t px = 140U; px < 180U; ++px)
+                {
+                    const auto idx = (static_cast<size_t>(py) * width + px) * 4U;
+                    sum_r += static_cast<float>(pixels[idx + 0U]) / 255.0F;
+                    sum_g += static_cast<float>(pixels[idx + 1U]) / 255.0F;
+                    sum_b += static_cast<float>(pixels[idx + 2U]) / 255.0F;
+                    count += 1.0F;
+                }
+            }
+            dev->destroy_buffer(readback);
+            return {sum_r / count, sum_g / count, sum_b / count};
+        };
+
+        // Act: Frame 0 -> prev_hdr_valid == 0, so SSIL contribution must be zero
+        rend->prepare_frame(width, height, nullopt, nullopt, cam_override);
+        rend->render();
+        const auto frame0_rgb = read_floor_patch_rgb();
+        const auto frame0_red_tint = frame0_rgb.x - frame0_rgb.z;
+
+        // Act: Frames 1 & 2 -> temporal history valid, red wall bounces onto adjacent neutral floor
+        rend->prepare_frame(width, height, nullopt, nullopt, cam_override);
+        rend->render();
+        rend->prepare_frame(width, height, nullopt, nullopt, cam_override);
+        rend->render();
+        const auto frame2_rgb = read_floor_patch_rgb();
+        const auto frame2_red_tint = frame2_rgb.x - frame2_rgb.z;
+
+        // Assert: Frame 2 shows measurable chromatic red bounce (R > G, B) compared to Frame 0
+        EXPECT_GT(frame2_rgb.x, frame2_rgb.y) << "frame0=(" << frame0_rgb.x << "," << frame0_rgb.y << ","
+                                              << frame0_rgb.z << ") frame2=(" << frame2_rgb.x << "," << frame2_rgb.y
+                                              << "," << frame2_rgb.z << ")";
+        EXPECT_GT(frame2_rgb.x, frame2_rgb.z);
+        EXPECT_GT(frame2_red_tint, frame0_red_tint + 0.005F);
+
+        // Act: Invalidate temporal history -> next frame resets SSIL back to baseline
+        rend->invalidate_temporal_history();
+        rend->prepare_frame(width, height, nullopt, nullopt, cam_override);
+        rend->render();
+        const auto post_inv_rgb = read_floor_patch_rgb();
+        const auto post_inv_red_tint = post_inv_rgb.x - post_inv_rgb.z;
+
+        EXPECT_NEAR(post_inv_red_tint, frame0_red_tint, 0.01F);
+    }
+
     /// @brief Verifies memory layout, field offsets, and total byte size of directional_shadow_data.
     TEST(render_system_tests, directional_shadow_data_debug_mode_layout)
     {

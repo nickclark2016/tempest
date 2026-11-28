@@ -219,6 +219,84 @@
           "offset": [0.0, 0.0, 0.0]
         }
       }
+    },
+    {
+      "id": "0x000000000000000a",
+      "name": "CornerWallRed",
+      "components": {
+        "transform_component": {
+          "position": [7.9, 1.5, 6.0],
+          "rotation": [0.0, 0.0, 0.0, 1.0],
+          "scale": [0.2, 3.0, 4.0]
+        },
+        "mesh_component": {
+          "mesh_id": "b0010000-0000-0000-0000-000000000002"
+        },
+        "material_component": {
+          "material_id": "b0030000-0000-0000-0000-000000000001"
+        },
+        "rigid_body_component": {
+          "motion": "Static",
+          "layer": "Non-Moving",
+          "mass": 0.0
+        },
+        "box_collider_component": {
+          "half_extents": [0.1, 1.5, 2.0],
+          "offset": [0.0, 0.0, 0.0]
+        }
+      }
+    },
+    {
+      "id": "0x000000000000000b",
+      "name": "CornerWallGreen",
+      "components": {
+        "transform_component": {
+          "position": [10.0, 1.5, 8.1],
+          "rotation": [0.0, 0.0, 0.0, 1.0],
+          "scale": [4.0, 3.0, 0.2]
+        },
+        "mesh_component": {
+          "mesh_id": "b0010000-0000-0000-0000-000000000002"
+        },
+        "material_component": {
+          "material_id": "b0030000-0000-0000-0000-000000000001"
+        },
+        "rigid_body_component": {
+          "motion": "Static",
+          "layer": "Non-Moving",
+          "mass": 0.0
+        },
+        "box_collider_component": {
+          "half_extents": [2.0, 1.5, 0.1],
+          "offset": [0.0, 0.0, 0.0]
+        }
+      }
+    },
+    {
+      "id": "0x000000000000000c",
+      "name": "CornerBoxWhite",
+      "components": {
+        "transform_component": {
+          "position": [9.2, 0.4, 6.8],
+          "rotation": [0.0, 0.0, 0.0, 1.0],
+          "scale": [0.8, 0.8, 0.8]
+        },
+        "mesh_component": {
+          "mesh_id": "b0010000-0000-0000-0000-000000000002"
+        },
+        "material_component": {
+          "material_id": "b0030000-0000-0000-0000-000000000001"
+        },
+        "rigid_body_component": {
+          "motion": "Static",
+          "layer": "Non-Moving",
+          "mass": 0.0
+        },
+        "box_collider_component": {
+          "half_extents": [0.4, 0.4, 0.4],
+          "offset": [0.0, 0.0, 0.0]
+        }
+      }
     }
   ]
 }
