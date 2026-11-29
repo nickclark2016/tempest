@@ -238,7 +238,8 @@ void march_slice_direction<let SSIL_ENABLED : bool>(
                                              rel_depth_diff))
                         : 0.0f;
                     if (disocc_weight > 0.0f) {
-                        let hdr_mip = clamp(log2(max(step_footprint_px, 1.0f)), 0.0f, max_hdr_mip);
+                        // Cap HDR mip to avoid coarse mip bleeding from sunlit surfaces across shadow edges
+                        let hdr_mip = clamp(log2(max(step_footprint_px, 1.0f)), 0.0f, min(max_hdr_mip, 2.0f));
                         var radiance = prev_hdr_texture.SampleLevel(linear_clamp_sampler, prev_uv, hdr_mip).rgb;
 
                         // Smooth soft-knee luminance compression to suppress firefly spikes without threshold popping
