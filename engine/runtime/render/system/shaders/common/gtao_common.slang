@@ -59,6 +59,25 @@ float3 reconstruct_view_position(float2 uv, float linear_depth, UnprojectParams 
     return float3(xy.x * linear_depth * params.inv_p00, xy.y * linear_depth * params.inv_p11, -linear_depth);
 }
 
+float2 align_uv_to_texel_center(float2 uv, float2 tex_size, float2 inv_tex_size) {
+    let texel = clamp(floor(uv * tex_size), float2(0.0f, 0.0f), max(tex_size - 1.0f, float2(0.0f, 0.0f)));
+    return (texel + 0.5f) * inv_tex_size;
+}
+
+float compute_inverse_depth_linearity_error(float inv_c, float z1, float z2, float2 uv1, float2 uv2) {
+    if (z1 <= 0.0f || any(uv1 < 0.0f || uv1 > 1.0f)) {
+        return 1e20f;
+    }
+    let inv1 = 1.0f / max(z1, 1e-5f);
+    let first_err = abs(inv1 - inv_c);
+    if (z2 > 0.0f && all(uv2 >= 0.0f && uv2 <= 1.0f)) {
+        let inv2 = 1.0f / max(z2, 1e-5f);
+        let second_err = abs((2.0f * inv1 - inv2) - inv_c);
+        return min(second_err, first_err);
+    }
+    return first_err;
+}
+
 // TODO: Use normal from G-buffer if available for more accurate reconstruction
 // This should allow for GTAO to respect shading normals instead of just geometric normals
 float3 reconstruct_view_normal(float2 uv, float center_depth, UnprojectParams params, Texture2D linear_depth_tex, SamplerState point_sampler, float2 step_uv, float mip_level) {
@@ -66,22 +85,36 @@ float3 reconstruct_view_normal(float2 uv, float center_depth, UnprojectParams pa
     let uv_r = uv + float2(step_uv.x, 0.0f);
     let uv_u = uv - float2(0.0f, step_uv.y);
     let uv_d = uv + float2(0.0f, step_uv.y);
+    let uv_ll = uv - float2(step_uv.x * 2.0f, 0.0f);
+    let uv_rr = uv + float2(step_uv.x * 2.0f, 0.0f);
+    let uv_uu = uv - float2(0.0f, step_uv.y * 2.0f);
+    let uv_dd = uv + float2(0.0f, step_uv.y * 2.0f);
+
     let z_l = retrieve_linear_depth(uv_l, linear_depth_tex, point_sampler, mip_level);
     let z_r = retrieve_linear_depth(uv_r, linear_depth_tex, point_sampler, mip_level);
     let z_u = retrieve_linear_depth(uv_u, linear_depth_tex, point_sampler, mip_level);
     let z_d = retrieve_linear_depth(uv_d, linear_depth_tex, point_sampler, mip_level);
+    let z_ll = retrieve_linear_depth(uv_ll, linear_depth_tex, point_sampler, mip_level);
+    let z_rr = retrieve_linear_depth(uv_rr, linear_depth_tex, point_sampler, mip_level);
+    let z_uu = retrieve_linear_depth(uv_uu, linear_depth_tex, point_sampler, mip_level);
+    let z_dd = retrieve_linear_depth(uv_dd, linear_depth_tex, point_sampler, mip_level);
+
     let p_c = reconstruct_view_position(uv, center_depth, params);
     let p_l = reconstruct_view_position(uv_l, z_l, params);
     let p_r = reconstruct_view_position(uv_r, z_r, params);
     let p_u = reconstruct_view_position(uv_u, z_u, params);
     let p_d = reconstruct_view_position(uv_d, z_d, params);
-    // Select neighbor with smallest depth step to avoid crossing silhouettes
-    let diff_r = select(z_r > 0.0f, abs(z_r - center_depth), 1e20f);
-    let diff_l = select(z_l > 0.0f, abs(z_l - center_depth), 1e20f);
-    let diff_d = select(z_d > 0.0f, abs(z_d - center_depth), 1e20f);
-    let diff_u = select(z_u > 0.0f, abs(z_u - center_depth), 1e20f);
-    let dp_dx = (diff_r < diff_l) ? (p_r - p_c) : (p_c - p_l);
-    let dp_dy = (diff_d < diff_u) ? (p_d - p_c) : (p_c - p_u);
+
+    // 5-tap second-difference linearity selector in inverse-depth (1/z) space prevents
+    // steep receding surfaces from choosing a smaller first-order step across silhouette gaps.
+    let inv_c = 1.0f / max(center_depth, 1e-5f);
+    let err_r = compute_inverse_depth_linearity_error(inv_c, z_r, z_rr, uv_r, uv_rr);
+    let err_l = compute_inverse_depth_linearity_error(inv_c, z_l, z_ll, uv_l, uv_ll);
+    let err_d = compute_inverse_depth_linearity_error(inv_c, z_d, z_dd, uv_d, uv_dd);
+    let err_u = compute_inverse_depth_linearity_error(inv_c, z_u, z_uu, uv_u, uv_uu);
+
+    let dp_dx = (err_r < err_l) ? (p_r - p_c) : (p_c - p_l);
+    let dp_dy = (err_d < err_u) ? (p_d - p_c) : (p_c - p_u);
     let len_dx_sq = dot(dp_dx, dp_dx);
     let len_dy_sq = dot(dp_dy, dp_dy);
     if (len_dx_sq < 1e-12f || len_dy_sq < 1e-12f) {
@@ -94,9 +127,25 @@ float3 reconstruct_view_normal(float2 uv, float center_depth, UnprojectParams pa
     return select(len_sq < 1e-8f, float3(0.0f, 0.0f, 1.0f), normal * rsqrt(max(len_sq, 1e-8f)));
 }
 
-float interleaved_gradient_noise(float2 screen_position) {
-    let magic = float3(0.06711056f, 0.00583715f, 52.9829189f);
-    return frac(magic.z * frac(dot(screen_position, magic.xy)));
+uint hilbert_index(uint pos_x, uint pos_y) {
+    var index = 0u;
+    var x = pos_x;
+    var y = pos_y;
+    for (var cur_level = 32u; cur_level > 0u; cur_level >>= 1u) {
+        let region_x = select((x & cur_level) > 0u, 1u, 0u);
+        let region_y = select((y & cur_level) > 0u, 1u, 0u);
+        index += cur_level * cur_level * ((3u * region_x) ^ region_y);
+        if (region_y == 0u) {
+            if (region_x == 1u) {
+                x = 63u - x;
+                y = 63u - y;
+            }
+            let temp = x;
+            x = y;
+            y = temp;
+        }
+    }
+    return index;
 }
 
 uint32_t compute_sample_bitmask<let N : uint32_t>(float min_horizon, float max_horizon, float dither) {
@@ -172,27 +221,26 @@ void march_slice_direction<let SSIL_ENABLED : bool>(
             break; // This will never go back into the valid UV range
         }
 
-        let mip = clamp(floor(log2(max(step_footprint_px, 1.0f)) + (step_offset - 0.5f) * 0.5f), 0.0f, max_depth_mip);
-        let mip_size = max(floor(full_res_size / exp2(mip)), float2(1.0f, 1.0f));
-        let snapped_uv = (floor(sample_uv * mip_size) + 0.5f) / mip_size;
-        let sample_depth = retrieve_linear_depth(snapped_uv, linear_depth_texture, depth_sampler, mip);
+        let mip = clamp(floor(log2(max(step_footprint_px, 1.0f)) - 3.0f), 0.0f, max_depth_mip);
+        let inv_full_res_size = 1.0f / max(full_res_size, float2(1.0f, 1.0f));
+        let sample_uv_eval = select(mip <= 0.5f, align_uv_to_texel_center(sample_uv, full_res_size, inv_full_res_size), sample_uv);
+        let sample_depth = retrieve_linear_depth(sample_uv_eval, linear_depth_texture, depth_sampler, mip);
         
         // Skybox sentinel (0.0) written by LinearDepthMipPass
         if (sample_depth <= 0.0f) {
             continue;
         }
-        let sample_view_position = reconstruct_view_position(snapped_uv, sample_depth, unproject_params);
+        let sample_view_position = reconstruct_view_position(sample_uv_eval, sample_depth, unproject_params);
         let delta_front = sample_view_position - view_position;
         let dist_sq = dot(delta_front, delta_front);
 
-        // Check to see if the sample point is within the valid range and above the tangent plane.
-        // Scale bias with mip footprint and grazing angle to suppress flat-floor self-hits.
-        let ndotv = max(dot(view_normal, view_direction), 0.15f);
-        let mip_scale = exp2(mip);
-        let plane_bias = (2e-3f + 5e-4f * mip_scale / ndotv) * max(-view_position.z, 0.1f);
-        if (dist_sq <= 1e-6f || dist_sq > radius * radius || dot(delta_front, view_normal) <= plane_bias) {
+        // Smooth tangent-plane fade suppresses self-hits without discrete mip-step cutoffs.
+        let plane_bias = (1e-3f + 2e-4f * mip) * max(-view_position.z, 0.1f);
+        let height_above_plane = dot(delta_front, view_normal);
+        if (dist_sq <= 1e-6f || dist_sq > radius * radius || height_above_plane <= 0.0f) {
             continue;
         }
+        let plane_fade = saturate(height_above_plane / max(plane_bias * 4.0f, 1e-5f));
 
         let dist_ratio_sq = dist_sq / (radius * radius);
         let falloff = saturate(1.0f - dist_ratio_sq);
@@ -212,7 +260,8 @@ void march_slice_direction<let SSIL_ENABLED : bool>(
 
         let psi_front_raw = clamp(theta_front - normal_angle, -PI * 0.5f, PI * 0.5f);
         let psi_back = clamp(theta_back - normal_angle, -PI * 0.5f, PI * 0.5f);
-        let psi_front = lerp(psi_back, psi_front_raw, falloff);
+        let horizon_falloff = falloff * plane_fade;
+        let psi_front = lerp(psi_back, psi_front_raw, horizon_falloff);
         let horizons = sin(float2(psi_front, psi_back)) * 0.5f + 0.5f;
 
         let clamped_horizons = clamp(horizons, 0.0f, 1.0f);
@@ -273,9 +322,8 @@ public float4 gtao_fs_main<let SSIL_ENABLED : bool>(GTAOVSOutput vs_out, GTAOPus
     let linear_depth_texture = bindless_textures[pc.linear_depth_texture_index];
     let target_size = float2(pc.target_width, pc.target_height);
     let inv_target_size = 1.0f / max(target_size, float2(1.0f, 1.0f));
-    let depth_mip = select(SSIL_ENABLED, pc.depth_mip_level, 0.0f);
-    let normal_step_uv = select(SSIL_ENABLED, inv_target_size, scene.inv_screen_size);
-    let linear_depth = retrieve_linear_depth(vs_out.uv, linear_depth_texture, point_clamp_sampler, depth_mip);
+    let receiver_uv = align_uv_to_texel_center(vs_out.uv, scene.screen_size, scene.inv_screen_size);
+    let linear_depth = retrieve_linear_depth(receiver_uv, linear_depth_texture, point_clamp_sampler, 0.0f);
 
     // Skybox sentinel (0.0) written by LinearDepthMipPass
     if (linear_depth <= 0.0f) {
@@ -291,23 +339,26 @@ public float4 gtao_fs_main<let SSIL_ENABLED : bool>(GTAOVSOutput vs_out, GTAOPus
         scene.camera.inv_projection[1][1]
     );
 
-    let view_position = reconstruct_view_position(vs_out.uv, linear_depth, unproject_params);
-    let view_normal = reconstruct_view_normal(vs_out.uv, linear_depth, unproject_params, linear_depth_texture, point_clamp_sampler, normal_step_uv, depth_mip);
+    let view_position = reconstruct_view_position(receiver_uv, linear_depth, unproject_params);
+    let view_normal = reconstruct_view_normal(receiver_uv, linear_depth, unproject_params, linear_depth_texture, point_clamp_sampler, scene.inv_screen_size, 0.0f);
     let view_direction = normalize(-view_position);
 
     let pixel_pos = floor(vs_out.position.xy);
-    let spatial_angle = interleaved_gradient_noise(pixel_pos);
-    let spatial_step = interleaved_gradient_noise(pixel_pos + float2(47.0f, 17.0f));
-    let spatial_sector = interleaved_gradient_noise(pixel_pos + float2(113.0f, 59.0f));
+    let h_idx = hilbert_index(uint(pixel_pos.x) & 63u, uint(pixel_pos.y) & 63u);
+    let spatial_angle = frac(float(h_idx) * 0.8191725134f);
+    let spatial_step = frac(float(h_idx) * 0.6710436067f);
+    let spatial_sector = frac(float(h_idx) * 0.5497004779f);
 
-    let frame_phase = float(pc.frame_index & 7u);
+    let frame_phase = float(pc.frame_index & 63u);
     let noise_angle = select(SSIL_ENABLED, frac(spatial_angle + frame_phase * 0.61803399f), spatial_angle);
     let noise_step = select(SSIL_ENABLED, frac(spatial_step + frame_phase * 0.75487766f), spatial_step);
     let noise_sector = select(SSIL_ENABLED, frac(spatial_sector + frame_phase * 0.56984029f), spatial_sector);
     let base_angle = noise_angle * PI;
 
     let proj_radius = (pc.radius / max(linear_depth, 0.1f)) * 0.5f;
-    let radius_uv = min(proj_radius * float2(scene.camera.projection[0][0], abs(scene.camera.projection[1][1])), float2(0.35f, 0.35f));
+    let raw_radius_uv = proj_radius * float2(scene.camera.projection[0][0], abs(scene.camera.projection[1][1]));
+    let radius_clamp = min(1.0f, 0.35f / max(max(raw_radius_uv.x, raw_radius_uv.y), 1e-6f));
+    let radius_uv = raw_radius_uv * radius_clamp;
     let slice_count = max(pc.slice_count, 1u); // Ensure there is at least one slice to sample
     let step_count = max(pc.steps_per_slice, 1u); // Ensure there is at least one step to sample in each slice
     
@@ -355,7 +406,7 @@ public float4 gtao_fs_main<let SSIL_ENABLED : bool>(GTAOVSOutput vs_out, GTAOPus
             target_size,
             inv_target_size,
             pc.max_depth_mip,
-            vs_out.uv,
+            receiver_uv,
             dir_uv,
             1.0f,
             noise_step,
@@ -389,7 +440,7 @@ public float4 gtao_fs_main<let SSIL_ENABLED : bool>(GTAOVSOutput vs_out, GTAOPus
             target_size,
             inv_target_size,
             pc.max_depth_mip,
-            vs_out.uv,
+            receiver_uv,
             dir_uv,
             -1.0f,
             frac(noise_step + 0.5f),
@@ -423,12 +474,12 @@ public float4 gtao_fs_main<let SSIL_ENABLED : bool>(GTAOVSOutput vs_out, GTAOPus
     }
 
     let average_visibility = select(total_weight > 1e-5f, clamp(total_visibility / total_weight, 0.0f, 1.0f), 1.0f);
+    let power = select(pc.power > 0.0f, pc.power, 1.0f);
+    let final_visibility = pow(average_visibility, power);
     if (SSIL_ENABLED) {
         let indirect_irradiance = select(total_weight > 1e-5f, total_indirect / total_weight, float3(0.0f, 0.0f, 0.0f));
-        return float4(max(indirect_irradiance * pc.indirect_intensity, float3(0.0f, 0.0f, 0.0f)), average_visibility);
+        return float4(max(indirect_irradiance * pc.indirect_intensity, float3(0.0f, 0.0f, 0.0f)), final_visibility);
     } else {
-        let power = select(pc.power > 0.0f, pc.power, 1.5f);
-        let final_visibility = pow(average_visibility, power);
         return float4(final_visibility, 0.0f, 0.0f, 0.0f);
     }
 }

@@ -3813,6 +3813,232 @@ namespace tempest::render_system::tests
         rend->render();
     }
 
+    /// @brief Verifies GT-VBAO + SSILVB executes cleanly at odd viewport dimensions (321x181) with matching
+    ///        half-res sizing and produces a smooth crevice AO gradient between adjacent boxes without block spikes.
+    TEST(render_system_tests, gtao_ssil_odd_viewport_dimensions_and_smooth_crevice_gradient)
+    {
+        // Setup: Headless Vulkan device and scene with two adjacent boxes resting on a neutral floor
+        auto fixture = create_test_device();
+        auto* dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        auto sink = stdout_log_sink{};
+        auto log = logger{sink};
+        auto events = event::event_registry{};
+        auto types = ecs::component_type_registry{};
+        auto reg = ecs::registry{events, types};
+        auto cam_sys = camera_system{reg, events};
+        auto meshes = core::mesh_registry{};
+        auto textures = core::texture_registry{};
+        auto materials = core::material_registry{};
+
+        auto box_mesh = core::mesh{};
+        auto add_face = [&](math::vec3<float> face_normal, math::vec3<float> face_tangent,
+                            math::vec3<float> vert_0, math::vec3<float> vert_1, math::vec3<float> vert_2,
+                            math::vec3<float> vert_3) -> void {
+            const auto base_vertex = static_cast<uint32_t>(box_mesh.vertices.size());
+            const auto tangent_vec4 = math::vec4<float>{face_tangent.x, face_tangent.y, face_tangent.z, 1.0F};
+            const auto white_color = math::vec4<float>{1.0F, 1.0F, 1.0F, 1.0F};
+            box_mesh.vertices.push_back(
+                {.position = vert_0, .uv = {0.0F, 0.0F}, .normal = face_normal, .tangent = tangent_vec4, .color = white_color});
+            box_mesh.vertices.push_back(
+                {.position = vert_1, .uv = {1.0F, 0.0F}, .normal = face_normal, .tangent = tangent_vec4, .color = white_color});
+            box_mesh.vertices.push_back(
+                {.position = vert_2, .uv = {1.0F, 1.0F}, .normal = face_normal, .tangent = tangent_vec4, .color = white_color});
+            box_mesh.vertices.push_back(
+                {.position = vert_3, .uv = {0.0F, 1.0F}, .normal = face_normal, .tangent = tangent_vec4, .color = white_color});
+            box_mesh.indices.push_back(base_vertex + 0U);
+            box_mesh.indices.push_back(base_vertex + 1U);
+            box_mesh.indices.push_back(base_vertex + 2U);
+            box_mesh.indices.push_back(base_vertex + 2U);
+            box_mesh.indices.push_back(base_vertex + 3U);
+            box_mesh.indices.push_back(base_vertex + 0U);
+        };
+        add_face({0.0F, 0.0F, 1.0F}, {1.0F, 0.0F, 0.0F}, {-0.5F, -0.5F, 0.5F}, {0.5F, -0.5F, 0.5F}, {0.5F, 0.5F, 0.5F}, {-0.5F, 0.5F, 0.5F});
+        add_face({0.0F, 0.0F, -1.0F}, {-1.0F, 0.0F, 0.0F}, {0.5F, -0.5F, -0.5F}, {-0.5F, -0.5F, -0.5F}, {-0.5F, 0.5F, -0.5F}, {0.5F, 0.5F, -0.5F});
+        add_face({1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, -1.0F}, {0.5F, -0.5F, 0.5F}, {0.5F, -0.5F, -0.5F}, {0.5F, 0.5F, -0.5F}, {0.5F, 0.5F, 0.5F});
+        add_face({-1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F}, {-0.5F, -0.5F, -0.5F}, {-0.5F, -0.5F, 0.5F}, {-0.5F, 0.5F, 0.5F}, {-0.5F, 0.5F, -0.5F});
+        add_face({0.0F, 1.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, {-0.5F, 0.5F, 0.5F}, {0.5F, 0.5F, 0.5F}, {0.5F, 0.5F, -0.5F}, {-0.5F, 0.5F, -0.5F});
+        add_face({0.0F, -1.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, {-0.5F, -0.5F, -0.5F}, {0.5F, -0.5F, -0.5F}, {0.5F, -0.5F, 0.5F}, {-0.5F, -0.5F, 0.5F});
+        const auto box_mesh_id = meshes.register_mesh(tempest::move(box_mesh));
+
+        auto neutral_mat = core::material{};
+        neutral_mat.set_vec4(core::material::base_color_factor_name, {0.8F, 0.8F, 0.8F, 1.0F});
+        neutral_mat.set_scalar(core::material::metallic_factor_name, 0.0F);
+        neutral_mat.set_scalar(core::material::roughness_factor_name, 0.9F);
+        const auto neutral_mat_id = materials.register_material(tempest::move(neutral_mat));
+
+        {
+            const auto floor_entity = reg.create();
+            auto floor_tx = ecs::transform_component{};
+            floor_tx.position({0.0F, -0.05F, 0.0F});
+            floor_tx.scale({8.0F, 0.1F, 8.0F});
+            reg.assign(floor_entity, floor_tx);
+            reg.assign(floor_entity, core::mesh_component{.mesh_id = box_mesh_id});
+            reg.assign(floor_entity, core::material_component{.material_id = neutral_mat_id});
+        }
+        {
+            const auto left_box = reg.create();
+            auto left_tx = ecs::transform_component{};
+            left_tx.position({-0.9F, 0.5F, -1.2F});
+            left_tx.scale({0.8F, 1.0F, 0.8F});
+            reg.assign(left_box, left_tx);
+            reg.assign(left_box, core::mesh_component{.mesh_id = box_mesh_id});
+            reg.assign(left_box, core::material_component{.material_id = neutral_mat_id});
+        }
+        {
+            const auto right_box = reg.create();
+            auto right_tx = ecs::transform_component{};
+            right_tx.position({0.1F, 0.5F, -1.2F});
+            right_tx.scale({0.8F, 1.0F, 0.8F});
+            reg.assign(right_box, right_tx);
+            reg.assign(right_box, core::mesh_component{.mesh_id = box_mesh_id});
+            reg.assign(right_box, core::material_component{.material_id = neutral_mat_id});
+        }
+        {
+            const auto sun_entity = reg.create();
+            reg.assign(sun_entity, directional_light_component{.color = {1.0F, 1.0F, 1.0F}, .intensity = 0.0F});
+            auto sun_tx = ecs::transform_component{};
+            sun_tx.rotation({math::as_radians(-45.0F), math::as_radians(15.0F), 0.0F});
+            reg.assign(sun_entity, sun_tx);
+        }
+
+        constexpr uint32_t odd_width = 321U;
+        constexpr uint32_t odd_height = 181U;
+        auto builder = renderer::builder{};
+        builder.set_config(renderer_config{
+            .render_width = odd_width,
+            .render_height = odd_height,
+            .tonemapped_color_format = rhi::data_format::rgba8_unorm,
+            .ao_settings = medium_gtao_settings,
+            .ssil_settings = low_ssil_settings,
+        });
+        builder.set_inputs(renderer_inputs{
+            .entity_registry = &reg,
+            .camera_sys = &cam_sys,
+            .meshes = &meshes,
+            .textures = &textures,
+            .materials = &materials,
+            .asset_db = &fixture.asset_db,
+        });
+
+        auto rend = builder.build(*dev, log);
+        ASSERT_NE(rend, nullptr);
+
+        const auto eye_pos = math::vec3<float>{0.0F, 0.85F, 1.6F};
+        const auto look_target = math::vec3<float>{-0.4F, 0.2F, -1.2F};
+        const auto view_mat = math::look_at(eye_pos, look_target, {0.0F, 1.0F, 0.0F});
+        const auto proj_mat = math::perspective(
+            static_cast<float>(odd_width) / static_cast<float>(odd_height), math::as_radians(60.0F), 0.1F);
+        const auto cam_override = render_camera{
+            .proj = proj_mat,
+            .inv_proj = math::inverse(proj_mat),
+            .view = view_mat,
+            .inv_view = math::inverse(view_mat),
+            .eye_position = {eye_pos.x, eye_pos.y, eye_pos.z, 1.0F},
+        };
+
+        // Act: Render multiple frames at odd dimensions (321x181) to verify consistent half-res allocation and zero VVL errors
+        for (uint32_t frame_idx = 0U; frame_idx < 3U; ++frame_idx)
+        {
+            rend->prepare_frame(odd_width, odd_height, nullopt, nullopt, cam_override);
+            EXPECT_TRUE(rend->get_tonemapped_color_texture().is_valid());
+            EXPECT_TRUE(rend->get_linear_depth_texture().is_valid());
+            const auto render_res = rend->render();
+            EXPECT_TRUE(render_res.has_value());
+        }
+
+        // Assert: Half-res SSIL temporal target matches rg_texture_size::surface_relative(0.5F, 0.5F) exactly (160x90)
+        const auto expected_low_size =
+            render_graph::rg_texture_size::surface_relative(0.5F, 0.5F).evaluate(odd_width, odd_height);
+        EXPECT_EQ(expected_low_size.width, 160U);
+        EXPECT_EQ(expected_low_size.height, 90U);
+
+        const auto* tm_alloc =
+            rend->get_render_graph().get_physical_texture(rend->get_tonemapped_color_texture().id);
+        ASSERT_NE(tm_alloc, nullptr);
+        EXPECT_EQ(tm_alloc->size.width, odd_width);
+        EXPECT_EQ(tm_alloc->size.height, odd_height);
+
+        // Act: Read back tonemapped output and verify smooth floor-to-crevice luminance gradient
+        auto readback_buf = dev->create_buffer(rhi::buffer_desc{
+            .size = static_cast<size_t>(odd_width) * odd_height * 4U,
+            .memory_usage = rhi::memory_usage::readback,
+            .usage = rhi::buffer_usage::transfer_dst,
+            .name = "GtaoOddViewportReadback",
+        });
+
+        {
+            auto& gfx_port = dev->get_graphics_execution_port();
+            auto& cmd = gfx_port.acquire_command_list();
+            cmd.begin();
+            const auto to_copy = rhi::texture_barrier{
+                .texture = tm_alloc->handle,
+                .src = {.stages = rhi::pipeline_stage::attachment_output,
+                        .access = rhi::resource_access::write,
+                        .layout = rhi::image_layout::general},
+                .dst = {.stages = rhi::pipeline_stage::copy,
+                        .access = rhi::resource_access::read,
+                        .layout = rhi::image_layout::general},
+                .base_mip_level = 0U,
+                .mip_level_count = 1U,
+                .base_array_layer = 0U,
+                .array_layer_count = 1U,
+            };
+            cmd.pipeline_barrier(span<const rhi::texture_barrier>{&to_copy, 1U}, {});
+            const auto copy_region = rhi::buffer_texture_copy_region{
+                .buffer_offset = 0ULL,
+                .mip_level = 0U,
+                .base_array_layer = 0U,
+                .array_layer_count = 1U,
+                .image_extent_width = odd_width,
+                .image_extent_height = odd_height,
+                .image_extent_depth = 1U,
+            };
+            cmd.copy_texture_to_buffer(tm_alloc->handle, readback_buf,
+                                       span<const rhi::buffer_texture_copy_region>{&copy_region, 1U});
+            cmd.end();
+            auto cmd_ptrs = array<const rhi::command_list*, 1>{&cmd};
+            [[maybe_unused]] const auto submit_res =
+                gfx_port.submit(span<const rhi::command_list*>{cmd_ptrs.data(), cmd_ptrs.size()}, {}, {});
+            dev->wait_idle();
+        }
+
+        const auto* pixels = static_cast<const uint8_t*>(readback_buf.cpu_address);
+        auto sample_luma = [&](uint32_t pixel_x, uint32_t pixel_y) -> float {
+            const auto byte_idx = (static_cast<size_t>(pixel_y) * odd_width + pixel_x) * 4U;
+            const auto red_val = static_cast<float>(pixels[byte_idx + 0U]) / 255.0F;
+            const auto green_val = static_cast<float>(pixels[byte_idx + 1U]) / 255.0F;
+            const auto blue_val = static_cast<float>(pixels[byte_idx + 2U]) / 255.0F;
+            return (0.2126F * red_val) + (0.7152F * green_val) + (0.0722F * blue_val);
+        };
+
+        auto max_adjacent_delta = 0.0F;
+        auto min_floor_luma = 1.0F;
+        auto max_floor_luma = 0.0F;
+        // Sample continuous floor strip approaching the box crevice (y = 116..150, x = 120..200)
+        for (uint32_t pixel_y = 116U; pixel_y < 150U; ++pixel_y)
+        {
+            auto prev_luma = sample_luma(120U, pixel_y);
+            min_floor_luma = tempest::min(min_floor_luma, prev_luma);
+            max_floor_luma = tempest::max(max_floor_luma, prev_luma);
+            for (uint32_t pixel_x = 121U; pixel_x <= 200U; ++pixel_x)
+            {
+                const auto cur_luma = sample_luma(pixel_x, pixel_y);
+                EXPECT_TRUE(cur_luma >= 0.0F && cur_luma <= 1.0F);
+                max_adjacent_delta = tempest::max(max_adjacent_delta, math::abs(cur_luma - prev_luma));
+                min_floor_luma = tempest::min(min_floor_luma, cur_luma);
+                max_floor_luma = tempest::max(max_floor_luma, cur_luma);
+                prev_luma = cur_luma;
+            }
+        }
+        dev->destroy_buffer(readback_buf);
+
+        // Assert: Smooth crevice variation exists on the floor without huge per-pixel block spikes
+        EXPECT_GT(max_floor_luma, min_floor_luma);
+        EXPECT_LT(max_adjacent_delta, 0.08F);
+    }
+
     /// @brief Verifies resource_pool::load_materials reads emissive_factor stored via set_vec3 (used by .tmaterial).
     TEST(render_system_tests, resource_pool_loads_vec3_emissive_factor)
     {

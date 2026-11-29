@@ -17,9 +17,11 @@ namespace tempest::render_system
         float depth_discontinuity_threshold = default_float;
         math::float2 low_res_size = {};
         math::float2 inv_low_res_size = {};
+        math::float2 full_res_size = {};
+        math::float2 inv_full_res_size = {};
     };
 
-    static_assert(sizeof(gtao_upsample_push_constants) == 32U, "gtao_upsample_push_constants must be 32 bytes");
+    static_assert(sizeof(gtao_upsample_push_constants) == 48U, "gtao_upsample_push_constants must be 48 bytes");
 
     auto add_gtao_upsample_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
                                 render_graph::rg_texture_id low_res_tex,
@@ -119,15 +121,18 @@ namespace tempest::render_system
                 const auto low_res_desc = ctx.get_texture_descriptor(data.low_res_tex);
                 const auto depth_desc = ctx.get_texture_descriptor(data.linear_depth_tex);
                 const auto low_res_size = ctx.get_resolved_size(data.low_res_tex);
+                const auto linear_depth_size = ctx.get_resolved_size(data.linear_depth_tex);
 
                 if (low_res_desc == ~0U || depth_desc == ~0U || low_res_size.width == 0U ||
-                    low_res_size.height == 0U)
+                    low_res_size.height == 0U || linear_depth_size.width == 0U || linear_depth_size.height == 0U)
                 {
                     return;
                 }
 
                 const auto low_w = static_cast<float>(low_res_size.width);
                 const auto low_h = static_cast<float>(low_res_size.height);
+                const auto full_w = static_cast<float>(linear_depth_size.width);
+                const auto full_h = static_cast<float>(linear_depth_size.height);
 
                 const auto constants = gtao_upsample_push_constants{
                     .low_res_texture = low_res_desc,
@@ -136,6 +141,8 @@ namespace tempest::render_system
                     .depth_discontinuity_threshold = depth_discontinuity_threshold,
                     .low_res_size = {low_w, low_h},
                     .inv_low_res_size = {1.0F / low_w, 1.0F / low_h},
+                    .full_res_size = {full_w, full_h},
+                    .inv_full_res_size = {1.0F / full_w, 1.0F / full_h},
                 };
 
                 pass_cmd.push_constants(rhi::shader_stage::fragment, 0, as_bytes(span(&constants, 1)));

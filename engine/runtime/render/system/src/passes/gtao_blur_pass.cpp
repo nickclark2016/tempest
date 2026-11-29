@@ -19,10 +19,12 @@ namespace tempest::render_system
         math::float2 blur_direction = {};
         float depth_mip_level = default_float;
         uint32_t _pad0 = default_uint;
+        math::float2 full_res_size = {};
+        math::float2 inv_full_res_size = {};
     };
 
     // NOLINTNEXTLINE -- Ensure the push constants struct has the expected size for GPU alignment.
-    static_assert(sizeof(gtao_blur_push_constants) == 32U);
+    static_assert(sizeof(gtao_blur_push_constants) == 48U);
 
     auto add_gtao_blur_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
                             render_graph::rg_texture_id gtao_raw_tex, render_graph::rg_texture_id linear_depth_tex,
@@ -129,13 +131,16 @@ namespace tempest::render_system
                 const auto depth_desc_idx = ctx.get_texture_descriptor(data.linear_depth_tex);
                 const auto gtao_raw_desc_idx = ctx.get_texture_descriptor(data.gtao_raw);
                 const auto gtao_raw_size = ctx.get_resolved_size(data.gtao_raw);
+                const auto linear_depth_size = ctx.get_resolved_size(data.linear_depth_tex);
 
                 if (depth_desc_idx == ~0U || gtao_raw_desc_idx == ~0U || gtao_raw_size.width == 0 ||
-                    gtao_raw_size.height == 0)
+                    gtao_raw_size.height == 0 || linear_depth_size.width == 0 || linear_depth_size.height == 0)
                 {
                     return;
                 }
 
+                const auto full_w = static_cast<float>(linear_depth_size.width);
+                const auto full_h = static_cast<float>(linear_depth_size.height);
                 const auto constants = gtao_blur_push_constants{
                     .linear_depth_texture = depth_desc_idx,
                     .gtao_blur_input_texture = gtao_raw_desc_idx,
@@ -143,6 +148,8 @@ namespace tempest::render_system
                     .depth_discontinuity_threshold = depth_discontinuity_threshold,
                     .blur_direction = {1.0F / static_cast<float>(gtao_raw_size.width), 0.0F},
                     .depth_mip_level = depth_mip_level,
+                    .full_res_size = {full_w, full_h},
+                    .inv_full_res_size = {1.0F / full_w, 1.0F / full_h},
                 };
 
                 pass_cmd.push_constants(rhi::shader_stage::fragment, 0, as_bytes(span(&constants, 1)));
@@ -208,13 +215,16 @@ namespace tempest::render_system
                 const auto depth_desc_idx = ctx.get_texture_descriptor(data.linear_depth_tex);
                 const auto gtao_raw_desc_idx = ctx.get_texture_descriptor(data.gtao_raw);
                 const auto gtao_raw_size = ctx.get_resolved_size(data.gtao_raw);
+                const auto linear_depth_size = ctx.get_resolved_size(data.linear_depth_tex);
 
                 if (depth_desc_idx == ~0U || gtao_raw_desc_idx == ~0U || gtao_raw_size.width == 0 ||
-                    gtao_raw_size.height == 0)
+                    gtao_raw_size.height == 0 || linear_depth_size.width == 0 || linear_depth_size.height == 0)
                 {
                     return;
                 }
 
+                const auto full_w = static_cast<float>(linear_depth_size.width);
+                const auto full_h = static_cast<float>(linear_depth_size.height);
                 const auto constants = gtao_blur_push_constants{
                     .linear_depth_texture = depth_desc_idx,
                     .gtao_blur_input_texture = gtao_raw_desc_idx,
@@ -222,6 +232,8 @@ namespace tempest::render_system
                     .depth_discontinuity_threshold = depth_discontinuity_threshold,
                     .blur_direction = {0.0F, 1.0F / static_cast<float>(gtao_raw_size.height)},
                     .depth_mip_level = depth_mip_level,
+                    .full_res_size = {full_w, full_h},
+                    .inv_full_res_size = {1.0F / full_w, 1.0F / full_h},
                 };
 
                 pass_cmd.push_constants(rhi::shader_stage::fragment, 0, as_bytes(span(&constants, 1)));

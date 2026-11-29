@@ -1701,10 +1701,11 @@ namespace tempest::render_system
             }
 
             const auto clamped_ssil_scale = tempest::clamp(active_ssil_settings->resolution_scale, 0.25F, 1.0F);
-            const auto ssil_width =
-                tempest::max(1U, static_cast<uint32_t>(math::round(static_cast<float>(width) * clamped_ssil_scale)));
-            const auto ssil_height =
-                tempest::max(1U, static_cast<uint32_t>(math::round(static_cast<float>(height) * clamped_ssil_scale)));
+            const auto ssil_size =
+                render_graph::rg_texture_size::surface_relative(clamped_ssil_scale, clamped_ssil_scale)
+                    .evaluate(width, height);
+            const auto ssil_width = ssil_size.width;
+            const auto ssil_height = ssil_size.height;
             if (_ssil_temporal == nullptr || _ssil_temporal_width != ssil_width ||
                 _ssil_temporal_height != ssil_height)
             {

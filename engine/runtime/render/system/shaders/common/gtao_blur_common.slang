@@ -9,6 +9,8 @@ public struct GTAOBlurPushConstants {
     public float2 blur_direction;
     public float depth_mip_level;
     public uint32_t _pad0;
+    public float2 full_res_size;
+    public float2 inv_full_res_size;
 };
 
 public struct GTAOBlurVSOutput {
@@ -28,6 +30,17 @@ static const float gaussian_kernel_weights[5] = {
     0.066282f, // offset 3
     0.027631f  // offset 4
 };
+
+float sample_aligned_depth(
+        float2 uv,
+        Texture2D linear_depth_texture,
+        SamplerState point_clamp_sampler,
+        float2 full_res_size,
+        float2 inv_full_res_size) {
+    let texel = clamp(floor(uv * full_res_size), float2(0.0f, 0.0f), max(full_res_size - 1.0f, float2(0.0f, 0.0f)));
+    let aligned_uv = (texel + 0.5f) * inv_full_res_size;
+    return linear_depth_texture.SampleLevel(point_clamp_sampler, aligned_uv, 0.0f).r;
+}
 
 void accumulate_tap_linear(
         float4 sample_val,
@@ -54,7 +67,7 @@ public float4 gtao_blur_fs_main<let SSIL_ENABLED : bool>(GTAOBlurVSOutput input,
     let point_clamp_sampler = bindless_samplers[pc.point_clamp_sampler_index];
     let linear_depth_texture = bindless_textures[pc.linear_depth_texture];
 
-    let center_depth = linear_depth_texture.SampleLevel(point_clamp_sampler, input.uv, pc.depth_mip_level).r;
+    let center_depth = sample_aligned_depth(input.uv, linear_depth_texture, point_clamp_sampler, pc.full_res_size, pc.inv_full_res_size);
 
     // Skybox sentinel (0.0) written by LinearDepthMipPass
     if (center_depth <= 0.0f) {
@@ -71,8 +84,8 @@ public float4 gtao_blur_fs_main<let SSIL_ENABLED : bool>(GTAOBlurVSOutput input,
     let center_val = input_ao_texture.SampleLevel(point_clamp_sampler, input.uv, 0.0f);
     let uv_p1 = input.uv + blur_dir;
     let uv_m1 = input.uv - blur_dir;
-    let depth_p1 = linear_depth_texture.SampleLevel(point_clamp_sampler, uv_p1, pc.depth_mip_level).r;
-    let depth_m1 = linear_depth_texture.SampleLevel(point_clamp_sampler, uv_m1, pc.depth_mip_level).r;
+    let depth_p1 = sample_aligned_depth(uv_p1, linear_depth_texture, point_clamp_sampler, pc.full_res_size, pc.inv_full_res_size);
+    let depth_m1 = sample_aligned_depth(uv_m1, linear_depth_texture, point_clamp_sampler, pc.full_res_size, pc.inv_full_res_size);
     let val_p1 = input_ao_texture.SampleLevel(point_clamp_sampler, uv_p1, 0.0f);
     let val_m1 = input_ao_texture.SampleLevel(point_clamp_sampler, uv_m1, 0.0f);
 
@@ -107,8 +120,8 @@ public float4 gtao_blur_fs_main<let SSIL_ENABLED : bool>(GTAOBlurVSOutput input,
         let uv_pos = input.uv + offset;
         let uv_neg = input.uv - offset;
 
-        let d_pos = linear_depth_texture.SampleLevel(point_clamp_sampler, uv_pos, pc.depth_mip_level).r;
-        let d_neg = linear_depth_texture.SampleLevel(point_clamp_sampler, uv_neg, pc.depth_mip_level).r;
+        let d_pos = sample_aligned_depth(uv_pos, linear_depth_texture, point_clamp_sampler, pc.full_res_size, pc.inv_full_res_size);
+        let d_neg = sample_aligned_depth(uv_neg, linear_depth_texture, point_clamp_sampler, pc.full_res_size, pc.inv_full_res_size);
         let val_pos = input_ao_texture.SampleLevel(point_clamp_sampler, uv_pos, 0.0f);
         let val_neg = input_ao_texture.SampleLevel(point_clamp_sampler, uv_neg, 0.0f);
 
