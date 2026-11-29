@@ -2150,10 +2150,17 @@ namespace tempest::render_system
                   },
                   _cfg.ao_settings);
 
+            const auto effective_slices = ssil_pass_params.enabled
+                                              ? tempest::max(active_ao_settings.slice_count, 3U)
+                                              : active_ao_settings.slice_count;
+            const auto effective_steps = ssil_pass_params.enabled
+                                             ? tempest::max(active_ao_settings.steps_per_slice, 6U)
+                                             : active_ao_settings.steps_per_slice;
+
             const auto gtao_raw = add_gtao_pass(
-                _graph, _pool, _shaders, _linear_depth_target, active_ao_settings.slice_count,
-                active_ao_settings.steps_per_slice, active_ao_settings.radius, active_ao_settings.thickness,
-                active_ao_settings.power, ssil_pass_params, gfx_stats);
+                _graph, _pool, _shaders, _linear_depth_target, effective_slices, effective_steps,
+                active_ao_settings.radius, active_ao_settings.thickness, active_ao_settings.power, ssil_pass_params,
+                gfx_stats);
 
             const auto blur_scale = ssil_pass_params.enabled ? ssil_pass_params.resolution_scale : 1.0F;
             const auto gtao_blurred = add_gtao_blur_pass(

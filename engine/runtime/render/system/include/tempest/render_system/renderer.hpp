@@ -57,7 +57,7 @@ namespace tempest::render_system
 
     inline constexpr auto medium_gtao_settings = gtao_settings{
         .slice_count = 3,
-        .steps_per_slice = 4,
+        .steps_per_slice = 6,
         .radius = 0.75F,
         .thickness = 0.3F,
         .power = 1.0F,
@@ -65,7 +65,7 @@ namespace tempest::render_system
     };
 
     inline constexpr auto high_gtao_settings = gtao_settings{
-        .slice_count = 3,
+        .slice_count = 4,
         .steps_per_slice = 6,
         .radius = 0.75F,
         .thickness = 0.3F,
