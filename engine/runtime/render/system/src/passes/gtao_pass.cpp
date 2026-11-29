@@ -42,7 +42,7 @@ namespace tempest::render_system
         float disocclusion_depth_tolerance = default_float;
 
         uint32_t frame_index = default_uint;
-        uint32_t _pad0 = default_uint;
+        float depth_mip_level = default_float;
         uint32_t _pad1 = default_uint;
         uint32_t _pad2 = default_uint;
     };
@@ -211,6 +211,8 @@ namespace tempest::render_system
                     data.prev_linear_depth_texture.is_valid()
                         ? ctx.get_texture_descriptor(data.prev_linear_depth_texture)
                         : ~0U;
+                const auto clamped_scale = tempest::clamp(ssil_params.resolution_scale, 0.25F, 1.0F);
+                const auto depth_mip_level = (ssil_params.enabled && clamped_scale < 0.75F) ? 1.0F : 0.0F;
 
                 const auto constants = gtao_push_constants{
                     .scene_constants_address = scene_constants_bda,
@@ -233,6 +235,7 @@ namespace tempest::render_system
                     .edge_fade_margin = ssil_params.edge_fade_margin,
                     .disocclusion_depth_tolerance = ssil_params.disocclusion_depth_tolerance,
                     .frame_index = ssil_params.frame_index,
+                    .depth_mip_level = depth_mip_level,
                 };
 
                 pass_cmd.push_constants(rhi::shader_stage::fragment, 0, as_bytes(span(&constants, 1)));

@@ -30,7 +30,7 @@ public struct GTAOPushConstants {
     public float disocclusion_depth_tolerance;
 
     public uint32_t frame_index;
-    public uint32_t _pad0;
+    public float depth_mip_level;
     public uint32_t _pad1;
     public uint32_t _pad2;
 };
@@ -61,15 +61,15 @@ float3 reconstruct_view_position(float2 uv, float linear_depth, UnprojectParams 
 
 // TODO: Use normal from G-buffer if available for more accurate reconstruction
 // This should allow for GTAO to respect shading normals instead of just geometric normals
-float3 reconstruct_view_normal(float2 uv, float center_depth, UnprojectParams params, Texture2D linear_depth_tex, SamplerState point_sampler, float2 inv_screen_size) {
-    let uv_l = uv - float2(inv_screen_size.x, 0.0f);
-    let uv_r = uv + float2(inv_screen_size.x, 0.0f);
-    let uv_u = uv - float2(0.0f, inv_screen_size.y);
-    let uv_d = uv + float2(0.0f, inv_screen_size.y);
-    let z_l = retrieve_linear_depth(uv_l, linear_depth_tex, point_sampler, 0.0f);
-    let z_r = retrieve_linear_depth(uv_r, linear_depth_tex, point_sampler, 0.0f);
-    let z_u = retrieve_linear_depth(uv_u, linear_depth_tex, point_sampler, 0.0f);
-    let z_d = retrieve_linear_depth(uv_d, linear_depth_tex, point_sampler, 0.0f);
+float3 reconstruct_view_normal(float2 uv, float center_depth, UnprojectParams params, Texture2D linear_depth_tex, SamplerState point_sampler, float2 step_uv, float mip_level) {
+    let uv_l = uv - float2(step_uv.x, 0.0f);
+    let uv_r = uv + float2(step_uv.x, 0.0f);
+    let uv_u = uv - float2(0.0f, step_uv.y);
+    let uv_d = uv + float2(0.0f, step_uv.y);
+    let z_l = retrieve_linear_depth(uv_l, linear_depth_tex, point_sampler, mip_level);
+    let z_r = retrieve_linear_depth(uv_r, linear_depth_tex, point_sampler, mip_level);
+    let z_u = retrieve_linear_depth(uv_u, linear_depth_tex, point_sampler, mip_level);
+    let z_d = retrieve_linear_depth(uv_d, linear_depth_tex, point_sampler, mip_level);
     let p_c = reconstruct_view_position(uv, center_depth, params);
     let p_l = reconstruct_view_position(uv_l, z_l, params);
     let p_r = reconstruct_view_position(uv_r, z_r, params);
@@ -266,7 +266,11 @@ public float4 gtao_fs_main<let SSIL_ENABLED : bool>(GTAOVSOutput vs_out, GTAOPus
     let scene = (SceneGlobals*)pc.scene_constants_address;
     let point_clamp_sampler = bindless_samplers[pc.point_clamp_sampler_index];
     let linear_depth_texture = bindless_textures[pc.linear_depth_texture_index];
-    let linear_depth = retrieve_linear_depth(vs_out.uv, linear_depth_texture, point_clamp_sampler, 0.0f);
+    let target_size = float2(pc.target_width, pc.target_height);
+    let inv_target_size = 1.0f / max(target_size, float2(1.0f, 1.0f));
+    let depth_mip = select(SSIL_ENABLED, pc.depth_mip_level, 0.0f);
+    let normal_step_uv = select(SSIL_ENABLED, inv_target_size, scene.inv_screen_size);
+    let linear_depth = retrieve_linear_depth(vs_out.uv, linear_depth_texture, point_clamp_sampler, depth_mip);
 
     // Skybox sentinel (0.0) written by LinearDepthMipPass
     if (linear_depth <= 0.0f) {
@@ -283,11 +287,8 @@ public float4 gtao_fs_main<let SSIL_ENABLED : bool>(GTAOVSOutput vs_out, GTAOPus
     );
 
     let view_position = reconstruct_view_position(vs_out.uv, linear_depth, unproject_params);
-    let view_normal = reconstruct_view_normal(vs_out.uv, linear_depth, unproject_params, linear_depth_texture, point_clamp_sampler, scene.inv_screen_size);
+    let view_normal = reconstruct_view_normal(vs_out.uv, linear_depth, unproject_params, linear_depth_texture, point_clamp_sampler, normal_step_uv, depth_mip);
     let view_direction = normalize(-view_position);
-
-    let target_size = float2(pc.target_width, pc.target_height);
-    let inv_target_size = 1.0f / max(target_size, float2(1.0f, 1.0f));
 
     let frame_phase = float(pc.frame_index & 63u);
     let temporal_offset = select(
