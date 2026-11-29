@@ -98,7 +98,7 @@ namespace tempest::assets
             return parsed_alias{.is_aliased = false};
         }
 
-        auto normalize_path_str(string_view input) -> string
+        auto normalize_path_impl(string_view input, bool strip_leading_slash) -> string
         {
             auto s = string(input);
             for (auto& ch : s)
@@ -113,16 +113,29 @@ namespace tempest::assets
                 auto sub = tempest::substr(s, 2, s.size() - 2);
                 s = string(sub);
             }
-            while (s.size() > 1 && s[0] == '/')
+            if (strip_leading_slash)
             {
-                auto sub = tempest::substr(s, 1, s.size() - 1);
-                s = string(sub);
+                while (s.size() > 1 && s[0] == '/')
+                {
+                    auto sub = tempest::substr(s, 1, s.size() - 1);
+                    s = string(sub);
+                }
             }
             while (s.size() > 1 && tempest::ends_with(s, '/'))
             {
                 s.pop_back();
             }
             return s;
+        }
+
+        auto normalize_path_str(string_view input) -> string
+        {
+            return normalize_path_impl(input, true);
+        }
+
+        auto normalize_disk_path_str(string_view input) -> string
+        {
+            return normalize_path_impl(input, false);
         }
 
         auto is_path_ignored(string_view path, span<const string> ignored_dirs, span<const string> ignored_exts) -> bool
@@ -703,7 +716,7 @@ namespace tempest::assets
             auto disk_path = resolve_disk_path(aliased_key);
             if (disk_path.has_value())
             {
-                auto norm_disk = normalize_path_str(disk_path.value());
+                auto norm_disk = normalize_disk_path_str(disk_path.value());
                 auto disk_mtime = get_file_last_write_time(disk_path.value());
 
                 auto path_it = _source_path_to_index.find(aliased_key);
@@ -749,7 +762,7 @@ namespace tempest::assets
         }
 
         auto norm_path = normalize_path_str(source_path);
-        auto disk_path = resolve_disk_path(norm_path);
+        auto disk_path = resolve_disk_path(source_path);
         if (disk_path.has_value())
         {
             auto disk_mtime = get_file_last_write_time(disk_path.value());
@@ -757,7 +770,7 @@ namespace tempest::assets
             auto path_it = _source_path_to_index.find(norm_path);
             if (path_it == _source_path_to_index.end())
             {
-                path_it = _source_path_to_index.find(normalize_path_str(disk_path.value()));
+                path_it = _source_path_to_index.find(normalize_disk_path_str(disk_path.value()));
             }
 
             if (path_it != _source_path_to_index.end())
@@ -777,7 +790,7 @@ namespace tempest::assets
                 {
                     _sources[reg_it->second]->last_modified_time = disk_mtime;
                 }
-                auto reg_disk_it = _source_path_to_index.find(normalize_path_str(disk_path.value()));
+                auto reg_disk_it = _source_path_to_index.find(normalize_disk_path_str(disk_path.value()));
                 if (reg_disk_it != _source_path_to_index.end())
                 {
                     _sources[reg_disk_it->second]->last_modified_time = disk_mtime;
@@ -918,7 +931,7 @@ namespace tempest::assets
 
     auto asset_database::mount_root(string_view root_path, int32_t priority, string_view alias) -> void
     {
-        auto normalized = normalize_path_str(root_path);
+        auto normalized = normalize_disk_path_str(root_path);
         if (normalized.empty())
         {
             normalized = ".";
@@ -966,7 +979,7 @@ namespace tempest::assets
 
     auto asset_database::unmount_root(string_view root_path) -> void
     {
-        auto normalized = normalize_path_str(root_path);
+        auto normalized = normalize_disk_path_str(root_path);
         for (auto* it = _mount_roots.begin(); it != _mount_roots.end(); ++it)
         {
             if (it->path == normalized)
@@ -1303,6 +1316,16 @@ namespace tempest::assets
             return nullopt;
         }
 
+        const auto disk_normalized = normalize_disk_path_str(relative_path);
+        if (!disk_normalized.empty())
+        {
+            const auto direct_disk_path = filesystem::path(disk_normalized.c_str());
+            if (direct_disk_path.is_absolute() && filesystem::exists(direct_disk_path))
+            {
+                return direct_disk_path.string();
+            }
+        }
+
         auto normalized = normalize_path_str(relative_path);
         if (normalized.empty())
         {
@@ -1310,10 +1333,6 @@ namespace tempest::assets
         }
 
         auto direct_path = filesystem::path(normalized.c_str());
-        if (direct_path.is_absolute() && filesystem::exists(direct_path))
-        {
-            return direct_path.string();
-        }
 
         for (const auto& mp : _mount_roots)
         {
@@ -2731,7 +2750,7 @@ namespace tempest::assets
 
     auto asset_database::_compute_canonical_entry_key(const filesystem::path& disk_path) const -> string
     {
-        auto normalized_disk_path = normalize_path_str(disk_path.generic_string());
+        auto normalized_disk_path = normalize_disk_path_str(disk_path.generic_string());
         if (normalized_disk_path.empty())
         {
             return {};
@@ -2740,7 +2759,7 @@ namespace tempest::assets
         // Check against registered mount roots
         for (const auto& mount : _mount_roots)
         {
-            auto normalized_mount_path = normalize_path_str(mount.path);
+            auto normalized_mount_path = normalize_disk_path_str(mount.path);
             if (tempest::starts_with(normalized_disk_path, normalized_mount_path))
             {
                 auto child_relative_path = tempest::substr(
@@ -2767,7 +2786,7 @@ namespace tempest::assets
         // Check against watcher root directory if active
         if (_watcher && !_watcher->watch_path().empty())
         {
-            auto normalized_watch_path = normalize_path_str(_watcher->watch_path().generic_string());
+            auto normalized_watch_path = normalize_disk_path_str(_watcher->watch_path().generic_string());
             if (tempest::starts_with(normalized_disk_path, normalized_watch_path))
             {
                 auto child_relative_path = tempest::substr(
@@ -2786,7 +2805,7 @@ namespace tempest::assets
 
     auto asset_database::_find_source_entry_by_disk_path(string_view disk_path) -> source_entry*
     {
-        auto normalized_disk_path = normalize_path_str(disk_path);
+        auto normalized_disk_path = normalize_disk_path_str(disk_path);
         if (normalized_disk_path.empty())
         {
             return nullptr;
