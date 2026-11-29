@@ -3788,6 +3788,25 @@ namespace tempest::render_system::tests
             rend->render();
         }
 
+        // Act: Render moving-camera frames (sub-pixel & translational steps) to verify temporal reprojection stability
+        for (uint32_t move_idx = 0U; move_idx < 6U; ++move_idx)
+        {
+            const auto offset_x = static_cast<float>(move_idx) * 0.025F;
+            const auto moved_eye = math::vec3<float>{eye.x + offset_x, eye.y, eye.z};
+            const auto moved_target = math::vec3<float>{target.x + offset_x * 0.5F, target.y, target.z};
+            const auto moved_view = math::look_at(moved_eye, moved_target, {0.0F, 1.0F, 0.0F});
+            const auto moved_cam = render_camera{
+                .proj = proj,
+                .inv_proj = math::inverse(proj),
+                .view = moved_view,
+                .inv_view = math::inverse(moved_view),
+                .eye_position = {moved_eye.x, moved_eye.y, moved_eye.z, 1.0F},
+            };
+            rend->prepare_frame(width, height, nullopt, nullopt, moved_cam);
+            EXPECT_TRUE(rend->get_tonemapped_color_texture().is_valid());
+            rend->render();
+        }
+
         // Act: Disable SSIL and verify temporal resources retire cleanly without validation errors
         rend->set_ssil_settings(ssil_off{});
         rend->prepare_frame(width, height, nullopt, nullopt, cam_override);

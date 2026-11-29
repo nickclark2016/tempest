@@ -172,7 +172,7 @@ void march_slice_direction<let SSIL_ENABLED : bool>(
             break; // This will never go back into the valid UV range
         }
 
-        let mip = clamp(floor(log2(max(step_footprint_px, 1.0f))), 0.0f, max_depth_mip);
+        let mip = clamp(floor(log2(max(step_footprint_px, 1.0f)) + (step_offset - 0.5f) * 0.5f), 0.0f, max_depth_mip);
         let mip_size = max(floor(full_res_size / exp2(mip)), float2(1.0f, 1.0f));
         let snapped_uv = (floor(sample_uv * mip_size) + 0.5f) / mip_size;
         let sample_depth = retrieve_linear_depth(snapped_uv, linear_depth_texture, depth_sampler, mip);
@@ -241,11 +241,15 @@ void march_slice_direction<let SSIL_ENABLED : bool>(
                         let hdr_mip = clamp(log2(max(step_footprint_px, 1.0f)), 0.0f, max_hdr_mip);
                         var radiance = prev_hdr_texture.SampleLevel(linear_clamp_sampler, prev_uv, hdr_mip).rgb;
 
-                        // Hue-preserving luminance clamp to suppress specular/firefly spikes
+                        // Smooth soft-knee luminance compression to suppress firefly spikes without threshold popping
                         // Values derived from ITU-R BT.709/sRGB primaries
                         let lum = dot(radiance, float3(0.2126f, 0.7152f, 0.0722f));
-                        if (lum > max_luminance && lum > 1e-5f) {
-                            radiance *= (max_luminance / lum);
+                        let knee = 0.5f * max_luminance;
+                        if (lum > knee && lum > 1e-5f) {
+                            let excess = lum - knee;
+                            let headroom = max(max_luminance - knee, 1e-4f);
+                            let compressed_lum = knee + headroom * (excess / (excess + headroom));
+                            radiance *= (compressed_lum / lum);
                         }
 
                         // Smooth screen-edge fade to avoid hard clipping at frustum boundaries
@@ -290,22 +294,19 @@ public float4 gtao_fs_main<let SSIL_ENABLED : bool>(GTAOVSOutput vs_out, GTAOPus
     let view_normal = reconstruct_view_normal(vs_out.uv, linear_depth, unproject_params, linear_depth_texture, point_clamp_sampler, normal_step_uv, depth_mip);
     let view_direction = normalize(-view_position);
 
-    let frame_phase = float(pc.frame_index & 63u);
-    let temporal_offset = select(
-        SSIL_ENABLED,
-        float2(frac(frame_phase * 0.75487766f), frac(frame_phase * 0.56984029f)) * 64.0f,
-        float2(0.0f, 0.0f));
-    let noise_pos = vs_out.position.xy + temporal_offset;
+    let pixel_pos = floor(vs_out.position.xy);
+    let spatial_angle = interleaved_gradient_noise(pixel_pos);
+    let spatial_step = interleaved_gradient_noise(pixel_pos + float2(47.0f, 17.0f));
+    let spatial_sector = interleaved_gradient_noise(pixel_pos + float2(113.0f, 59.0f));
 
-    let noise_angle = interleaved_gradient_noise(noise_pos);
+    let frame_phase = float(pc.frame_index & 7u);
+    let noise_angle = select(SSIL_ENABLED, frac(spatial_angle + frame_phase * 0.61803399f), spatial_angle);
+    let noise_step = select(SSIL_ENABLED, frac(spatial_step + frame_phase * 0.75487766f), spatial_step);
+    let noise_sector = select(SSIL_ENABLED, frac(spatial_sector + frame_phase * 0.56984029f), spatial_sector);
     let base_angle = noise_angle * PI;
 
-    // Spatial Hash Offset with prime spatial offset
-    let noise_step = interleaved_gradient_noise(noise_pos + float2(47.0f, 17.0f));
-    let noise_sector = interleaved_gradient_noise(noise_pos + float2(113.0f, 59.0f));
-
     let proj_radius = (pc.radius / max(linear_depth, 0.1f)) * 0.5f;
-    let radius_uv = proj_radius * float2(scene.camera.projection[0][0], abs(scene.camera.projection[1][1]));
+    let radius_uv = min(proj_radius * float2(scene.camera.projection[0][0], abs(scene.camera.projection[1][1])), float2(0.35f, 0.35f));
     let slice_count = max(pc.slice_count, 1u); // Ensure there is at least one slice to sample
     let step_count = max(pc.steps_per_slice, 1u); // Ensure there is at least one step to sample in each slice
     
