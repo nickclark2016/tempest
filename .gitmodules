@@ -4,3 +4,6 @@
 [submodule "build/premake-scoped"]
 	path = build/premake-scoped
 	url = git@github.com:nickclark2016/premake-scoped.git
+[submodule "build/premake-fetch"]
+	path = build/premake-fetch
+	url = git@github.com:nickclark2016/premake-fetch.git

@@ -74,12 +74,12 @@ project('core', function()
             'yyjson',
         }
 
-        filter({ 'system:linux', 'kind:not StaticLib' }, function()
+        filter({ 'system:linux', 'kind:ConsoleApp or SharedLib or WindowedApp' }, function()
             links { 'atomic' }
         end)
 
         filter('system:windows', function()
-            filter('kind:not StaticLib', function()
+            filter('kind:ConsoleApp or SharedLib or WindowedApp', function()
                 links { 'Synchronization' }
             end)
 

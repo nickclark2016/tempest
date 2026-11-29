@@ -2,6 +2,7 @@ require('premake', '>=5.0.0-beta3')
 
 assets = require 'build/assets'
 require 'build/install'
+require 'build/premake-fetch'
 require 'build/premake-scoped'
 require 'build/tests'
 
