@@ -27,6 +27,13 @@ struct VSOutput
     float4 color : COLOR0;
 };
 
+float3 srgb_to_linear(float3 srgb)
+{
+    float3 low = srgb / 12.92;
+    float3 high = pow((srgb + 0.055) / 1.055, 2.4);
+    return select(srgb <= 0.04045, low, high);
+}
+
 [shader("vertex")]
 VSOutput VSMain(uint vertex_id : SV_VertexID)
 {
@@ -40,12 +47,13 @@ VSOutput VSMain(uint vertex_id : SV_VertexID)
     VSOutput output;
     output.position = float4(pos * pc.scale + pc.translate, 0.0, 1.0);
     output.uv = uv;
-    output.color = float4(
+    float4 srgb_color = float4(
         float(col & 0xFF),
         float((col >> 8) & 0xFF),
         float((col >> 16) & 0xFF),
         float((col >> 24) & 0xFF)
     ) / 255.0;
+    output.color = float4(srgb_to_linear(srgb_color.rgb), srgb_color.a);
 
     return output;
 }
