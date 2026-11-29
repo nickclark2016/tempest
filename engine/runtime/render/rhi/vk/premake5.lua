@@ -88,7 +88,7 @@ group('Tests', function()
         filter('files:tests/shaders/test_compute.slang', function()
             buildmessage 'Compiling %{file.relpath}'
             buildcommands {
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -entry CSMain -stage compute -fvk-use-entrypoint-name -source-embed-style u32 -source-embed-name test_compute_spv -o %{!cfg.objdir}/shaders/test_compute.comp.h',
+                '%{!assets.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -entry CSMain -stage compute -fvk-use-entrypoint-name -source-embed-style u32 -source-embed-name test_compute_spv -o %{!cfg.objdir}/shaders/test_compute.comp.h',
                 touch_cmd('%{!cfg.objdir}/shaders/test_compute.comp.h'),
             }
             buildoutputs {
@@ -99,8 +99,8 @@ group('Tests', function()
         filter('files:tests/shaders/test_raster.slang', function()
             buildmessage 'Compiling %{file.relpath}'
             buildcommands {
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -entry VSMain -stage vertex -fvk-use-entrypoint-name -source-embed-style u32 -source-embed-name test_raster_vs_spv -o %{!cfg.objdir}/shaders/test_raster.vert.h',
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -entry FSMain -stage fragment -fvk-use-entrypoint-name -source-embed-style u32 -source-embed-name test_raster_fs_spv -o %{!cfg.objdir}/shaders/test_raster.frag.h',
+                '%{!assets.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -entry VSMain -stage vertex -fvk-use-entrypoint-name -source-embed-style u32 -source-embed-name test_raster_vs_spv -o %{!cfg.objdir}/shaders/test_raster.vert.h',
+                '%{!assets.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -entry FSMain -stage fragment -fvk-use-entrypoint-name -source-embed-style u32 -source-embed-name test_raster_fs_spv -o %{!cfg.objdir}/shaders/test_raster.frag.h',
                 touch_cmd('%{!cfg.objdir}/shaders/test_raster.vert.h'),
                 touch_cmd('%{!cfg.objdir}/shaders/test_raster.frag.h'),
             }
@@ -113,8 +113,8 @@ group('Tests', function()
         filter('files:tests/shaders/test_bindless.slang', function()
             buildmessage 'Compiling %{file.relpath}'
             buildcommands {
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -entry compute_sample -stage compute -fvk-use-entrypoint-name -source-embed-style u32 -source-embed-name test_bindless_sample_spv -o %{!cfg.objdir}/shaders/test_bindless_sample.comp.h',
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -entry compute_storage_write -stage compute -fvk-use-entrypoint-name -source-embed-style u32 -source-embed-name test_bindless_storage_spv -o %{!cfg.objdir}/shaders/test_bindless_storage.comp.h',
+                '%{!assets.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -entry compute_sample -stage compute -fvk-use-entrypoint-name -source-embed-style u32 -source-embed-name test_bindless_sample_spv -o %{!cfg.objdir}/shaders/test_bindless_sample.comp.h',
+                '%{!assets.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -entry compute_storage_write -stage compute -fvk-use-entrypoint-name -source-embed-style u32 -source-embed-name test_bindless_storage_spv -o %{!cfg.objdir}/shaders/test_bindless_storage.comp.h',
                 touch_cmd('%{!cfg.objdir}/shaders/test_bindless_sample.comp.h'),
                 touch_cmd('%{!cfg.objdir}/shaders/test_bindless_storage.comp.h'),
             }

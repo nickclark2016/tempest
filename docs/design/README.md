@@ -15,6 +15,7 @@ This directory contains architectural and mathematical design documents for the 
 * **[Networked Physics, Client Prediction & Procedural World](proposals/networked_physics_world_generation.md)**: Details a server-authoritative multiplayer physics pipeline (Jolt), input ring-buffer client prediction and reconciliation, remote entity dead reckoning, and a shared deterministic macro/micro procedural world generation model.
 * **[Production Multiplayer Architecture Roadmap](proposals/production_networking_architecture_roadmap.md)**: Details the transition from single-server prediction to a production-grade distributed MMO/open-world network stack: chunk-relative coordinates, edge gateways, multi-server spatial meshing, token-based authentication, and ChaCha20-Poly1305 AEAD wire security.
 * **[Unified Result-Producing Command Line Parser](proposals/command_line_argument_parser.md)**: Details a strongly-typed, zero-allocation schema-based CLI parser in `tempest::core` that produces validated immutable results rather than mutating pre-existing objects.
+* **[Asset and Binary SDK Fetching Roadmap](proposals/asset_and_binary_dependency_fetching.md)**: Outlines the separation of prebuilt SDKs (Slang, Aftermath) from runtime sample assets (Polyhaven HDRIs) and future migration to SHA-256 verified manifests and `premake-fetch`.
 
 ### Editor & Scene System
 

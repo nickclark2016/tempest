@@ -1,6 +1,6 @@
 require('premake', '>=5.0.0-beta3')
 
-fetch = require 'build/fetch'
+assets = require 'build/assets'
 require 'build/install'
 require 'build/premake-scoped'
 require 'build/tests'

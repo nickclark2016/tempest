@@ -37,8 +37,8 @@ jobs:
       - name: Generate Project Files
         run: premake5 ninja --cc=clang --shell=posix --shared-engine --rhi-vulkan
 
-      - name: Fetch Dependencies
-        run: premake5 fetch
+      - name: Fetch Assets
+        run: premake5 fetch-assets
 
       - name: Build
         run: ninja -C build/ninja ${{ matrix.config }}_x64
@@ -91,8 +91,8 @@ jobs:
       - name: Generate Project Files
         run: premake5 ${{ matrix.generator }} --shared-engine --rhi-vulkan
 
-      - name: Fetch Dependencies
-        run: premake5 fetch
+      - name: Fetch Assets
+        run: premake5 fetch-assets
 
       - name: Build
         run: msbuild ${{ matrix.sln_file }} -p:Configuration=${{ matrix.config }} -p:Platform=x64 -m

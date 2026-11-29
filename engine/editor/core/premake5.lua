@@ -67,23 +67,23 @@ project('editor-core', function()
 
         filter('options:debug-shaders', function()
             buildcommands {
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.vert.spv -entry VSMain -O0 -g3',
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.frag.spv -entry FSMain -O0 -g3',
+                '%{!assets.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.vert.spv -entry VSMain -O0 -g3',
+                '%{!assets.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.frag.spv -entry FSMain -O0 -g3',
             }
         end)
 
         filter('options:not debug-shaders', function()
             filter('configurations:Release', function()
                 buildcommands {
-                    '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.vert.spv -entry VSMain -O3',
-                    '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.frag.spv -entry FSMain -O3',
+                    '%{!assets.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.vert.spv -entry VSMain -O3',
+                    '%{!assets.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.frag.spv -entry FSMain -O3',
                 }
             end)
 
             filter('configurations:not Release', function()
                 buildcommands {
-                    '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.vert.spv -entry VSMain -O3 -g3',
-                    '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.frag.spv -entry FSMain -O3 -g3',
+                    '%{!assets.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.vert.spv -entry VSMain -O3 -g3',
+                    '%{!assets.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.frag.spv -entry FSMain -O3 -g3',
                 }
             end)
         end)
