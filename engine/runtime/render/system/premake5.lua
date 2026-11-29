@@ -1,10 +1,5 @@
-scoped.project('render-system', function()
+project('render-system', function()
     kind 'StaticLib'
-    language 'C++'
-    cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/**.hpp',
@@ -24,15 +19,13 @@ scoped.project('render-system', function()
 
     uses { 'vulkan', 'rhi-vk', 'render-graph', 'job' }
 
-    scoped.filter({
-        'options:shared-engine',
-    }, function()
+    filter('options:shared-engine', function()
         defines {
-            'TEMPEST_API_EXPORT'
+            'TEMPEST_API_EXPORT',
         }
     end)
 
-    scoped.usage("PUBLIC", function()
+    usage('PUBLIC', function()
         uses {
             'api',
             'core',
@@ -51,13 +44,13 @@ scoped.project('render-system', function()
         }
     end)
 
-    scoped.usage("render-system:includedirs", function()
+    usage('render-system:includedirs', function()
         externalincludedirs {
             'include',
         }
     end)
 
-    scoped.usage("INTERFACE", function()
+    usage('INTERFACE', function()
         uses {
             'render-system:includedirs',
         }
@@ -90,154 +83,117 @@ scoped.project('render-system', function()
         end
         return fcfg
     end)
-    scoped.filter({ 'files:shaders/raster/zprepass_opaque.slang' }, function()
+
+    filter('files:shaders/raster/zprepass_opaque.slang or files:shaders/raster/shadow_depth_opaque.slang', function()
         tags { 'vertex-only' }
     end)
 
-    scoped.filter({ 'files:shaders/raster/shadow_depth_opaque.slang' }, function()
-        tags { 'vertex-only' }
-    end)
-
-    scoped.filter({ 'files:shaders/raster/**.slang', 'tags:vertex-only' }, function()
+    filter('files:shaders/raster/**.slang', function()
         buildmessage 'Compiling %{file.relpath}'
-
-        scoped.filter({
-            'options:debug-shaders'
-        }, function()
-            buildcommands {
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.vert.spv -entry VSMain -O0 -g3 -Wno-39001',
-            }
-        end)
-
-        scoped.filter({
-            'options:not debug-shaders',
-            'configurations:Release'
-        }, function()
-            buildcommands {
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.vert.spv -entry VSMain -O3 -Wno-39001',
-            }
-        end)
-
-        scoped.filter({
-            'options:not debug-shaders',
-            'configurations:not Release'
-        }, function()
-            buildcommands {
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.vert.spv -entry VSMain -O3 -g3 -Wno-39001',
-            }
-        end)
-
-        buildoutputs {
-            '%{!wks.basedir}/assets/shaders/engine/%{file.basename}.vert.spv',
-        }
-
         buildinputs {
             'shaders/common/**.slang',
         }
+
+        filter('tags:vertex-only', function()
+            filter('options:debug-shaders', function()
+                buildcommands {
+                    '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.vert.spv -entry VSMain -O0 -g3 -Wno-39001',
+                }
+            end)
+
+            filter('options:not debug-shaders', function()
+                filter('configurations:Release', function()
+                    buildcommands {
+                        '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.vert.spv -entry VSMain -O3 -Wno-39001',
+                    }
+                end)
+
+                filter('configurations:not Release', function()
+                    buildcommands {
+                        '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.vert.spv -entry VSMain -O3 -g3 -Wno-39001',
+                    }
+                end)
+            end)
+
+            buildoutputs {
+                '%{!wks.basedir}/assets/shaders/engine/%{file.basename}.vert.spv',
+            }
+        end)
+
+        filter('tags:not vertex-only', function()
+            filter('options:debug-shaders', function()
+                buildcommands {
+                    '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.vert.spv -entry VSMain -O0 -g3 -Wno-39001',
+                    '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.frag.spv -entry FSMain -O0 -g3 -Wno-39001',
+                }
+            end)
+
+            filter('options:not debug-shaders', function()
+                filter('configurations:Release', function()
+                    buildcommands {
+                        '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.vert.spv -entry VSMain -O3 -Wno-39001',
+                        '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.frag.spv -entry FSMain -O3 -Wno-39001',
+                    }
+                end)
+
+                filter('configurations:not Release', function()
+                    buildcommands {
+                        '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.vert.spv -entry VSMain -O3 -g3 -Wno-39001',
+                        '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.frag.spv -entry FSMain -O3 -g3 -Wno-39001',
+                    }
+                end)
+            end)
+
+            buildoutputs {
+                '%{!wks.basedir}/assets/shaders/engine/%{file.basename}.vert.spv',
+                '%{!wks.basedir}/assets/shaders/engine/%{file.basename}.frag.spv',
+            }
+        end)
     end)
 
-    scoped.filter({ 'files:shaders/raster/**.slang', 'tags:not vertex-only' }, function()
+    filter('files:shaders/compute/**.slang', function()
         buildmessage 'Compiling %{file.relpath}'
-
-        scoped.filter({
-            'options:debug-shaders'
-        }, function()
-            buildcommands {
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.vert.spv -entry VSMain -O0 -g3 -Wno-39001',
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.frag.spv -entry FSMain -O0 -g3 -Wno-39001',
-            }
-        end)
-
-        scoped.filter({
-            'options:not debug-shaders',
-            'configurations:Release'
-        }, function()
-            buildcommands {
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.vert.spv -entry VSMain -O3 -Wno-39001',
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.frag.spv -entry FSMain -O3 -Wno-39001',
-            }
-        end)
-
-        scoped.filter({
-            'options:not debug-shaders',
-            'configurations:not Release'
-        }, function()
-            buildcommands {
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.vert.spv -entry VSMain -O3 -g3 -Wno-39001',
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.frag.spv -entry FSMain -O3 -g3 -Wno-39001',
-            }
-        end)
-
-        buildoutputs {
-            '%{!wks.basedir}/assets/shaders/engine/%{file.basename}.vert.spv',
-            '%{!wks.basedir}/assets/shaders/engine/%{file.basename}.frag.spv'
-        }
-
         buildinputs {
             'shaders/common/**.slang',
         }
-    end)
 
-    scoped.filter({ 'files:shaders/compute/**.slang' }, function()
-        buildmessage 'Compiling %{file.relpath}'
-
-        scoped.filter({
-            'options:debug-shaders'
-        }, function()
+        filter('options:debug-shaders', function()
             buildcommands {
                 '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.comp.spv -entry CSMain -O0 -g3',
             }
         end)
 
-        scoped.filter({
-            'options:not debug-shaders',
-            'configurations:Release'
-        }, function()
-            buildcommands {
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.comp.spv -entry CSMain -O3',
-            }
+        filter('options:not debug-shaders', function()
+            filter('configurations:Release', function()
+                buildcommands {
+                    '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.comp.spv -entry CSMain -O3',
+                }
+            end)
+
+            filter('configurations:not Release', function()
+                buildcommands {
+                    '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.comp.spv -entry CSMain -O3 -g3',
+                }
+            end)
         end)
 
-        scoped.filter({
-            'options:not debug-shaders',
-            'configurations:not Release'
-        }, function()
-            buildcommands {
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/engine/%{file.basename}.comp.spv -entry CSMain -O3 -g3',
-            }
-        end)
-        
         buildoutputs {
             '%{!wks.basedir}/assets/shaders/engine/%{file.basename}.comp.spv',
         }
-
-        buildinputs {
-            'shaders/common/**.slang',
-        }
     end)
 
-    scoped.filter({
-        'toolset:msc*'
-    }, function()
+    filter('toolset:msc*', function()
         buildoptions {
             '/wd4324', -- 'structure was padded due to alignment specifier'
         }
     end)
-
-    externalwarnings 'Off'
-    warnings 'Extra'
 end)
 
-scoped.group('Tests', function()
-    scoped.project('render-system-tests', function()
+group('Tests', function()
+    project('render-system-tests', function()
         tags { 'non-gpu-test' }
         kind 'ConsoleApp'
-        language 'C++'
-        cppdialect 'C++20'
-    
-        targetdir '%{binaries}'
-        objdir '%{intermediates}'
-    
+
         files {
             'tests/**.cpp',
             'tests/**.hpp',
@@ -253,8 +209,5 @@ scoped.group('Tests', function()
         }
 
         linkgroups 'On'
-    
-        externalwarnings 'Off'
-        warnings 'Extra'
     end)
 end)

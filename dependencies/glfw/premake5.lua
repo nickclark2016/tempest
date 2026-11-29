@@ -1,11 +1,8 @@
-project 'glfw'
+project('glfw', function()
     kind 'SharedLib'
     language 'C'
     cdialect 'C11'
     targetname 'glfw'
-    
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/GLFW/glfw3.h',
@@ -16,14 +13,14 @@ project 'glfw'
         'src/input.c',
         'src/monitor.c',
         'src/vulkan.c',
-        'src/window.c'
+        'src/window.c',
     }
 
     defines {
         '_GLFW_BUILD_DLL',
     }
 
-    filter { 'system:windows' }
+    filter('system:windows', function()
         systemversion 'latest'
         staticruntime 'Off'
 
@@ -56,16 +53,18 @@ project 'glfw'
             'user32',
         }
 
-        filter { 'system:windows', 'configurations:Debug', 'action:not vs*', 'toolset:not msc*' }
-            links {
-                'msvcrtd',
-            }
-        filter { 'system:windows', 'configurations:not Debug', 'action:not vs*', 'toolset:not msc*' }
-            links {
-                'msvcrt',
-            }
+        filter({ 'action:not vs*', 'toolset:not msc*' }, function()
+            filter('configurations:Debug', function()
+                links { 'msvcrtd' }
+            end)
 
-    filter { 'system:linux' }
+            filter('configurations:not Debug', function()
+                links { 'msvcrt' }
+            end)
+        end)
+    end)
+
+    filter('system:linux', function()
         files {
             'src/egl_context.c',
             'src/glx_context.c',
@@ -87,26 +86,29 @@ project 'glfw'
         }
 
         pic 'On'
+    end)
 
-    filter { 'toolset:clang' }
+    filter('toolset:clang', function()
         linker 'lld'
+    end)
 
-    filter {}
-
-    usage "PUBLIC"
-        scoped.filter({ 'system:linux' }, function()
+    usage('PUBLIC', function()
+        filter('system:linux', function()
             links { 'X11' }
         end)
+    end)
 
-    usage "INTERFACE"
+    usage('INTERFACE', function()
         externalincludedirs {
-            'include'
+            'include',
         }
 
         dependson {
-            'glfw'
+            'glfw',
         }
 
         links {
-            'glfw'
+            'glfw',
         }
+    end)
+end)

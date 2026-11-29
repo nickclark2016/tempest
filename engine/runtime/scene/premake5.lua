@@ -1,10 +1,5 @@
-scoped.project('scene', function()
+project('scene', function()
     kind 'StaticLib'
-    language 'C++'
-    cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/**.hpp',
@@ -16,26 +11,19 @@ scoped.project('scene', function()
         'include',
     }
 
-    scoped.filter({
-        'toolset:msc*'
-    }, function()
+    filter('toolset:msc*', function()
         buildoptions {
             '/wd4324', -- 'structure was padded due to alignment specifier'
         }
     end)
 
-    externalwarnings 'Off'
-    warnings 'Extra'
-
-    scoped.filter({
-        'options:shared-engine',
-    }, function()
+    filter('options:shared-engine', function()
         defines {
-            'TEMPEST_API_EXPORT'
+            'TEMPEST_API_EXPORT',
         }
     end)
 
-    scoped.usage("PUBLIC", function()
+    usage('PUBLIC', function()
         uses {
             'api',
             'assets',
@@ -47,13 +35,13 @@ scoped.project('scene', function()
         }
     end)
 
-    scoped.usage("scene:includedirs", function()
+    usage('scene:includedirs', function()
         externalincludedirs {
             'include',
         }
     end)
 
-    scoped.usage("INTERFACE", function()
+    usage('INTERFACE', function()
         uses {
             'scene:includedirs',
         }
@@ -68,15 +56,10 @@ scoped.project('scene', function()
     end)
 end)
 
-scoped.group('Tests', function()
-    scoped.project('scene-tests', function()
+group('Tests', function()
+    project('scene-tests', function()
         tags { 'non-gpu-test' }
         kind 'ConsoleApp'
-        language 'C++'
-        cppdialect 'C++20'
-
-        targetdir '%{binaries}'
-        objdir '%{intermediates}'
 
         files {
             'tests/**.cpp',
@@ -92,11 +75,9 @@ scoped.group('Tests', function()
             'scene',
         }
 
-        scoped.filter({ 'system:linux' }, function()
+        filter('system:linux', function()
             links { 'X11' }
             linkgroups 'On'
         end)
-
-        warnings 'Extra'
     end)
 end)

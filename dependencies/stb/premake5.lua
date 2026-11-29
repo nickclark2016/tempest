@@ -1,16 +1,15 @@
-project 'stb'
+project('stb', function()
     kind 'Utility'
     language 'C'
     cdialect 'C11'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/**.h',
     }
 
-    usage "INTERFACE"
+    usage('INTERFACE', function()
         externalincludedirs {
             'include',
         }
+    end)
+end)

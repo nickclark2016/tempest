@@ -1,12 +1,7 @@
 include 'shim/premake5.lua'
 
-scoped.project('physics', function()
+project('physics', function()
     kind 'StaticLib'
-    language 'C++'
-    cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/**.hpp',
@@ -18,27 +13,19 @@ scoped.project('physics', function()
         'include',
     }
 
-    scoped.filter({
-        'toolset:msc*'
-    }, function()
+    filter('toolset:msc*', function()
         buildoptions {
             '/wd4324', -- 'structure was padded due to alignment specifier'
         }
     end)
 
-    externalwarnings 'Off'
-    warnings 'Extra'
-
-    scoped.filter({
-        'options:shared-engine',
-    }, function()
+    filter('options:shared-engine', function()
         defines {
-            'TEMPEST_API_EXPORT'
+            'TEMPEST_API_EXPORT',
         }
     end)
 
-
-    scoped.usage("PRIVATE", function()
+    usage('PRIVATE', function()
         uses {
             'jolt-shim',
             'core',
@@ -50,7 +37,7 @@ scoped.project('physics', function()
         }
     end)
 
-    scoped.usage("physics:includedirs", function()
+    usage('physics:includedirs', function()
         externalincludedirs {
             'include',
         }
@@ -59,7 +46,7 @@ scoped.project('physics', function()
         }
     end)
 
-    scoped.usage("INTERFACE", function()
+    usage('INTERFACE', function()
         uses {
             'physics:includedirs',
             'jolt-shim',
@@ -79,15 +66,10 @@ scoped.project('physics', function()
     end)
 end)
 
-scoped.group('Tests', function()
-    scoped.project('physics-tests', function()
+group('Tests', function()
+    project('physics-tests', function()
         tags { 'non-gpu-test' }
         kind 'ConsoleApp'
-        language 'C++'
-        cppdialect 'C++20'
-
-        targetdir '%{binaries}'
-        objdir '%{intermediates}'
 
         files {
             'tests/**.cpp',
@@ -103,10 +85,8 @@ scoped.group('Tests', function()
             'googletest',
         }
 
-        scoped.filter({ 'system:linux' }, function()
+        filter('system:linux', function()
             links { 'pthread', 'dl', 'atomic' }
         end)
-
-        warnings 'Extra'
     end)
 end)

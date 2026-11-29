@@ -1,10 +1,5 @@
-scoped.project('game-runtime', function()
+project('game-runtime', function()
     kind 'SharedLib'
-    language 'C++'
-    cppdialect 'C++20'
-    
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'src/**.cpp',
@@ -15,13 +10,13 @@ scoped.project('game-runtime', function()
         'tempest',
     }
 
-    scoped.usage('PUBLIC', function()
+    usage('PUBLIC', function()
         externalincludedirs {
             'include',
         }
     end)
 
-    scoped.usage('INTERFACE', function()
+    usage('INTERFACE', function()
         links {
             'game-runtime',
         }

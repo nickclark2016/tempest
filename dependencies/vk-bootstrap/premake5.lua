@@ -1,10 +1,7 @@
-project 'vk-bootstrap'
+project('vk-bootstrap', function()
     kind 'StaticLib'
     language 'C++'
     cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/**.h',
@@ -16,10 +13,11 @@ project 'vk-bootstrap'
         'include',
     }
 
-    usage "PUBLIC"
-        uses { "vulkan" }
+    usage('PUBLIC', function()
+        uses { 'vulkan' }
+    end)
 
-    usage "INTERFACE"
+    usage('INTERFACE', function()
         externalincludedirs {
             'include',
         }
@@ -31,3 +29,5 @@ project 'vk-bootstrap'
         links {
             'vk-bootstrap',
         }
+    end)
+end)

@@ -1,24 +1,16 @@
-scoped.project('editor-entrypoint', function()
-    language 'C++'
-    cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
+project('editor-entrypoint', function()
     debugdir '%{wks.basedir}'
-    
-    scoped.filter({
-        'system:not windows'
-    }, function()
+
+    filter('system:not windows', function()
         kind 'ConsoleApp'
+        linkgroups 'On'
     end)
-    
-    scoped.filter({
-        'system:windows'
-    }, function()
+
+    filter('system:windows', function()
         kind 'WindowedApp'
 
         links {
-            'shell32'
+            'shell32',
         }
     end)
 
@@ -36,12 +28,6 @@ scoped.project('editor-entrypoint', function()
         'game-editor',
         'game-runtime',
     }
-
-    scoped.filter({
-        'system:not windows'
-    }, function()
-        linkgroups 'On'
-    end)
 
     if _OPTIONS['enable-aftermath'] then
         uses 'aftermath-runtime'

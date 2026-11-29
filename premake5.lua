@@ -2,7 +2,7 @@ require('premake', '>=5.0.0-beta3')
 
 fetch = require 'build/fetch'
 require 'build/install'
-scoped = require 'build/premake-scoped'
+require 'build/premake-scoped'
 require 'build/tests'
 
 local function embed_web_assets()
@@ -110,249 +110,151 @@ if not os.islink(polyLink) and not os.isdir(polyLink) then
     end
 end
 
-scoped.workspace('Tempest', function()
+workspace('Tempest', function()
     configurations { 'Debug', 'Release', 'RelWithDebugInfo' }
     platforms { 'x64' }
     defaultplatform 'x64'
     location 'build/%{_ACTION}'
 
+    binaries = '%{wks.basedir}/bin/%{cfg.buildcfg}/%{cfg.system}-%{cfg.toolset}'
+    intermediates = '%{wks.basedir}/bin-int/%{cfg.buildcfg}/%{cfg.system}-%{cfg.toolset}'
+
+    targetdir '%{binaries}'
+    objdir '%{intermediates}'
+
     if _ACTION == 'compilecommands' then
         os.mkdir('build/compilecommands')
     end
 
-    scoped.filter({
-        'action:not vs*'
-    }, function()
-         toolset 'clang'
+    filter('platforms:x64', function()
+        architecture 'x86_64'
     end)
 
-    scoped.filter({
-        'action:vs*'
-    }, function()
+    filter('system:windows', function()
+        systemversion 'latest'
+        staticruntime 'Off'
+    end)
+
+    filter('action:vs*', function()
         toolset 'v143'
         usestandardpreprocessor 'On'
         disablewarnings { '4251' }
+        multiprocessorcompile 'On'
+        buildoptions { '/bigobj' }
+
+        filter('action:vs2026', function()
+            toolset 'v145'
+        end)
     end)
 
-    scoped.filter({
-        'action:vs2026'
-    }, function()
-        toolset 'v145'
+    filter('action:not vs*', function()
+        toolset 'clang'
     end)
 
-    scoped.filter({
-        'configurations:Debug'
-    }, function()
+    filter('toolset:clang', function()
+        filter('action:export-compile-commands', function()
+            buildoptions { '-march=native' }
+        end)
+
+        filter('action:not vs*', function()
+            disablewarnings {
+                'missing-designated-field-initializers',
+            }
+
+            filter('system:windows', function()
+                buildoptions { '-mcx16' }
+
+                filter({ 'action:ninja', 'configurations:Debug' }, function()
+                    buildoptions { '-gcodeview' }
+                    linkoptions { '-Wl,/DEBUG' }
+                end)
+
+                filter('kind:ConsoleApp or SharedLib or WindowedApp', function()
+                    filter('configurations:Debug', function()
+                        linkoptions {
+                            '-dll_dbg',
+                            '-Xlinker /NODEFAULTLIB:libcmt',
+                        }
+                        links { 'msvcrtd' }
+                    end)
+
+                    filter('configurations:RelWithDebugInfo or Release', function()
+                        linkoptions {
+                            '-dll',
+                            '-Xlinker /NODEFAULTLIB:libcmt',
+                        }
+                        links { 'msvcrt' }
+                    end)
+                end)
+            end)
+        end)
+    end)
+
+    filter('configurations:Debug', function()
         defines {
             '_DEBUG',
             'TEMPEST_CONFIG_DEBUG',
         }
-
-        scoped.filter({
-            'action:vs*'
-        }, function()
-            symbols 'Full'
-        end)
-
-        scoped.filter({
-            'action:not vs*'
-        }, function()
-            symbols 'On'
-        end)
+        optimize 'Debug'
     end)
 
-    scoped.filter({
-        'configurations:Release'
-    }, function()
+    filter('configurations:Release', function()
         defines {
             'NDEBUG',
             'TEMPEST_CONFIG_RELEASE',
         }
         optimize 'Full'
+        omitframepointer 'On'
     end)
 
-    scoped.filter({
-        'configurations:RelWithDebugInfo'
-    }, function()
-        defines { 
+    filter('configurations:RelWithDebugInfo', function()
+        defines {
             'NDEBUG',
             'TEMPEST_CONFIG_RELWITHDEBUGINFO',
         }
         optimize 'On'
+
+        filter('toolset:msc*', function()
+            dynamicdebugging 'On'
+        end)
     end)
 
-    scoped.filter({
-        'configurations:Debug or RelWithDebugInfo',
-    }, function()
+    filter('configurations:Debug or RelWithDebugInfo', function()
         defines { 'TEMPEST_ENABLE_DEBUG_MARKERS' }
 
-        scoped.filter({
-            'action:vs*',
-        }, function()
+        filter('action:vs*', function()
             symbols 'Full'
         end)
-        
-        scoped.filter({
-            'action:not vs*',
-        }, function()
+
+        filter('action:not vs*', function()
             symbols 'On'
         end)
     end)
 
-    scoped.filter({
-        'platforms:x64'
-    }, function()
-        architecture 'x86_64'
-    end)
-
-    scoped.filter({
-        'system:windows'
-    }, function()
-        systemversion 'latest'
-        staticruntime 'Off'
-    end)
-
-    binaries = '%{wks.basedir}/bin/%{cfg.buildcfg}/%{cfg.system}-%{cfg.toolset}'
-    intermediates = '%{wks.basedir}/bin-int/%{cfg.buildcfg}/%{cfg.system}-%{cfg.toolset}'
-
-    scoped.filter({
-        'action:vs*'
-    }, function()
-        multiprocessorcompile 'On'
-        buildoptions { '/bigobj' }
-    end)
-
-    scoped.filter({
-        'action:export-compile-commands',
-        'toolset:clang',
-    }, function()
-        buildoptions {
-            '-march=native'
-        }
-    end)
-
-    scoped.filter({
-        'toolset:clang',
-        'system:windows',
-        'action:not vs*',
-        'configurations:Debug',
-        'kind:ConsoleApp or SharedLib or WindowedApp'
-    }, function()
-        linkoptions {
-            '-dll_dbg',
-            '-Xlinker /NODEFAULTLIB:libcmt'
-        }
-
-        links {
-            "msvcrtd"
-        }
-    end)
-
-    scoped.filter({
-        'toolset:clang',
-        'system:windows',
-        'action:not vs*',
-        'configurations:RelWithDebugInfo or Release',
-        'kind:ConsoleApp or SharedLib or WindowedApp'
-    }, function()
-        linkoptions {
-            '-dll',
-            '-Xlinker /NODEFAULTLIB:libcmt'
-        }
-
-        links {
-            "msvcrt"
-        }
-    end)
-
-    scoped.filter({
-        'configurations:Release'
-    }, function()
-        omitframepointer 'On'
-    end)
-
-    scoped.filter({
-        'toolset:clang',
-        'action:not vs*'
-    }, function()
-        disablewarnings {
-            'missing-designated-field-initializers',
-        }
-    end)
-
-    scoped.filter({
-        'toolset:clang',
-        'action:not vs*',
-        'system:windows',
-    }, function()
-        buildoptions { '-mcx16' }
-    end)
-
-    scoped.filter({
-        'options:use-asan'
-    }, function()
+    filter('options:use-asan', function()
         sanitize { 'Address' }
-        
-        scoped.filter({
-            'toolset:msc*',
-            'configurations:Debug',
-        }, function()
+
+        filter({ 'toolset:msc*', 'configurations:Debug' }, function()
             editandcontinue 'Off'
         end)
 
-        scoped.filter({
-            'toolset:clang',
-            'system:not windows',
-        }, function()
+        filter({ 'toolset:clang', 'system:not windows' }, function()
             buildoptions {
                 '-fno-omit-frame-pointer',
-                '-g'
+                '-g',
             }
         end)
     end)
 
-    scoped.filter({
-        'options:use-tsan',
-    }, function()
+    filter('options:use-tsan', function()
         sanitize { 'Thread' }
 
-        scoped.filter({
-            'toolset:clang',
-            'system:not windows',
-        }, function()
+        filter({ 'toolset:clang', 'system:not windows' }, function()
             buildoptions {
                 '-fno-omit-frame-pointer',
-                '-g'
+                '-g',
             }
         end)
-    end)
-
-    scoped.filter({
-        'toolset:msc*',
-        'configurations:RelWithDebugInfo',
-    }, function()
-        dynamicdebugging 'On'
-    end)
-
-    scoped.filter({
-        'toolset:clang*',
-        'system:windows',
-        'action:ninja',
-        'configurations:Debug',
-    }, function()
-        buildoptions {
-            '-gcodeview'
-        }
-
-        linkoptions {
-            '-Wl,/DEBUG'
-        }
-    end)
-
-    scoped.filter({
-        'configurations:Debug',
-    }, function()
-        optimize 'Debug'
     end)
 
     startproject 'editor-entrypoint'

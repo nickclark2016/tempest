@@ -1,10 +1,5 @@
-scoped.project('rhi-examples', function()
+project('rhi-examples', function()
     kind 'ConsoleApp'
-    language 'C++'
-    cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'src/**.cpp',
@@ -17,9 +12,7 @@ scoped.project('rhi-examples', function()
         '%{cfg.objdir}/shaders',
     }
 
-    scoped.filter({
-        'options:shared-engine',
-    }, function()
+    filter('options:shared-engine', function()
         defines {
             'TEMPEST_SHARED_LIB',
         }
@@ -33,7 +26,7 @@ scoped.project('rhi-examples', function()
         end
     end
 
-    scoped.filter({ 'files:shaders/triangle.slang' }, function()
+    filter('files:shaders/triangle.slang', function()
         buildmessage 'Compiling %{file.relpath}'
         buildcommands {
             '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -entry VSMain -stage vertex -fvk-use-entrypoint-name -source-embed-style u32 -source-embed-name triangle_vs_spv -o %{!cfg.objdir}/shaders/triangle.vert.h',
@@ -47,7 +40,7 @@ scoped.project('rhi-examples', function()
         }
     end)
 
-    scoped.filter({ 'files:shaders/postprocess.slang' }, function()
+    filter('files:shaders/postprocess.slang', function()
         buildmessage 'Compiling %{file.relpath}'
         buildcommands {
             '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -entry PostProcessCSMain -stage compute -fvk-use-entrypoint-name -source-embed-style u32 -source-embed-name postprocess_cs_spv -o %{!cfg.objdir}/shaders/postprocess.comp.h',
@@ -58,7 +51,7 @@ scoped.project('rhi-examples', function()
         }
     end)
 
-    scoped.filter({ 'files:shaders/animate.slang' }, function()
+    filter('files:shaders/animate.slang', function()
         buildmessage 'Compiling %{file.relpath}'
         buildcommands {
             '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -entry AnimateCSMain -stage compute -fvk-use-entrypoint-name -source-embed-style u32 -source-embed-name animate_cs_spv -o %{!cfg.objdir}/shaders/animate.comp.h',

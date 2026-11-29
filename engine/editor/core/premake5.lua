@@ -1,10 +1,5 @@
-scoped.project('editor-core', function()
-    language 'C++'
-    cppdialect 'C++20'
+project('editor-core', function()
     kind 'SharedLib'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/**.hpp',
@@ -24,7 +19,7 @@ scoped.project('editor-core', function()
         'server',
     }
 
-    scoped.usage('PUBLIC', function()
+    usage('PUBLIC', function()
         uses {
             'tempest',
             'imgui',
@@ -37,66 +32,60 @@ scoped.project('editor-core', function()
         }
     end)
 
-    scoped.usage('INTERFACE', function()
+    usage('INTERFACE', function()
         links {
             'editor-core',
         }
 
-        scoped.filter('system:windows', function()
+        filter('system:windows', function()
             defines {
                 'TEMPEST_EDITOR_API=__declspec(dllimport)',
             }
         end)
 
-        scoped.filter('system:not windows', function()
+        filter('system:not windows', function()
             defines {
                 'TEMPEST_EDITOR_API=',
             }
         end)
     end)
 
-    scoped.filter('system:windows', function()
+    filter('system:windows', function()
         defines {
             'TEMPEST_EDITOR_API=__declspec(dllexport)',
         }
     end)
 
-    scoped.filter('system:not windows', function()
+    filter('system:not windows', function()
         defines {
             'TEMPEST_EDITOR_API=__attribute__((visibility("default")))'
         }
     end)
 
-    scoped.filter({ 'files:shaders/**.slang' }, function()
+    filter('files:shaders/**.slang', function()
         buildmessage 'Compiling %{file.relpath}'
 
-        scoped.filter({
-            'options:debug-shaders'
-        }, function()
+        filter('options:debug-shaders', function()
             buildcommands {
                 '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.vert.spv -entry VSMain -O0 -g3',
                 '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.frag.spv -entry FSMain -O0 -g3',
             }
         end)
 
-        scoped.filter({
-            'options:not debug-shaders',
-            'configurations:Release'
-        }, function()
-            buildcommands {
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.vert.spv -entry VSMain -O3',
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.frag.spv -entry FSMain -O3',
-            }
-        end)
+        filter('options:not debug-shaders', function()
+            filter('configurations:Release', function()
+                buildcommands {
+                    '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.vert.spv -entry VSMain -O3',
+                    '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.frag.spv -entry FSMain -O3',
+                }
+            end)
 
-        scoped.filter({
-            'options:not debug-shaders',
-            'configurations:not Release'
-        }, function()
-            buildcommands {
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.vert.spv -entry VSMain -O3 -g3',
-                '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.frag.spv -entry FSMain -O3 -g3',
-            }
+            filter('configurations:not Release', function()
+                buildcommands {
+                    '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.vert.spv -entry VSMain -O3 -g3',
+                    '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -fvk-use-entrypoint-name -o %{!wks.basedir}/assets/shaders/editor/%{file.basename}.frag.spv -entry FSMain -O3 -g3',
+                }
+            end)
         end)
 
         buildoutputs {
@@ -106,15 +95,10 @@ scoped.project('editor-core', function()
     end)
 end)
 
-scoped.group('Tests', function()
-    scoped.project('editor-core-tests', function()
+group('Tests', function()
+    project('editor-core-tests', function()
         tags { 'non-gpu-test' }
         kind 'ConsoleApp'
-        language 'C++'
-        cppdialect 'C++20'
-
-        targetdir '%{binaries}'
-        objdir '%{intermediates}'
 
         files {
             'tests/**.cpp',

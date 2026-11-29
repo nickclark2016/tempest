@@ -1,10 +1,5 @@
-scoped.project('profiler', function()
+project('profiler', function()
     kind 'StaticLib'
-    language 'C++'
-    cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/**.hpp',
@@ -19,7 +14,7 @@ scoped.project('profiler', function()
         'include',
     }
 
-    scoped.filter({ 'files:web/index.html' }, function()
+    filter('files:web/index.html', function()
         buildmessage 'Embedding web assets from %{file.relpath}'
         buildcommands {
             'premake5 --file=%{!wks.basedir}/premake5.lua embed-web-assets',
@@ -33,36 +28,29 @@ scoped.project('profiler', function()
         }
     end)
 
-    scoped.filter({
-        'toolset:msc*'
-    }, function()
+    filter('toolset:msc*', function()
         buildoptions {
             '/wd4324', -- 'structure was padded due to alignment specifier'
         }
     end)
 
-    externalwarnings 'Off'
-    warnings 'Extra'
-
-    scoped.filter({
-        'options:shared-engine',
-    }, function()
+    filter('options:shared-engine', function()
         defines {
-            'TEMPEST_API_EXPORT'
+            'TEMPEST_API_EXPORT',
         }
     end)
 
-    scoped.usage("PUBLIC", function()
+    usage('PUBLIC', function()
         uses { 'api', 'core', 'miniz' }
     end)
 
-    scoped.usage("profiler:includedirs", function()
+    usage('profiler:includedirs', function()
         externalincludedirs {
             'include',
         }
     end)
 
-    scoped.usage("INTERFACE", function()
+    usage('INTERFACE', function()
         uses {
             'profiler:includedirs',
         }
@@ -77,15 +65,10 @@ scoped.project('profiler', function()
     end)
 end)
 
-scoped.group('Tests', function()
-    scoped.project('profiler-tests', function()
+group('Tests', function()
+    project('profiler-tests', function()
         tags { 'non-gpu-test' }
         kind 'ConsoleApp'
-        language 'C++'
-        cppdialect 'C++20'
-
-        targetdir '%{binaries}'
-        objdir '%{intermediates}'
 
         files {
             'tests/**.cpp',
@@ -100,15 +83,13 @@ scoped.group('Tests', function()
             'googletest',
         }
 
-        scoped.filter({ 'system:windows' }, function()
+        filter('system:windows', function()
             links { 'ws2_32' }
         end)
 
-        scoped.filter({ 'system:linux' }, function()
+        filter('system:linux', function()
             links { 'X11' }
             linkgroups 'On'
         end)
-
-        warnings 'Extra'
     end)
 end)

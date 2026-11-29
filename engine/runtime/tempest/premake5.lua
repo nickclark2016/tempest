@@ -1,21 +1,14 @@
-scoped.project('tempest', function()
-    scoped.filter({
-        'options:shared-engine',
-    }, function()
+project('tempest', function()
+    filter('options:shared-engine', function()
         kind 'SharedLib'
+        defines {
+            'TEMPEST_API_EXPORT',
+        }
     end)
 
-    scoped.filter({
-        'not options:shared-engine',
-    }, function()
+    filter('not options:shared-engine', function()
         kind 'StaticLib'
     end)
-
-    language 'C++'
-    cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/**.hpp',
@@ -23,50 +16,48 @@ scoped.project('tempest', function()
         'src/**.hpp',
     }
 
-    externalwarnings 'Off'
-    warnings 'Extra'
-
     includedirs {
-        'include'
+        'include',
     }
 
-    scoped.filter({
-        'toolset:clang',
-        'system:windows',
-        'action:not vs*',
-        'configurations:Debug',
-        'kind:ConsoleApp or SharedLib or WindowedApp'
-    }, function()
-        linkoptions {
-            '-dll_dbg',
-            '-Xlinker /NODEFAULTLIB:libcmt'
-        }
-
-        links {
-            "msvcrtd"
-        }
+    filter('toolset:clang*', function()
+        linker 'lld'
     end)
 
-    scoped.filter({
-        'toolset:clang',
-        'system:windows',
-        'action:not vs*',
-        'configurations:RelWithDebugInfo or Release',
-        'kind:ConsoleApp or SharedLib or WindowedApp'
-    }, function()
-        linkoptions {
-            '-dll',
-            '-Xlinker /NODEFAULTLIB:libcmt'
-        }
+    filter('toolset:clang', function()
+        filter('system:windows', function()
+            linkoptions {
+                '-Wl,/implib:%{binaries}/tempest.lib',
+            }
 
-        links {
-            "msvcrt"
-        }
+            filter({ 'action:not vs*', 'kind:ConsoleApp or SharedLib or WindowedApp' }, function()
+                filter('configurations:Debug', function()
+                    linkoptions {
+                        '-dll_dbg',
+                        '-Xlinker /NODEFAULTLIB:libcmt',
+                    }
+                    links { 'msvcrtd' }
+                end)
+
+                filter('configurations:RelWithDebugInfo or Release', function()
+                    linkoptions {
+                        '-dll',
+                        '-Xlinker /NODEFAULTLIB:libcmt',
+                    }
+                    links { 'msvcrt' }
+                end)
+            end)
+        end)
+
+        filter('system:linux', function()
+            -- Workaround a bug in Premake where the wholearchive option double-applies linked libraries
+            linkoptions {
+                '-Wl,--allow-multiple-definition',
+            }
+        end)
     end)
 
-    scoped.filter({
-        'system:windows'
-    }, function()
+    filter('system:windows', function()
         links {
             'Advapi32',
             'Synchronization',
@@ -74,7 +65,7 @@ scoped.project('tempest', function()
         }
     end)
 
-    scoped.usage("PRIVATE", function()
+    usage('PRIVATE', function()
         uses {
             'api',
             'assets',
@@ -94,29 +85,6 @@ scoped.project('tempest', function()
             'scene',
             'serialization',
         }
-    end)
-
-    scoped.filter({
-        'options:shared-engine',
-    }, function()
-        defines {
-            'TEMPEST_API_EXPORT'
-        }
-    end)
-
-    scoped.filter({
-        'toolset:clang',
-        'system:windows',
-    }, function()
-        linkoptions {
-            '-Wl,/implib:%{binaries}/tempest.lib'
-        }
-    end)
-
-    scoped.filter({
-        'toolset:clang*',
-    }, function()
-        linker 'lld'
     end)
 
     wholearchive {
@@ -142,17 +110,7 @@ scoped.project('tempest', function()
         'tlsf',
     }
 
-    scoped.filter({
-        'toolset:clang',
-        'system:linux',
-    }, function()
-        -- Workaround a bug in Premake where the wholearchive option double-applies linked libraries
-        linkoptions {
-            '-Wl,--allow-multiple-definition'
-        }
-    end)
-
-    scoped.usage("INTERFACE", function()
+    usage('INTERFACE', function()
         externalincludedirs {
             'include',
         }
@@ -186,9 +144,7 @@ scoped.project('tempest', function()
             'tempest',
         }
 
-        scoped.filter({
-            'kind:StaticLib',
-        }, function()
+        filter('kind:StaticLib', function()
             links {
                 'assets',
                 'core',
@@ -210,7 +166,7 @@ scoped.project('tempest', function()
                 'tlsf',
                 'rhi-vk',
                 'jolt-shim',
-           }
+            }
         end)
 
         if _OPTIONS['enable-aftermath'] then
@@ -218,9 +174,7 @@ scoped.project('tempest', function()
             links('GFSDK_Aftermath_Lib.x64')
         end
 
-        scoped.filter({
-            'system:windows'
-        }, function()
+        filter('system:windows', function()
             links {
                 'kernel32',
                 'user32',
@@ -230,9 +184,7 @@ scoped.project('tempest', function()
             }
         end)
 
-        scoped.filter({
-            'system:linux'
-        }, function()
+        filter('system:linux', function()
             links {
                 'pthread',
                 'X11',
@@ -240,31 +192,22 @@ scoped.project('tempest', function()
             }
         end)
 
-        scoped.filter({
-            'options:enable-lto'
-        }, function()
+        filter('options:enable-lto', function()
             linktimeoptimization 'On'
         end)
     end)
 
-    scoped.filter({
-        'toolset:msc*'
-    }, function()
+    filter('toolset:msc*', function()
         buildoptions {
             '/wd4324', -- 'structure was padded due to alignment specifier'
         }
     end)
 end)
 
-scoped.group('Tests', function()
-    scoped.project('tempest-tests', function()
+group('Tests', function()
+    project('tempest-tests', function()
         tags { 'non-gpu-test' }
         kind 'ConsoleApp'
-        language 'C++'
-        cppdialect 'C++20'
-
-        targetdir '%{binaries}'
-        objdir '%{intermediates}'
 
         files {
             'tests/**.cpp',
@@ -281,9 +224,6 @@ scoped.group('Tests', function()
         }
 
         linkgroups 'On'
-
-        externalwarnings 'Off'
-        warnings 'Extra'
     end)
 end)
 

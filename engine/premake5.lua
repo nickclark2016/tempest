@@ -1,25 +1,26 @@
-scoped.group('Engine', function()
-    scoped.filter({
-        'system:windows',
-    }, function()
+group('Engine', function()
+    language 'C++'
+    cppdialect 'C++20'
+    externalwarnings 'Off'
+    warnings 'Extra'
+
+    filter('system:windows', function()
         defines {
             'TEMPEST_PLATFORM_WINDOWS',
         }
     end)
 
-    scoped.filter({
-        'system:linux',
-    }, function()
+    filter('system:linux', function()
         defines {
             'TEMPEST_PLATFORM_LINUX',
         }
     end)
 
-    scoped.filter({
+    filter({
         'kind:StaticLib or SharedLib',
         'system:not windows',
     }, function()
-       pic 'On' 
+        pic 'On'
     end)
 
     include 'editor/premake5.lua'

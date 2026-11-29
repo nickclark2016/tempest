@@ -1,10 +1,5 @@
-scoped.project('rhi-api', function()
+project('rhi-api', function()
     kind 'StaticLib'
-    language 'C++'
-    cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/**.hpp',
@@ -16,23 +11,21 @@ scoped.project('rhi-api', function()
         'include',
     }
 
-    scoped.filter({
-        'options:shared-engine',
-    }, function()
+    filter('options:shared-engine', function()
         defines {
-            'TEMPEST_API_EXPORT'
+            'TEMPEST_API_EXPORT',
         }
     end)
 
-    scoped.usage("rhi-api:includedirs", function()
+    usage('rhi-api:includedirs', function()
         externalincludedirs {
             'include',
         }
     end)
 
-    scoped.usage("INTERFACE", function()
+    usage('INTERFACE', function()
         uses {
-            'rhi-api:includedirs'
+            'rhi-api:includedirs',
         }
 
         dependson {
@@ -44,14 +37,14 @@ scoped.project('rhi-api', function()
         }
     end)
 
-    scoped.usage("PUBLIC", function()
+    usage('PUBLIC', function()
         uses {
             'api',
-            'core'
+            'core',
         }
     end)
 end)
 
-scoped.group('Tests', function()
+group('Tests', function()
 
 end)

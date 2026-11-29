@@ -1,25 +1,15 @@
-scoped.project('runner', function()
-    scoped.filter({
-        'system:windows'
-    }, function()
+project('runner', function()
+    filter('system:windows', function()
         kind 'WindowedApp'
 
         links {
-            'shell32'
+            'shell32',
         }
     end)
 
-    scoped.filter({
-        'system:not windows'
-    }, function()
+    filter('system:not windows', function()
         kind 'ConsoleApp'
     end)
-
-    language 'C++'
-    cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'src/**.hpp',
@@ -27,10 +17,10 @@ scoped.project('runner', function()
     }
 
     uses {
-        'tempest'
+        'tempest',
     }
 
     dependson {
-        'game-runtime'
+        'game-runtime',
     }
 end)

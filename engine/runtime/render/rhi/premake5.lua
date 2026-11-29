@@ -10,7 +10,7 @@ if _OPTIONS["rhi-vulkan"] then
     table.insert(supported_apis, 'vk')
 end
 
-scoped.group('rhi', function()
+group('rhi', function()
     include 'api'
 
     if table.contains(supported_apis, 'vk') then

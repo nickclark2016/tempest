@@ -1,10 +1,5 @@
-scoped.project('serialization', function(prj)
+project('serialization', function()
     kind 'StaticLib'
-    language 'C++'
-    cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/**.hpp',
@@ -16,15 +11,13 @@ scoped.project('serialization', function(prj)
         'include',
     }
 
-    scoped.filter({
-        'options:shared-engine',
-    }, function()
+    filter('options:shared-engine', function()
         defines {
-            'TEMPEST_API_EXPORT'
+            'TEMPEST_API_EXPORT',
         }
     end)
 
-    scoped.usage('PUBLIC', function()
+    usage('PUBLIC', function()
         uses {
             'api',
             'core',
@@ -32,13 +25,13 @@ scoped.project('serialization', function(prj)
         }
     end)
 
-    scoped.usage('serialization:includedirs', function()
+    usage('serialization:includedirs', function()
         externalincludedirs {
             'include',
         }
     end)
 
-    scoped.usage('INTERFACE', function()
+    usage('INTERFACE', function()
         uses {
             'serialization:includedirs',
         }
@@ -53,26 +46,18 @@ scoped.project('serialization', function(prj)
     end)
 end)
 
-scoped.group('Tests', function()
-    scoped.project('serialization-tests', function()
+group('Tests', function()
+    project('serialization-tests', function()
         tags { 'non-gpu-test' }
         kind 'ConsoleApp'
-        language 'C++'
-        cppdialect 'C++20'
-    
-        targetdir '%{binaries}'
-        objdir '%{intermediates}'
-    
+
         files {
             'tests/**.cpp',
         }
 
         uses {
             'googletest',
-            'tempest'
+            'tempest',
         }
-    
-        externalwarnings 'Off'
-        warnings 'Extra'
     end)
 end)

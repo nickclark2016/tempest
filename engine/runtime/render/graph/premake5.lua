@@ -1,10 +1,5 @@
-scoped.project('render-graph', function()
+project('render-graph', function()
     kind 'StaticLib'
-    language 'C++'
-    cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/**.hpp',
@@ -16,21 +11,19 @@ scoped.project('render-graph', function()
         'include',
     }
 
-    scoped.filter({
-        'options:shared-engine',
-    }, function()
+    filter('options:shared-engine', function()
         defines {
-            'TEMPEST_API_EXPORT'
+            'TEMPEST_API_EXPORT',
         }
     end)
 
-    scoped.usage("render-graph:includedirs", function()
+    usage('render-graph:includedirs', function()
         externalincludedirs {
             'include',
         }
     end)
 
-    scoped.usage("INTERFACE", function()
+    usage('INTERFACE', function()
         uses {
             'render-graph:includedirs',
         }
@@ -44,7 +37,7 @@ scoped.project('render-graph', function()
         }
     end)
 
-    scoped.usage("PUBLIC", function()
+    usage('PUBLIC', function()
         uses {
             'api',
             'core',
@@ -56,15 +49,10 @@ scoped.project('render-graph', function()
     end)
 end)
 
-scoped.group('Tests', function()
-    scoped.project('render-graph-tests', function()
+group('Tests', function()
+    project('render-graph-tests', function()
         tags { 'non-gpu-test' }
         kind 'ConsoleApp'
-        language 'C++'
-        cppdialect 'C++20'
-
-        targetdir '%{binaries}'
-        objdir '%{intermediates}'
 
         files {
             'tests/**.cpp',

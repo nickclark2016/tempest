@@ -1,10 +1,5 @@
-scoped.project('assets', function()
+project('assets', function()
     kind 'StaticLib'
-    language 'C++'
-    cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/**.hpp',
@@ -21,15 +16,13 @@ scoped.project('assets', function()
         'tinyexr',
     }
 
-    scoped.filter({
-        'options:shared-engine',
-    }, function()
+    filter('options:shared-engine', function()
         defines {
-            'TEMPEST_API_EXPORT'
+            'TEMPEST_API_EXPORT',
         }
     end)
 
-    scoped.usage("PUBLIC", function()
+    usage('PUBLIC', function()
         uses {
             'api',
             'core',
@@ -39,13 +32,13 @@ scoped.project('assets', function()
         }
     end)
 
-    scoped.usage("assets:includedirs", function()
+    usage('assets:includedirs', function()
         externalincludedirs {
             'include',
         }
     end)
 
-    scoped.usage("INTERFACE", function()
+    usage('INTERFACE', function()
         uses {
             'assets:includedirs',
         }
@@ -61,27 +54,17 @@ scoped.project('assets', function()
         }
     end)
 
-    scoped.filter({
-        'toolset:msc*'
-    }, function()
+    filter('toolset:msc*', function()
         buildoptions {
             '/wd4324', -- 'structure was padded due to alignment specifier'
         }
     end)
-
-    externalwarnings 'Off'
-    warnings 'Extra'        
 end)
 
-scoped.group('Tests', function()
-    scoped.project('assets-tests', function()
+group('Tests', function()
+    project('assets-tests', function()
         tags { 'non-gpu-test' }
         kind 'ConsoleApp'
-        language 'C++'
-        cppdialect 'C++20'
-
-        targetdir '%{binaries}'
-        objdir '%{intermediates}'
 
         files {
             'tests/**.cpp',
@@ -93,8 +76,6 @@ scoped.group('Tests', function()
             'tinyexr',
         }
 
-        externalwarnings 'Off'
-        warnings 'Extra'
         linkgroups 'On'
     end)
 end)

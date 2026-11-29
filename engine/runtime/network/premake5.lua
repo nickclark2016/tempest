@@ -1,10 +1,5 @@
-scoped.project('network', function()
+project('network', function()
     kind 'StaticLib'
-    language 'C++'
-    cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/**.hpp',
@@ -16,36 +11,29 @@ scoped.project('network', function()
         'include',
     }
 
-    scoped.filter({
-        'toolset:msc*'
-    }, function()
+    filter('toolset:msc*', function()
         buildoptions {
             '/wd4324',
         }
     end)
 
-    externalwarnings 'Off'
-    warnings 'Extra'
-
-    scoped.filter({
-        'options:shared-engine',
-    }, function()
+    filter('options:shared-engine', function()
         defines {
-            'TEMPEST_API_EXPORT'
+            'TEMPEST_API_EXPORT',
         }
     end)
 
-    scoped.usage("PUBLIC", function()
+    usage('PUBLIC', function()
         uses { 'api', 'core' }
     end)
 
-    scoped.usage("network:includedirs", function()
+    usage('network:includedirs', function()
         externalincludedirs {
             'include',
         }
     end)
 
-    scoped.usage("INTERFACE", function()
+    usage('INTERFACE', function()
         uses {
             'network:includedirs',
         }
@@ -58,21 +46,16 @@ scoped.project('network', function()
             'network',
         }
 
-        scoped.filter({ 'system:windows' }, function()
+        filter('system:windows', function()
             links { 'ws2_32' }
         end)
     end)
 end)
 
-scoped.group('Tests', function()
-    scoped.project('network-tests', function()
+group('Tests', function()
+    project('network-tests', function()
         tags { 'non-gpu-test' }
         kind 'ConsoleApp'
-        language 'C++'
-        cppdialect 'C++20'
-
-        targetdir '%{binaries}'
-        objdir '%{intermediates}'
 
         files {
             'tests/**.cpp',
@@ -87,11 +70,8 @@ scoped.group('Tests', function()
             'googletest',
         }
 
-        scoped.filter({ 'system:windows' }, function()
+        filter('system:windows', function()
             links { 'ws2_32' }
         end)
-
-        externalwarnings 'Off'
-        warnings 'Extra'
     end)
 end)

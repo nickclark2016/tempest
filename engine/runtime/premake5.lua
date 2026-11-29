@@ -1,4 +1,4 @@
-scoped.group('Runtime', function()
+group('Runtime', function()
     include 'api/premake5.lua'
     include 'assets/premake5.lua'
     include 'core/premake5.lua'

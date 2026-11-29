@@ -1,10 +1,7 @@
-project 'yyjson'
+project('yyjson', function()
     kind 'StaticLib'
     language 'C'
     cdialect 'C11'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/yyjson.h',
@@ -17,7 +14,7 @@ project 'yyjson'
 
     warnings 'Off'
 
-    usage 'INTERFACE'
+    usage('INTERFACE', function()
         externalincludedirs {
             'include',
         }
@@ -29,3 +26,5 @@ project 'yyjson'
         links {
             'yyjson',
         }
+    end)
+end)

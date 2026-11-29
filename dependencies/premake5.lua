@@ -1,4 +1,4 @@
-scoped.group('Vendor', function()
+group('Vendor', function()
     include 'glfw'
     include 'googletest'
     include 'imgui'
@@ -11,11 +11,11 @@ scoped.group('Vendor', function()
     include 'vma'
     include 'vulkan'
 
-    scoped.filter({
+    filter({
         'kind:StaticLib or SharedLib',
         'system:not windows',
     }, function()
-       pic 'On' 
+        pic 'On'
     end)
 
     if _OPTIONS['enable-aftermath'] then

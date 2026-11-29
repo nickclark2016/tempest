@@ -1,10 +1,7 @@
-project 'jolt'
+project('jolt', function()
     kind 'StaticLib'
     language 'C++'
     cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/**.h',
@@ -23,16 +20,14 @@ project 'jolt'
         'JPH_CROSS_PLATFORM_DETERMINISTIC',
     }
 
-    scoped.filter({
-        'configurations:Debug',
-    }, function()
+    filter('configurations:Debug', function()
         optimize 'Off'
         defines {
             'JPH_ENABLE_ASSERTS',
         }
     end)
 
-    usage 'INTERFACE'
+    usage('INTERFACE', function()
         externalincludedirs {
             'include',
         }
@@ -44,3 +39,5 @@ project 'jolt'
         links {
             'jolt',
         }
+    end)
+end)

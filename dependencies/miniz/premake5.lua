@@ -1,17 +1,14 @@
-project 'miniz'
+project('miniz', function()
     kind 'StaticLib'
     language 'C'
     cdialect 'C11'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/miniz/miniz.h',
         'src/miniz.c',
     }
 
-    usage 'INTERFACE'
+    usage('INTERFACE', function()
         externalincludedirs {
             'include',
         }
@@ -23,3 +20,5 @@ project 'miniz'
         links {
             'miniz',
         }
+    end)
+end)

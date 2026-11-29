@@ -1,10 +1,5 @@
-scoped.project('jolt-shim', function()
+project('jolt-shim', function()
     kind 'SharedLib'
-    language 'C++'
-    cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'src/**.cpp',
@@ -20,58 +15,42 @@ scoped.project('jolt-shim', function()
         'JPH_CROSS_PLATFORM_DETERMINISTIC',
     }
 
-    scoped.filter({
-        'configurations:Debug',
-    }, function()
+    filter('configurations:Debug', function()
         optimize 'Off'
         defines {
             'JPH_ENABLE_ASSERTS',
         }
     end)
 
-    scoped.filter({
-        'toolset:clang',
-        'system:windows',
-        'action:not vs*',
-        'configurations:Debug',
-    }, function()
-        linkoptions {
-            '-dll_dbg',
-            '-Xlinker /NODEFAULTLIB:libcmt',
-        }
+    filter({ 'toolset:clang', 'system:windows', 'action:not vs*' }, function()
+        filter('configurations:Debug', function()
+            linkoptions {
+                '-dll_dbg',
+                '-Xlinker /NODEFAULTLIB:libcmt',
+            }
+            links { 'msvcrtd' }
+        end)
 
-        links {
-            'msvcrtd',
-        }
-    end)
-
-    scoped.filter({
-        'toolset:clang',
-        'system:windows',
-        'action:not vs*',
-        'configurations:RelWithDebugInfo or Release',
-    }, function()
-        linkoptions {
-            '-dll',
-            '-Xlinker /NODEFAULTLIB:libcmt',
-        }
-
-        links {
-            'msvcrt',
-        }
+        filter('configurations:RelWithDebugInfo or Release', function()
+            linkoptions {
+                '-dll',
+                '-Xlinker /NODEFAULTLIB:libcmt',
+            }
+            links { 'msvcrt' }
+        end)
     end)
 
     uses {
         'jolt',
     }
 
-    scoped.usage("jolt-shim:includedirs", function()
+    usage('jolt-shim:includedirs', function()
         externalincludedirs {
             'include',
         }
     end)
 
-    scoped.usage("INTERFACE", function()
+    usage('INTERFACE', function()
         uses {
             'jolt-shim:includedirs',
         }
@@ -86,15 +65,10 @@ scoped.project('jolt-shim', function()
     end)
 end)
 
-scoped.group('Tests', function()
-    scoped.project('jolt-shim-tests', function()
+group('Tests', function()
+    project('jolt-shim-tests', function()
         tags { 'non-gpu-test' }
         kind 'ConsoleApp'
-        language 'C++'
-        cppdialect 'C++20'
-
-        targetdir '%{binaries}'
-        objdir '%{intermediates}'
 
         files {
             'tests/**.cpp',
@@ -113,7 +87,7 @@ scoped.group('Tests', function()
             'googletest',
         }
 
-        scoped.filter({ 'system:linux' }, function()
+        filter('system:linux', function()
             links { 'pthread', 'dl', 'atomic' }
         end)
     end)

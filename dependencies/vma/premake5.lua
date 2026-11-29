@@ -1,19 +1,19 @@
-project 'vma'
+project('vma', function()
     kind 'Utility'
     language 'C++'
     cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/vk_mem_alloc.h',
     }
 
-    usage "PUBLIC"
+    usage('PUBLIC', function()
         uses { 'vulkan' }
+    end)
 
-    usage "INTERFACE"
+    usage('INTERFACE', function()
         externalincludedirs {
             'include',
         }
+    end)
+end)

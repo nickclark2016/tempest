@@ -1,10 +1,5 @@
-scoped.project('api', function()
+project('api', function()
     kind 'None'
-    language 'C++'
-    cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/**.hpp',
@@ -14,22 +9,20 @@ scoped.project('api', function()
         'include',
     }
 
-    scoped.usage('api:includedirs', function()
+    usage('api:includedirs', function()
         externalincludedirs {
             'include',
         }
     end)
 
-    scoped.usage("INTERFACE", function()
+    usage('INTERFACE', function()
         dependson {
             'api',
         }
 
-        scoped.filter({
-            'options:shared-engine'
-        }, function()
+        filter('options:shared-engine', function()
             defines {
-                'TEMPEST_SHARED_LIB'
+                'TEMPEST_SHARED_LIB',
             }
         end)
 

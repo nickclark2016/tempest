@@ -1,16 +1,13 @@
-project 'imgui'
+project('imgui', function()
     kind 'StaticLib'
     language 'C++'
     cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/**',
         'src/**',
     }
-    
+
     includedirs {
         'include',
     }
@@ -21,10 +18,11 @@ project 'imgui'
 
     warnings 'Off'
 
-    usage "PUBLIC"
+    usage('PUBLIC', function()
         uses { 'glfw', 'vma', 'vulkan' }
+    end)
 
-    usage "INTERFACE"
+    usage('INTERFACE', function()
         externalincludedirs {
             'include',
         }
@@ -36,3 +34,5 @@ project 'imgui'
         links {
             'imgui',
         }
+    end)
+end)

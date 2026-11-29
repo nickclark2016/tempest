@@ -1,4 +1,4 @@
-scoped.group('render', function()
+group('render', function()
     include 'rhi'
     include 'graph'
     include 'system'

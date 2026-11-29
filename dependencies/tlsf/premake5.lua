@@ -1,10 +1,7 @@
-project 'tlsf'
+project('tlsf', function()
     kind 'StaticLib'
     language 'C'
     cdialect 'C11'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/tlsf/tlsf.h',
@@ -15,7 +12,7 @@ project 'tlsf'
         'include/tlsf',
     }
 
-    usage "INTERFACE"
+    usage('INTERFACE', function()
         externalincludedirs {
             'include',
         }
@@ -27,3 +24,5 @@ project 'tlsf'
         links {
             'tlsf',
         }
+    end)
+end)

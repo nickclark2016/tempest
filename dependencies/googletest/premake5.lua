@@ -1,11 +1,8 @@
-project 'googletest'
+project('googletest', function()
     kind 'StaticLib'
     language 'C++'
     cppdialect 'C++20'
 
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
-    
     files {
         './src/gmock-all.cc',
         './src/gtest-all.cc',
@@ -16,7 +13,7 @@ project 'googletest'
         './include',
     }
 
-    usage "INTERFACE"
+    usage('INTERFACE', function()
         externalincludedirs {
             'include',
         }
@@ -28,3 +25,5 @@ project 'googletest'
         links {
             'googletest',
         }
+    end)
+end)

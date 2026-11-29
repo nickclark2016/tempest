@@ -1,10 +1,7 @@
-project 'tinyexr'
+project('tinyexr', function()
     kind 'StaticLib'
     language 'C++'
     cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/tinyexr/tinyexr.h',
@@ -17,12 +14,13 @@ project 'tinyexr'
         'TINYEXR_USE_MINIZ=1',
     }
 
-    usage 'PUBLIC'
+    usage('PUBLIC', function()
         defines {
             'TINYEXR_USE_MINIZ=1',
         }
+    end)
 
-    usage 'INTERFACE'
+    usage('INTERFACE', function()
         externalincludedirs {
             'include',
         }
@@ -35,3 +33,5 @@ project 'tinyexr'
             'tinyexr',
             'miniz',
         }
+    end)
+end)

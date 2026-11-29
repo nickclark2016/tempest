@@ -1,10 +1,5 @@
-scoped.project('rhi-vk', function()
+project('rhi-vk', function()
     kind 'StaticLib'
-    language 'C++'
-    cppdialect 'C++20'
-
-    targetdir '%{binaries}'
-    objdir '%{intermediates}'
 
     files {
         'include/**.hpp',
@@ -17,11 +12,9 @@ scoped.project('rhi-vk', function()
         'src',
     }
 
-    scoped.filter({
-        'options:shared-engine',
-    }, function()
+    filter('options:shared-engine', function()
         defines {
-            'TEMPEST_API_EXPORT'
+            'TEMPEST_API_EXPORT',
         }
     end)
 
@@ -30,15 +23,13 @@ scoped.project('rhi-vk', function()
         'vulkan',
     }
 
-    scoped.filter({
-        'options:debug-shaders'
-    }, function()
+    filter('options:debug-shaders', function()
         defines {
-            'TEMPEST_DEBUG_SHADERS'
+            'TEMPEST_DEBUG_SHADERS',
         }
     end)
 
-    scoped.usage("rhi-vk:includedirs", function()
+    usage('rhi-vk:includedirs', function()
         uses {
             'vma',
             'vulkan',
@@ -49,9 +40,9 @@ scoped.project('rhi-vk', function()
         }
     end)
 
-    scoped.usage("INTERFACE", function()
+    usage('INTERFACE', function()
         uses {
-            'rhi-vk:includedirs'
+            'rhi-vk:includedirs',
         }
 
         dependson {
@@ -63,7 +54,7 @@ scoped.project('rhi-vk', function()
         }
     end)
 
-    scoped.usage("PUBLIC", function()
+    usage('PUBLIC', function()
         uses {
             'logger:includedirs',
             'rhi-api',
@@ -72,14 +63,9 @@ scoped.project('rhi-vk', function()
     end)
 end)
 
-scoped.group('Tests', function()
-    scoped.project('rhi-vk-tests', function()
+group('Tests', function()
+    project('rhi-vk-tests', function()
         kind 'ConsoleApp'
-        language 'C++'
-        cppdialect 'C++20'
-
-        targetdir '%{binaries}'
-        objdir '%{intermediates}'
 
         files {
             'tests/**.cpp',
@@ -99,7 +85,7 @@ scoped.group('Tests', function()
             end
         end
 
-        scoped.filter({ 'files:tests/shaders/test_compute.slang' }, function()
+        filter('files:tests/shaders/test_compute.slang', function()
             buildmessage 'Compiling %{file.relpath}'
             buildcommands {
                 '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -entry CSMain -stage compute -fvk-use-entrypoint-name -source-embed-style u32 -source-embed-name test_compute_spv -o %{!cfg.objdir}/shaders/test_compute.comp.h',
@@ -110,7 +96,7 @@ scoped.group('Tests', function()
             }
         end)
 
-        scoped.filter({ 'files:tests/shaders/test_raster.slang' }, function()
+        filter('files:tests/shaders/test_raster.slang', function()
             buildmessage 'Compiling %{file.relpath}'
             buildcommands {
                 '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -entry VSMain -stage vertex -fvk-use-entrypoint-name -source-embed-style u32 -source-embed-name test_raster_vs_spv -o %{!cfg.objdir}/shaders/test_raster.vert.h',
@@ -124,7 +110,7 @@ scoped.group('Tests', function()
             }
         end)
 
-        scoped.filter({ 'files:tests/shaders/test_bindless.slang' }, function()
+        filter('files:tests/shaders/test_bindless.slang', function()
             buildmessage 'Compiling %{file.relpath}'
             buildcommands {
                 '%{!fetch.slang.compiler} %{!file.abspath} -target spirv -capability SPIRV_1_5 -entry compute_sample -stage compute -fvk-use-entrypoint-name -source-embed-style u32 -source-embed-name test_bindless_sample_spv -o %{!cfg.objdir}/shaders/test_bindless_sample.comp.h',
