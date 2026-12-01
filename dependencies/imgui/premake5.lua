@@ -1,38 +1,43 @@
-project('imgui', function()
-    kind 'StaticLib'
-    language 'C++'
-    cppdialect 'C++20'
+workspace('imgui', function()
+    configurations { 'Debug', 'Release' }
+    platforms { 'x64' }
 
-    files {
-        'include/**',
-        'src/**',
-    }
+    project('imgui', function()
+        kind 'StaticLib'
+        language 'C++'
+        cppdialect 'C++20'
 
-    includedirs {
-        'include',
-    }
+        files {
+            'include/**',
+            'src/**',
+        }
 
-    defines {
-        'IMGUI_IMPL_VULKAN_NO_PROTOTYPES',
-    }
-
-    warnings 'Off'
-
-    usage('PUBLIC', function()
-        uses { 'glfw', 'vma', 'vulkan' }
-    end)
-
-    usage('INTERFACE', function()
-        externalincludedirs {
+        includedirs {
             'include',
         }
 
-        dependson {
-            'imgui',
+        defines {
+            'IMGUI_IMPL_VULKAN_NO_PROTOTYPES',
         }
 
-        links {
-            'imgui',
-        }
+        warnings 'Off'
+
+        usage('PUBLIC', function()
+            uses { 'glfw', 'vma', 'vulkan' }
+        end)
+
+        usage('INTERFACE', function()
+            externalincludedirs {
+                'include',
+            }
+
+            dependson {
+                'imgui',
+            }
+
+            links {
+                'imgui',
+            }
+        end)
     end)
 end)

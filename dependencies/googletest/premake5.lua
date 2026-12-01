@@ -1,29 +1,34 @@
-project('googletest', function()
-    kind 'StaticLib'
-    language 'C++'
-    cppdialect 'C++20'
+workspace('googletest', function()
+    configurations { 'Debug', 'Release' }
+    platforms { 'x64' }
 
-    files {
-        './src/gmock-all.cc',
-        './src/gtest-all.cc',
-    }
+    project('googletest', function()
+        kind 'StaticLib'
+        language 'C++'
+        cppdialect 'C++20'
 
-    includedirs {
-        '.',
-        './include',
-    }
-
-    usage('INTERFACE', function()
-        externalincludedirs {
-            'include',
+        files {
+            './src/gmock-all.cc',
+            './src/gtest-all.cc',
         }
 
-        dependson {
-            'googletest',
+        includedirs {
+            '.',
+            './include',
         }
 
-        links {
-            'googletest',
-        }
+        usage('INTERFACE', function()
+            externalincludedirs {
+                'include',
+            }
+
+            dependson {
+                'googletest',
+            }
+
+            links {
+                'googletest',
+            }
+        end)
     end)
 end)

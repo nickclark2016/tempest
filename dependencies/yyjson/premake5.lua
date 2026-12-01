@@ -1,30 +1,35 @@
-project('yyjson', function()
-    kind 'StaticLib'
-    language 'C'
-    cdialect 'C11'
+workspace('yyjson', function()
+    configurations { 'Debug', 'Release' }
+    platforms { 'x64' }
 
-    files {
-        'include/yyjson.h',
-        'src/yyjson.c',
-    }
+    project('yyjson', function()
+        kind 'StaticLib'
+        language 'C'
+        cdialect 'C11'
 
-    includedirs {
-        'include',
-    }
+        files {
+            'include/yyjson.h',
+            'src/yyjson.c',
+        }
 
-    warnings 'Off'
-
-    usage('INTERFACE', function()
-        externalincludedirs {
+        includedirs {
             'include',
         }
 
-        dependson {
-            'yyjson',
-        }
+        warnings 'Off'
 
-        links {
-            'yyjson',
-        }
+        usage('INTERFACE', function()
+            externalincludedirs {
+                'include',
+            }
+
+            dependson {
+                'yyjson',
+            }
+
+            links {
+                'yyjson',
+            }
+        end)
     end)
 end)

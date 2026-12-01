@@ -1,19 +1,24 @@
-project('aftermath', function()
-    kind 'Utility'
-    language 'C++'
-    cppdialect 'C++20'
+workspace('aftermath', function()
+    configurations { 'Debug', 'Release' }
+    platforms { 'x64' }
 
-    location 'aftermath'
+    project('aftermath', function()
+        kind 'Utility'
+        language 'C++'
+        cppdialect 'C++20'
 
-    usage('INTERFACE', function()
-        externalincludedirs('aftermath/include')
-        libdirs('aftermath/lib/x64')
-        links('GFSDK_Aftermath_Lib.x64')
-    end)
+        location 'aftermath'
 
-    usage('aftermath-runtime', function()
-        postbuildcommands {
-            '{COPYFILE} aftermath/lib/x64/GFSDK_Aftermath_Lib.x64.dll %{cfg.targetdir}',
-        }
+        usage('INTERFACE', function()
+            externalincludedirs('aftermath/include')
+            libdirs('aftermath/lib/x64')
+            links('GFSDK_Aftermath_Lib.x64')
+        end)
+
+        usage('aftermath-runtime', function()
+            postbuildcommands {
+                '{COPYFILE} aftermath/lib/x64/GFSDK_Aftermath_Lib.x64.dll %{cfg.targetdir}',
+            }
+        end)
     end)
 end)

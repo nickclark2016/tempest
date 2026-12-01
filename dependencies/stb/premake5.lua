@@ -1,15 +1,20 @@
-project('stb', function()
-    kind 'Utility'
-    language 'C'
-    cdialect 'C11'
+workspace('stb', function()
+    configurations { 'Debug', 'Release' }
+    platforms { 'x64' }
 
-    files {
-        'include/**.h',
-    }
+    project('stb', function()
+        kind 'Utility'
+        language 'C'
+        cdialect 'C11'
 
-    usage('INTERFACE', function()
-        externalincludedirs {
-            'include',
+        files {
+            'include/**.h',
         }
+
+        usage('INTERFACE', function()
+            externalincludedirs {
+                'include',
+            }
+        end)
     end)
 end)

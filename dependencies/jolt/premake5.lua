@@ -1,43 +1,48 @@
-project('jolt', function()
-    kind 'StaticLib'
-    language 'C++'
-    cppdialect 'C++20'
+workspace('jolt', function()
+    configurations { 'Debug', 'Release' }
+    platforms { 'x64' }
 
-    files {
-        'include/**.h',
-        'include/**.inl',
-        'src/**.cpp',
-        'src/**.h',
-    }
+    project('jolt', function()
+        kind 'StaticLib'
+        language 'C++'
+        cppdialect 'C++20'
 
-    includedirs {
-        'include',
-    }
-
-    warnings 'Off'
-
-    defines {
-        'JPH_CROSS_PLATFORM_DETERMINISTIC',
-    }
-
-    filter('configurations:Debug', function()
-        optimize 'Off'
-        defines {
-            'JPH_ENABLE_ASSERTS',
+        files {
+            'include/**.h',
+            'include/**.inl',
+            'src/**.cpp',
+            'src/**.h',
         }
-    end)
 
-    usage('INTERFACE', function()
-        externalincludedirs {
+        includedirs {
             'include',
         }
 
-        dependson {
-            'jolt',
+        warnings 'Off'
+
+        defines {
+            'JPH_CROSS_PLATFORM_DETERMINISTIC',
         }
 
-        links {
-            'jolt',
-        }
+        filter('configurations:Debug', function()
+            optimize 'Off'
+            defines {
+                'JPH_ENABLE_ASSERTS',
+            }
+        end)
+
+        usage('INTERFACE', function()
+            externalincludedirs {
+                'include',
+            }
+
+            dependson {
+                'jolt',
+            }
+
+            links {
+                'jolt',
+            }
+        end)
     end)
 end)

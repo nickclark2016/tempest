@@ -1,19 +1,24 @@
-project('vma', function()
-    kind 'Utility'
-    language 'C++'
-    cppdialect 'C++20'
+workspace('vma', function()
+    configurations { 'Debug', 'Release' }
+    platforms { 'x64' }
 
-    files {
-        'include/vk_mem_alloc.h',
-    }
+    project('vma', function()
+        kind 'Utility'
+        language 'C++'
+        cppdialect 'C++20'
 
-    usage('PUBLIC', function()
-        uses { 'vulkan' }
-    end)
-
-    usage('INTERFACE', function()
-        externalincludedirs {
-            'include',
+        files {
+            'include/vk_mem_alloc.h',
         }
+
+        usage('PUBLIC', function()
+            uses { 'vulkan' }
+        end)
+
+        usage('INTERFACE', function()
+            externalincludedirs {
+                'include',
+            }
+        end)
     end)
 end)

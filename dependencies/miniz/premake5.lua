@@ -1,24 +1,29 @@
-project('miniz', function()
-    kind 'StaticLib'
-    language 'C'
-    cdialect 'C11'
+workspace('miniz', function()
+    configurations { 'Debug', 'Release' }
+    platforms { 'x64' }
 
-    files {
-        'include/miniz/miniz.h',
-        'src/miniz.c',
-    }
+    project('miniz', function()
+        kind 'StaticLib'
+        language 'C'
+        cdialect 'C11'
 
-    usage('INTERFACE', function()
-        externalincludedirs {
-            'include',
+        files {
+            'include/miniz/miniz.h',
+            'src/miniz.c',
         }
 
-        dependson {
-            'miniz',
-        }
+        usage('INTERFACE', function()
+            externalincludedirs {
+                'include',
+            }
 
-        links {
-            'miniz',
-        }
+            dependson {
+                'miniz',
+            }
+
+            links {
+                'miniz',
+            }
+        end)
     end)
 end)

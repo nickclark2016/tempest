@@ -13,8 +13,15 @@ group('Vendor', function()
         'tlsf',
     }
 
+    local fetch_options = {
+        inherit = true,
+        config_map = {
+            ['RelWithDebugInfo'] = 'Release',
+        },
+    }
+
     for _, dep in ipairs(deps) do
-        fetch(dep, { path = './' .. dep }, { inherit = true })
+        fetch(dep, { path = './' .. dep }, fetch_options)
     end
 
     filter({
@@ -25,6 +32,6 @@ group('Vendor', function()
     end)
 
     if _OPTIONS['enable-aftermath'] then
-        fetch('aftermath', { path = './aftermath-premake5.lua' }, { inherit = true })
+        fetch('aftermath', { path = './aftermath-premake5.lua' }, fetch_options)
     end
 end)

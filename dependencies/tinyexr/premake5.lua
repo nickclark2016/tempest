@@ -1,37 +1,42 @@
-project('tinyexr', function()
-    kind 'StaticLib'
-    language 'C++'
-    cppdialect 'C++20'
+workspace('tinyexr', function()
+    configurations { 'Debug', 'Release' }
+    platforms { 'x64' }
 
-    files {
-        'include/tinyexr/tinyexr.h',
-        'src/tinyexr.cc',
-    }
+    project('tinyexr', function()
+        kind 'StaticLib'
+        language 'C++'
+        cppdialect 'C++20'
 
-    uses { 'miniz' }
+        files {
+            'include/tinyexr/tinyexr.h',
+            'src/tinyexr.cc',
+        }
 
-    defines {
-        'TINYEXR_USE_MINIZ=1',
-    }
+        uses { 'miniz' }
 
-    usage('PUBLIC', function()
         defines {
             'TINYEXR_USE_MINIZ=1',
         }
-    end)
 
-    usage('INTERFACE', function()
-        externalincludedirs {
-            'include',
-        }
+        usage('PUBLIC', function()
+            defines {
+                'TINYEXR_USE_MINIZ=1',
+            }
+        end)
 
-        dependson {
-            'tinyexr',
-        }
+        usage('INTERFACE', function()
+            externalincludedirs {
+                'include',
+            }
 
-        links {
-            'tinyexr',
-            'miniz',
-        }
+            dependson {
+                'tinyexr',
+            }
+
+            links {
+                'tinyexr',
+                'miniz',
+            }
+        end)
     end)
 end)

@@ -1,28 +1,33 @@
-project('tlsf', function()
-    kind 'StaticLib'
-    language 'C'
-    cdialect 'C11'
+workspace('tlsf', function()
+    configurations { 'Debug', 'Release' }
+    platforms { 'x64' }
 
-    files {
-        'include/tlsf/tlsf.h',
-        'src/tlsf.c',
-    }
+    project('tlsf', function()
+        kind 'StaticLib'
+        language 'C'
+        cdialect 'C11'
 
-    includedirs {
-        'include/tlsf',
-    }
-
-    usage('INTERFACE', function()
-        externalincludedirs {
-            'include',
+        files {
+            'include/tlsf/tlsf.h',
+            'src/tlsf.c',
         }
 
-        dependson {
-            'tlsf',
+        includedirs {
+            'include/tlsf',
         }
 
-        links {
-            'tlsf',
-        }
+        usage('INTERFACE', function()
+            externalincludedirs {
+                'include',
+            }
+
+            dependson {
+                'tlsf',
+            }
+
+            links {
+                'tlsf',
+            }
+        end)
     end)
 end)
