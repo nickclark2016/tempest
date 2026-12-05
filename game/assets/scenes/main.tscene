@@ -41,8 +41,7 @@
           "max_shadow_distance": 100.0,
           "normal_bias": 0.015,
           "depth_bias": 0.001,
-          "priority": 0,
-          "debug_mode": "None"
+          "priority": 0
         }
       }
     },

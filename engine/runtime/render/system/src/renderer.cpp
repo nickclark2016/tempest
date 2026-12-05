@@ -2090,10 +2090,7 @@ namespace tempest::render_system
                 .pipeline_statistics = gfx_stats,
             });
 
-            if (_shadow_debug_mode != shadow_debug_mode::none)
-            {
-                shadow_res.shadow_data.debug_mode = static_cast<uint32_t>(_shadow_debug_mode);
-            }
+            shadow_res.shadow_data.debug_mode = static_cast<uint32_t>(_shadow_debug_mode);
 
             if (dir_shadow_plan.atlas_size.x > 0 && dir_shadow_plan.atlas_size.y > 0)
             {

@@ -169,7 +169,6 @@ namespace tempest::rhi::examples
                                   .max_shadow_distance = 100.0F,
                                   .normal_bias = 0.02F,
                                   .depth_bias = 0.005F,
-                                  .debug_mode = render_system::shadow_debug_mode::none,
                               });
         auto sun_tx = ecs::transform_component{};
         sun_tx.rotation({math::as_radians(70.0F), math::as_radians(25.0F), 0.0F});

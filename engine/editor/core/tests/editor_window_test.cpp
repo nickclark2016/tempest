@@ -143,7 +143,6 @@ namespace tempest::editor::tests
                                 .normal_bias = 0.01F,
                                 .depth_bias = 0.002F,
                                 .priority = 0,
-                                .debug_mode = render_system::shadow_debug_mode::cascades,
                             });
 
             auto scene_mgr = scene::scene_manager{reg};

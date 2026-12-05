@@ -179,7 +179,6 @@ namespace tempest::render_system
         static constexpr float default_normal_bias = 0.02F;
         static constexpr float default_depth_bias = 0.005F;
         static constexpr uint32_t default_priority = 0; // Lower value = higher priority (0 = directional sun)
-        static constexpr shadow_debug_mode default_debug_mode = shadow_debug_mode::none;
 
         uint32_t resolution = default_resolution;
         uint32_t num_cascades = default_num_cascades;
@@ -188,7 +187,6 @@ namespace tempest::render_system
         float normal_bias = default_normal_bias;
         float depth_bias = default_depth_bias;
         uint32_t priority = default_priority;
-        shadow_debug_mode debug_mode = default_debug_mode;
     };
 } // namespace tempest::render_system
 
@@ -265,14 +263,6 @@ namespace tempest::ecs
         }
     };
 
-    inline constexpr enum_entry shadow_debug_entries[] = {
-        {.name = "None", .value = static_cast<int64_t>(render_system::shadow_debug_mode::none)},
-        {.name = "Cascades", .value = static_cast<int64_t>(render_system::shadow_debug_mode::cascades)},
-        {.name = "Shadow Factor", .value = static_cast<int64_t>(render_system::shadow_debug_mode::shadow_factor)},
-        {.name = "Cascade & Shadow", .value = static_cast<int64_t>(render_system::shadow_debug_mode::cascade_and_shadow)},
-        {.name = "Scene Cascade Tint", .value = static_cast<int64_t>(render_system::shadow_debug_mode::scene_cascade_tint)},
-    };
-
     template <>
     struct reflect<render_system::shadow_caster_component>
     {
@@ -292,9 +282,7 @@ namespace tempest::ecs
                 .field<&render_system::shadow_caster_component::depth_bias>("depth_bias", field_flags::none,
                     field_ui_hints{.min_value = 0.0, .max_value = 1.0, .drag_speed = 0.001F, .display_name = "Depth Bias"})
                 .field<&render_system::shadow_caster_component::priority>("priority", field_flags::none,
-                    field_ui_hints{.display_name = "Priority"})
-                .field<&render_system::shadow_caster_component::debug_mode>("debug_mode", shadow_debug_entries, field_flags::none,
-                    field_ui_hints{.display_name = "Debug Mode"});
+                    field_ui_hints{.display_name = "Priority"});
         }
     };
 

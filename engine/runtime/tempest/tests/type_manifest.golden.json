@@ -1,5 +1,5 @@
 {
-  "schema_hash": "0x87bb92396d09fd08",
+  "schema_hash": "0xdd871aed0861317f",
   "types": [
     {
       "name": "tempest::core::material_component",
@@ -384,7 +384,7 @@
     },
     {
       "name": "tempest::render_system::shadow_caster_component",
-      "size": 32,
+      "size": 28,
       "alignment": 4,
       "version": 1,
       "is_serializable": true,
@@ -437,13 +437,6 @@
           "kind": "uint32",
           "flags": 0,
           "offset": 24,
-          "size": 4
-        },
-        {
-          "name": "debug_mode",
-          "kind": "enumeration",
-          "flags": 0,
-          "offset": 28,
           "size": 4
         }
       ]

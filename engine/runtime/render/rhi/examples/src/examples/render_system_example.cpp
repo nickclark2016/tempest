@@ -174,7 +174,6 @@ namespace tempest::rhi::examples
                                   .max_shadow_distance = max_shadow_dist,
                                   .normal_bias = normal_bias,
                                   .depth_bias = depth_bias,
-                                  .debug_mode = render_system::shadow_debug_mode::none,
                               });
         auto sun_tx = ecs::transform_component{};
         if (_model == scene_model::chess)

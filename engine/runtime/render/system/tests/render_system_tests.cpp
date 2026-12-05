@@ -4201,7 +4201,6 @@ namespace tempest::render_system::tests
                                          .normal_bias = 0.02F,
                                          .depth_bias = 0.005F,
                                          .priority = 0,
-                                         .debug_mode = shadow_debug_mode::cascades,
                                      });
             auto sun_tx = ecs::transform_component{};
             sun_tx.rotation({math::as_radians(45.0F), 0.0F, 0.0F});
