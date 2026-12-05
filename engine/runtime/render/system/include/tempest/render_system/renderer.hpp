@@ -1,6 +1,7 @@
 #ifndef tempest_render_system_renderer_hpp
 #define tempest_render_system_renderer_hpp
 
+#include <tempest/algorithm.hpp>
 #include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/ecs_events.hpp>
@@ -136,6 +137,9 @@ namespace tempest::render_system
 
     struct TEMPEST_API renderer_config
     {
+        static constexpr float default_cluster_far_plane = 1000.0F;
+        static constexpr uint32_t default_max_shadow_atlas_dimension = 16384U;
+
         uint32_t render_width = 1920;
         uint32_t render_height = 1080;
         rhi::data_format hdr_color_format = rhi::data_format::rgba16_float;
@@ -145,10 +149,10 @@ namespace tempest::render_system
         screen_space_indirect_settings ssil_settings = ssil_off{};
         far_field_gi_mode far_field_mode = far_field_gi_mode::sky_ambient;
         shadow_debug_mode shadow_debug = shadow_debug_mode::none;
-        float cluster_far_plane = 1000.0F;
+        float cluster_far_plane = default_cluster_far_plane;
         resource_pool_config pool_config = {};
         enum_mask<rhi::pipeline_statistic_flags> pipeline_statistics = rhi::pipeline_statistic_flags::none;
-        uint32_t max_shadow_atlas_dimension = 16384;
+        uint32_t max_shadow_atlas_dimension = default_max_shadow_atlas_dimension;
     };
 
     struct TEMPEST_API renderer_inputs
@@ -425,6 +429,29 @@ namespace tempest::render_system
                 .ssil = _cfg.ssil_settings,
                 .far_field_mode = _cfg.far_field_mode,
             };
+        }
+
+        static constexpr float min_cluster_far_plane = 0.1F;
+        static constexpr uint32_t min_shadow_atlas_dimension = 1U;
+
+        void set_cluster_far_plane(float far_plane) noexcept
+        {
+            _cfg.cluster_far_plane = tempest::max(min_cluster_far_plane, far_plane);
+        }
+
+        [[nodiscard]] auto get_cluster_far_plane() const noexcept -> float
+        {
+            return _cfg.cluster_far_plane;
+        }
+
+        void set_max_shadow_atlas_dimension(uint32_t max_dim) noexcept
+        {
+            _cfg.max_shadow_atlas_dimension = tempest::max(min_shadow_atlas_dimension, max_dim);
+        }
+
+        [[nodiscard]] auto get_max_shadow_atlas_dimension() const noexcept -> uint32_t
+        {
+            return _cfg.max_shadow_atlas_dimension;
         }
 
         [[nodiscard]] auto has_hdr_temporal_allocated() const noexcept -> bool

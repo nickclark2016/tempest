@@ -1,6 +1,7 @@
 #include <tempest/property_grid.hpp>
 
 #include <tempest/algorithm.hpp>
+#include <tempest/array.hpp>
 #include <tempest/asset_database.hpp>
 #include <tempest/format.hpp>
 #include <tempest/guid.hpp>
@@ -22,6 +23,16 @@ namespace tempest::editor
 {
     namespace
     {
+        constexpr size_t small_label_buffer_size = 64;
+        constexpr size_t medium_label_buffer_size = 128;
+        constexpr size_t large_label_buffer_size = 256;
+        constexpr float override_bar_start_offset_x = 4.0F;
+        constexpr float override_bar_end_offset_x = 1.0F;
+        constexpr auto override_bar_color = IM_COL32(30, 144, 255, 255);
+        constexpr auto override_text_color = ImVec4(0.35F, 0.75F, 1.0F, 1.0F);
+        constexpr float asset_picker_list_width = 280.0F;
+        constexpr float asset_picker_list_height = 250.0F;
+
         auto get_bound_float(const optional<ecs::ui_bound_value>& bound, float default_value) -> float
         {
             if (!bound.has_value())
@@ -160,10 +171,10 @@ namespace tempest::editor
         auto is_overridden = false;
         if (ctx.prefab_instance != nullptr)
         {
-            for (const auto& ov : ctx.prefab_instance->overrides.field_overrides)
+            for (const auto& override_entry : ctx.prefab_instance->overrides.field_overrides)
             {
-                if (ov.target == ctx.prefab_target_path && ov.component_name == component_name &&
-                    ov.field_name == field.name)
+                if (override_entry.target == ctx.prefab_target_path && override_entry.component_name == component_name &&
+                    override_entry.field_name == field.name)
                 {
                     is_overridden = true;
                     break;
@@ -176,18 +187,18 @@ namespace tempest::editor
             const auto cursor_pos = ImGui::GetCursorScreenPos();
             const auto line_height = ImGui::GetTextLineHeightWithSpacing();
             auto* draw_list = ImGui::GetWindowDrawList();
-            draw_list->AddRectFilled(ImVec2(cursor_pos.x - 4.0F, cursor_pos.y),
-                                     ImVec2(cursor_pos.x - 1.0F, cursor_pos.y + line_height),
-                                     IM_COL32(30, 144, 255, 255));
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.35F, 0.75F, 1.0F, 1.0F));
+            draw_list->AddRectFilled(ImVec2(cursor_pos.x - override_bar_start_offset_x, cursor_pos.y),
+                                     ImVec2(cursor_pos.x - override_bar_end_offset_x, cursor_pos.y + line_height),
+                                     override_bar_color);
+            ImGui::PushStyleColor(ImGuiCol_Text, override_text_color);
         }
 
         const auto display_name = !field.hints.display_name.empty() ? string{field.hints.display_name}
                                                                      : prettify_field_name(field.name, field.kind);
-        char label_buf[256]{};
+        auto label_buf = array<char, large_label_buffer_size>{};
         format_to_buffer(label_buf, "{}##{}_{}", display_name, component_name, field.name);
 
-        const auto read_bytes = [&](void* out_ptr, size_t size) {
+        const auto read_bytes = [&](void* out_ptr, size_t size) -> void {
             if (field.get != nullptr)
             {
                 field.get(component_ptr, out_ptr);
@@ -199,7 +210,7 @@ namespace tempest::editor
         };
 
         auto field_mutated = false;
-        const auto dispatch_change = [&](const void* new_data, size_t size) {
+        const auto dispatch_change = [&](const void* new_data, size_t size) -> void {
             field_mutated = true;
             auto new_bytes = vector<byte>(size);
             tempest::memcpy(new_bytes.data(), new_data, size);
@@ -231,7 +242,7 @@ namespace tempest::editor
         case ecs::field_kind::boolean: {
             auto val = false;
             read_bytes(&val, sizeof(val));
-            if (ImGui::Checkbox(label_buf, &val))
+            if (ImGui::Checkbox(label_buf.data(), &val))
             {
                 dispatch_change(&val, sizeof(val));
             }
@@ -247,24 +258,18 @@ namespace tempest::editor
             const auto* max_ptr = field.hints.max_value.has_value() ? &max_val : nullptr;
             const auto speed = field.hints.drag_speed > 0.0F ? field.hints.drag_speed : 1.0F;
 
-            const auto changed = ImGui::DragScalar(label_buf, ImGuiDataType_S32, &val, speed, min_ptr, max_ptr);
-            if (ImGui::IsItemActivated())
+            const auto changed = ImGui::DragScalar(label_buf.data(), ImGuiDataType_S32, &val, speed, min_ptr, max_ptr);
+            if (ImGui::IsItemActivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->begin_gesture();
-                }
+                ctx.history->begin_gesture();
             }
             if (changed)
             {
                 dispatch_change(&val, sizeof(val));
             }
-            if (ImGui::IsItemDeactivated())
+            if (ImGui::IsItemDeactivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->end_gesture();
-                }
+                ctx.history->end_gesture();
             }
             break;
         }
@@ -279,24 +284,18 @@ namespace tempest::editor
             const auto speed = field.hints.drag_speed > 0.0F ? field.hints.drag_speed : 1.0F;
 
             const auto changed =
-                ImGui::DragScalar(label_buf, ImGuiDataType_U32, &val, speed, min_ptr, max_ptr);
-            if (ImGui::IsItemActivated())
+                ImGui::DragScalar(label_buf.data(), ImGuiDataType_U32, &val, speed, min_ptr, max_ptr);
+            if (ImGui::IsItemActivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->begin_gesture();
-                }
+                ctx.history->begin_gesture();
             }
             if (changed)
             {
                 dispatch_change(&val, sizeof(val));
             }
-            if (ImGui::IsItemDeactivated())
+            if (ImGui::IsItemDeactivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->end_gesture();
-                }
+                ctx.history->end_gesture();
             }
             break;
         }
@@ -310,24 +309,18 @@ namespace tempest::editor
             const auto* max_ptr = field.hints.max_value.has_value() ? &max_val : nullptr;
             const auto speed = field.hints.drag_speed > 0.0F ? field.hints.drag_speed : 1.0F;
 
-            const auto changed = ImGui::DragScalar(label_buf, ImGuiDataType_S64, &val, speed, min_ptr, max_ptr);
-            if (ImGui::IsItemActivated())
+            const auto changed = ImGui::DragScalar(label_buf.data(), ImGuiDataType_S64, &val, speed, min_ptr, max_ptr);
+            if (ImGui::IsItemActivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->begin_gesture();
-                }
+                ctx.history->begin_gesture();
             }
             if (changed)
             {
                 dispatch_change(&val, sizeof(val));
             }
-            if (ImGui::IsItemDeactivated())
+            if (ImGui::IsItemDeactivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->end_gesture();
-                }
+                ctx.history->end_gesture();
             }
             break;
         }
@@ -341,24 +334,18 @@ namespace tempest::editor
             const auto* max_ptr = field.hints.max_value.has_value() ? &max_val : nullptr;
             const auto speed = field.hints.drag_speed > 0.0F ? field.hints.drag_speed : 1.0F;
 
-            const auto changed = ImGui::DragScalar(label_buf, ImGuiDataType_U64, &val, speed, min_ptr, max_ptr);
-            if (ImGui::IsItemActivated())
+            const auto changed = ImGui::DragScalar(label_buf.data(), ImGuiDataType_U64, &val, speed, min_ptr, max_ptr);
+            if (ImGui::IsItemActivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->begin_gesture();
-                }
+                ctx.history->begin_gesture();
             }
             if (changed)
             {
                 dispatch_change(&val, sizeof(val));
             }
-            if (ImGui::IsItemDeactivated())
+            if (ImGui::IsItemDeactivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->end_gesture();
-                }
+                ctx.history->end_gesture();
             }
             break;
         }
@@ -372,24 +359,18 @@ namespace tempest::editor
             const auto* max_ptr = field.hints.max_value.has_value() ? &max_val : nullptr;
             const auto speed = field.hints.drag_speed > 0.0F ? field.hints.drag_speed : 0.1F;
 
-            const auto changed = ImGui::DragScalar(label_buf, ImGuiDataType_Float, &val, speed, min_ptr, max_ptr, "%.3f");
-            if (ImGui::IsItemActivated())
+            const auto changed = ImGui::DragScalar(label_buf.data(), ImGuiDataType_Float, &val, speed, min_ptr, max_ptr, "%.3f");
+            if (ImGui::IsItemActivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->begin_gesture();
-                }
+                ctx.history->begin_gesture();
             }
             if (changed)
             {
                 dispatch_change(&val, sizeof(val));
             }
-            if (ImGui::IsItemDeactivated())
+            if (ImGui::IsItemDeactivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->end_gesture();
-                }
+                ctx.history->end_gesture();
             }
             break;
         }
@@ -403,24 +384,18 @@ namespace tempest::editor
             const auto* max_ptr = field.hints.max_value.has_value() ? &max_val : nullptr;
             const auto speed = field.hints.drag_speed > 0.0F ? field.hints.drag_speed : 0.1F;
 
-            const auto changed = ImGui::DragScalar(label_buf, ImGuiDataType_Double, &val, speed, min_ptr, max_ptr, "%.4f");
-            if (ImGui::IsItemActivated())
+            const auto changed = ImGui::DragScalar(label_buf.data(), ImGuiDataType_Double, &val, speed, min_ptr, max_ptr, "%.4f");
+            if (ImGui::IsItemActivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->begin_gesture();
-                }
+                ctx.history->begin_gesture();
             }
             if (changed)
             {
                 dispatch_change(&val, sizeof(val));
             }
-            if (ImGui::IsItemDeactivated())
+            if (ImGui::IsItemDeactivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->end_gesture();
-                }
+                ctx.history->end_gesture();
             }
             break;
         }
@@ -428,28 +403,22 @@ namespace tempest::editor
         case ecs::field_kind::vec2: {
             auto val = math::vec2<float>{0.0F, 0.0F};
             read_bytes(&val, sizeof(val));
-            float arr[2] = {val.x, val.y};
+            auto arr = array<float, 2>{val.x, val.y};
             const auto speed = field.hints.drag_speed > 0.0F ? field.hints.drag_speed : 0.1F;
 
-            const auto changed = ImGui::DragFloat2(label_buf, arr, speed, 0.0F, 0.0F, "%.3f");
-            if (ImGui::IsItemActivated())
+            const auto changed = ImGui::DragFloat2(label_buf.data(), arr.data(), speed, 0.0F, 0.0F, "%.3f");
+            if (ImGui::IsItemActivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->begin_gesture();
-                }
+                ctx.history->begin_gesture();
             }
             if (changed)
             {
                 val = math::vec2<float>{arr[0], arr[1]};
                 dispatch_change(&val, sizeof(val));
             }
-            if (ImGui::IsItemDeactivated())
+            if (ImGui::IsItemDeactivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->end_gesture();
-                }
+                ctx.history->end_gesture();
             }
             break;
         }
@@ -460,51 +429,39 @@ namespace tempest::editor
 
             if (field.hints.widget == ecs::ui_widget_type::color_picker)
             {
-                float col[3] = {val.x, val.y, val.z};
-                const auto changed = ImGui::ColorEdit3(label_buf, col);
-                if (ImGui::IsItemActivated())
+                auto col = array<float, 3>{val.x, val.y, val.z};
+                const auto changed = ImGui::ColorEdit3(label_buf.data(), col.data());
+                if (ImGui::IsItemActivated() && ctx.history != nullptr)
                 {
-                    if (ctx.history != nullptr)
-                    {
-                        ctx.history->begin_gesture();
-                    }
+                    ctx.history->begin_gesture();
                 }
                 if (changed)
                 {
                     val = math::vec3<float>{col[0], col[1], col[2]};
                     dispatch_change(&val, sizeof(val));
                 }
-                if (ImGui::IsItemDeactivated())
+                if (ImGui::IsItemDeactivated() && ctx.history != nullptr)
                 {
-                    if (ctx.history != nullptr)
-                    {
-                        ctx.history->end_gesture();
-                    }
+                    ctx.history->end_gesture();
                 }
             }
             else
             {
-                float arr[3] = {val.x, val.y, val.z};
+                auto arr = array<float, 3>{val.x, val.y, val.z};
                 const auto speed = field.hints.drag_speed > 0.0F ? field.hints.drag_speed : 0.1F;
-                const auto changed = ImGui::DragFloat3(label_buf, arr, speed, 0.0F, 0.0F, "%.3f");
-                if (ImGui::IsItemActivated())
+                const auto changed = ImGui::DragFloat3(label_buf.data(), arr.data(), speed, 0.0F, 0.0F, "%.3f");
+                if (ImGui::IsItemActivated() && ctx.history != nullptr)
                 {
-                    if (ctx.history != nullptr)
-                    {
-                        ctx.history->begin_gesture();
-                    }
+                    ctx.history->begin_gesture();
                 }
                 if (changed)
                 {
                     val = math::vec3<float>{arr[0], arr[1], arr[2]};
                     dispatch_change(&val, sizeof(val));
                 }
-                if (ImGui::IsItemDeactivated())
+                if (ImGui::IsItemDeactivated() && ctx.history != nullptr)
                 {
-                    if (ctx.history != nullptr)
-                    {
-                        ctx.history->end_gesture();
-                    }
+                    ctx.history->end_gesture();
                 }
             }
             break;
@@ -516,51 +473,39 @@ namespace tempest::editor
 
             if (field.hints.widget == ecs::ui_widget_type::color_picker)
             {
-                float col[4] = {val.x, val.y, val.z, val.w};
-                const auto changed = ImGui::ColorEdit4(label_buf, col);
-                if (ImGui::IsItemActivated())
+                auto col = array<float, 4>{val.x, val.y, val.z, val.w};
+                const auto changed = ImGui::ColorEdit4(label_buf.data(), col.data());
+                if (ImGui::IsItemActivated() && ctx.history != nullptr)
                 {
-                    if (ctx.history != nullptr)
-                    {
-                        ctx.history->begin_gesture();
-                    }
+                    ctx.history->begin_gesture();
                 }
                 if (changed)
                 {
                     val = math::vec4<float>{col[0], col[1], col[2], col[3]};
                     dispatch_change(&val, sizeof(val));
                 }
-                if (ImGui::IsItemDeactivated())
+                if (ImGui::IsItemDeactivated() && ctx.history != nullptr)
                 {
-                    if (ctx.history != nullptr)
-                    {
-                        ctx.history->end_gesture();
-                    }
+                    ctx.history->end_gesture();
                 }
             }
             else
             {
-                float arr[4] = {val.x, val.y, val.z, val.w};
+                auto arr = array<float, 4>{val.x, val.y, val.z, val.w};
                 const auto speed = field.hints.drag_speed > 0.0F ? field.hints.drag_speed : 0.1F;
-                const auto changed = ImGui::DragFloat4(label_buf, arr, speed, 0.0F, 0.0F, "%.3f");
-                if (ImGui::IsItemActivated())
+                const auto changed = ImGui::DragFloat4(label_buf.data(), arr.data(), speed, 0.0F, 0.0F, "%.3f");
+                if (ImGui::IsItemActivated() && ctx.history != nullptr)
                 {
-                    if (ctx.history != nullptr)
-                    {
-                        ctx.history->begin_gesture();
-                    }
+                    ctx.history->begin_gesture();
                 }
                 if (changed)
                 {
                     val = math::vec4<float>{arr[0], arr[1], arr[2], arr[3]};
                     dispatch_change(&val, sizeof(val));
                 }
-                if (ImGui::IsItemDeactivated())
+                if (ImGui::IsItemDeactivated() && ctx.history != nullptr)
                 {
-                    if (ctx.history != nullptr)
-                    {
-                        ctx.history->end_gesture();
-                    }
+                    ctx.history->end_gesture();
                 }
             }
             break;
@@ -569,26 +514,20 @@ namespace tempest::editor
         case ecs::field_kind::color3: {
             auto val = math::vec3<float>{1.0F, 1.0F, 1.0F};
             read_bytes(&val, sizeof(val));
-            float col[3] = {val.x, val.y, val.z};
-            const auto changed = ImGui::ColorEdit3(label_buf, col);
-            if (ImGui::IsItemActivated())
+            auto col = array<float, 3>{val.x, val.y, val.z};
+            const auto changed = ImGui::ColorEdit3(label_buf.data(), col.data());
+            if (ImGui::IsItemActivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->begin_gesture();
-                }
+                ctx.history->begin_gesture();
             }
             if (changed)
             {
                 val = math::vec3<float>{col[0], col[1], col[2]};
                 dispatch_change(&val, sizeof(val));
             }
-            if (ImGui::IsItemDeactivated())
+            if (ImGui::IsItemDeactivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->end_gesture();
-                }
+                ctx.history->end_gesture();
             }
             break;
         }
@@ -596,26 +535,20 @@ namespace tempest::editor
         case ecs::field_kind::color4: {
             auto val = math::vec4<float>{1.0F, 1.0F, 1.0F, 1.0F};
             read_bytes(&val, sizeof(val));
-            float col[4] = {val.x, val.y, val.z, val.w};
-            const auto changed = ImGui::ColorEdit4(label_buf, col);
-            if (ImGui::IsItemActivated())
+            auto col = array<float, 4>{val.x, val.y, val.z, val.w};
+            const auto changed = ImGui::ColorEdit4(label_buf.data(), col.data());
+            if (ImGui::IsItemActivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->begin_gesture();
-                }
+                ctx.history->begin_gesture();
             }
             if (changed)
             {
                 val = math::vec4<float>{col[0], col[1], col[2], col[3]};
                 dispatch_change(&val, sizeof(val));
             }
-            if (ImGui::IsItemDeactivated())
+            if (ImGui::IsItemDeactivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->end_gesture();
-                }
+                ctx.history->end_gesture();
             }
             break;
         }
@@ -626,15 +559,12 @@ namespace tempest::editor
 
             const auto euler_rad = math::euler(val);
             const auto euler_deg = math::as_degrees(euler_rad);
-            float arr[3] = {euler_deg.x, euler_deg.y, euler_deg.z};
+            auto arr = array<float, 3>{euler_deg.x, euler_deg.y, euler_deg.z};
 
-            const auto changed = ImGui::DragFloat3(label_buf, arr, 0.5F, 0.0F, 0.0F, "%.2f deg");
-            if (ImGui::IsItemActivated())
+            const auto changed = ImGui::DragFloat3(label_buf.data(), arr.data(), 0.5F, 0.0F, 0.0F, "%.2f deg");
+            if (ImGui::IsItemActivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->begin_gesture();
-                }
+                ctx.history->begin_gesture();
             }
             if (changed)
             {
@@ -643,64 +573,70 @@ namespace tempest::editor
                 const auto new_quat = math::quat<float>(new_rad);
                 dispatch_change(&new_quat, sizeof(new_quat));
             }
-            if (ImGui::IsItemDeactivated())
+            if (ImGui::IsItemDeactivated() && ctx.history != nullptr)
             {
-                if (ctx.history != nullptr)
-                {
-                    ctx.history->end_gesture();
-                }
+                ctx.history->end_gesture();
             }
             break;
         }
 
         case ecs::field_kind::enumeration: {
             auto current_val = int64_t{0};
-            read_bytes(&current_val, field.size);
-            if (field.size == 1)
+            if (field.size == sizeof(int8_t))
             {
-                current_val = *reinterpret_cast<const int8_t*>(&current_val);
+                auto raw_val = int8_t{0};
+                read_bytes(&raw_val, sizeof(raw_val));
+                current_val = static_cast<int64_t>(static_cast<int32_t>(raw_val));
             }
-            else if (field.size == 2)
+            else if (field.size == sizeof(int16_t))
             {
-                current_val = *reinterpret_cast<const int16_t*>(&current_val);
+                auto raw_val = int16_t{0};
+                read_bytes(&raw_val, sizeof(raw_val));
+                current_val = static_cast<int64_t>(raw_val);
             }
-            else if (field.size == 4)
+            else if (field.size == sizeof(int32_t))
             {
-                current_val = *reinterpret_cast<const int32_t*>(&current_val);
+                auto raw_val = int32_t{0};
+                read_bytes(&raw_val, sizeof(raw_val));
+                current_val = static_cast<int64_t>(raw_val);
+            }
+            else
+            {
+                read_bytes(&current_val, tempest::min(field.size, sizeof(current_val)));
             }
 
-            auto current_idx = -1;
-            for (size_t i = 0; i < field.enum_entries.size(); ++i)
+            auto current_idx = optional<size_t>{};
+            for (size_t idx = 0; idx < field.enum_entries.size(); ++idx)
             {
-                if (field.enum_entries[i].value == current_val)
+                if (field.enum_entries[idx].value == current_val)
                 {
-                    current_idx = static_cast<int>(i);
+                    current_idx = idx;
                     break;
                 }
             }
 
-            const auto preview = (current_idx >= 0 && current_idx < static_cast<int>(field.enum_entries.size()))
-                                     ? field.enum_entries[static_cast<size_t>(current_idx)].name
+            const auto preview = (current_idx.has_value() && *current_idx < field.enum_entries.size())
+                                     ? field.enum_entries[*current_idx].name
                                      : "Unknown";
 
-            char preview_buf[128]{};
-            const auto preview_len = tempest::min(preview.size(), sizeof(preview_buf) - 1);
-            tempest::memcpy(preview_buf, preview.data(), preview_len);
+            auto preview_buf = array<char, medium_label_buffer_size>{};
+            const auto preview_len = tempest::min(preview.size(), preview_buf.size() - 1);
+            tempest::memcpy(preview_buf.data(), preview.data(), preview_len);
             preview_buf[preview_len] = '\0';
 
-            if (ImGui::BeginCombo(label_buf, preview_buf))
+            if (ImGui::BeginCombo(label_buf.data(), preview_buf.data()))
             {
-                for (size_t i = 0; i < field.enum_entries.size(); ++i)
+                for (size_t idx = 0; idx < field.enum_entries.size(); ++idx)
                 {
-                    const auto is_sel = (current_idx == static_cast<int>(i));
-                    char item_buf[128]{};
-                    const auto item_len = tempest::min(field.enum_entries[i].name.size(), sizeof(item_buf) - 1);
-                    tempest::memcpy(item_buf, field.enum_entries[i].name.data(), item_len);
+                    const auto is_sel = current_idx.has_value() && (*current_idx == idx);
+                    auto item_buf = array<char, medium_label_buffer_size>{};
+                    const auto item_len = tempest::min(field.enum_entries[idx].name.size(), item_buf.size() - 1);
+                    tempest::memcpy(item_buf.data(), field.enum_entries[idx].name.data(), item_len);
                     item_buf[item_len] = '\0';
 
-                    if (ImGui::Selectable(item_buf, is_sel))
+                    if (ImGui::Selectable(item_buf.data(), is_sel))
                     {
-                        const auto new_val = field.enum_entries[i].value;
+                        const auto new_val = field.enum_entries[idx].value;
                         dispatch_change(&new_val, field.size);
                     }
                     if (is_sel)
@@ -717,74 +653,73 @@ namespace tempest::editor
         case ecs::field_kind::asset_ref: {
             if (field.kind == ecs::field_kind::guid && field.asset_type_hash == 0)
             {
-                auto id = guid{};
-                read_bytes(&id, sizeof(id));
-                const auto id_str = to_string(id);
-                char buf[64]{};
-                tempest::memcpy(buf, id_str.data(), tempest::min(id_str.size(), sizeof(buf) - 1));
-                buf[tempest::min(id_str.size(), sizeof(buf) - 1)] = '\0';
+                auto raw_guid = guid{};
+                read_bytes(&raw_guid, sizeof(raw_guid));
+                const auto id_str = to_string(raw_guid);
+                auto guid_buf = array<char, small_label_buffer_size>{};
+                const auto copy_len = tempest::min(id_str.size(), guid_buf.size() - 1);
+                tempest::memcpy(guid_buf.data(), id_str.data(), copy_len);
+                guid_buf[copy_len] = '\0';
 
-                ImGui::InputText(label_buf, buf, sizeof(buf), ImGuiInputTextFlags_ReadOnly);
+                ImGui::InputText(label_buf.data(), guid_buf.data(), guid_buf.size(), ImGuiInputTextFlags_ReadOnly);
                 break;
             }
 
-            auto id = guid{};
-            read_bytes(&id, sizeof(id));
+            auto asset_id = guid{};
+            read_bytes(&asset_id, sizeof(asset_id));
 
             auto display_text = string{};
-            if (id == guid{})
+            if (asset_id == guid{})
             {
                 display_text = "<None>";
             }
             else if (ctx.asset_db != nullptr)
             {
-                display_text = ctx.asset_db->get_asset_display_name(id);
+                display_text = ctx.asset_db->get_asset_display_name(asset_id);
             }
             else
             {
-                display_text = to_string(id);
+                display_text = to_string(asset_id);
             }
 
-            char popup_id[128]{};
+            auto popup_id = array<char, medium_label_buffer_size>{};
             format_to_buffer(popup_id, "AssetPickerPopup##{}_{}", component_name, field.name);
 
             ImGui::Text("%.*s", static_cast<int>(display_name.size()), display_name.data());
             ImGui::SameLine();
 
-            char button_label[256]{};
+            auto button_label = array<char, large_label_buffer_size>{};
             format_to_buffer(button_label, "{}##btn_{}_{}", display_text, component_name, field.name);
 
-            if (ImGui::Button(button_label))
+            if (ImGui::Button(button_label.data()))
             {
-                ImGui::OpenPopup(popup_id);
+                ImGui::OpenPopup(popup_id.data());
             }
 
             if (ImGui::BeginDragDropTarget())
             {
-                if (const auto* payload = ImGui::AcceptDragDropPayload("TEMPEST_ASSET_PAYLOAD"))
+                if (const auto* payload = ImGui::AcceptDragDropPayload("TEMPEST_ASSET_PAYLOAD");
+                    payload != nullptr && static_cast<size_t>(payload->DataSize) >= sizeof(guid))
                 {
-                    if (payload->DataSize >= sizeof(guid))
-                    {
-                        const auto dropped_guid = *static_cast<const guid*>(payload->Data);
-                        dispatch_change(&dropped_guid, sizeof(dropped_guid));
-                    }
+                    const auto dropped_guid = *static_cast<const guid*>(payload->Data);
+                    dispatch_change(&dropped_guid, sizeof(dropped_guid));
                 }
                 ImGui::EndDragDropTarget();
             }
 
-            if (id != guid{})
+            if (asset_id != guid{})
             {
                 ImGui::SameLine();
-                char clear_label[64]{};
+                auto clear_label = array<char, small_label_buffer_size>{};
                 format_to_buffer(clear_label, "X##clear_{}_{}", component_name, field.name);
-                if (ImGui::Button(clear_label))
+                if (ImGui::Button(clear_label.data()))
                 {
                     const auto null_guid = guid{};
                     dispatch_change(&null_guid, sizeof(null_guid));
                 }
             }
 
-            if (ImGui::BeginPopup(popup_id))
+            if (ImGui::BeginPopup(popup_id.data()))
             {
                 auto local_filter = ImGuiTextFilter{};
                 auto& filter = (ctx.search_filter != nullptr) ? *ctx.search_filter : local_filter;
@@ -796,7 +731,7 @@ namespace tempest::editor
 
                 filter.Draw("##search_filter", -1.0F);
 
-                if (ImGui::Selectable("<None>", id == guid{}))
+                if (ImGui::Selectable("<None>", asset_id == guid{}))
                 {
                     const auto null_guid = guid{};
                     dispatch_change(&null_guid, sizeof(null_guid));
@@ -808,7 +743,8 @@ namespace tempest::editor
                     const auto target_type = assets::asset_type_id::from_hash(field.asset_type_hash);
                     const auto items = ctx.asset_db->get_assets_by_type(target_type, false);
 
-                    if (ImGui::BeginChild("##AssetScrollList", ImVec2(280.0F, 250.0F)))
+                    if (ImGui::BeginChild("##AssetScrollList",
+                                          ImVec2(asset_picker_list_width, asset_picker_list_height)))
                     {
                         for (const auto& item : items)
                         {
@@ -817,7 +753,7 @@ namespace tempest::editor
                                 continue;
                             }
 
-                            if (ImGui::Selectable(item.display_name.c_str(), item.id == id))
+                            if (ImGui::Selectable(item.display_name.c_str(), item.id == asset_id))
                             {
                                 dispatch_change(&item.id, sizeof(item.id));
                                 ImGui::CloseCurrentPopup();
@@ -857,12 +793,12 @@ namespace tempest::editor
         }
 
         case ecs::field_kind::fixed_string: {
-            char buf[256]{};
-            read_bytes(buf, tempest::min(field.size, sizeof(buf) - 1));
-            ImGui::InputText(label_buf, buf, sizeof(buf));
+            auto text_buf = array<char, large_label_buffer_size>{};
+            read_bytes(text_buf.data(), tempest::min(field.size, text_buf.size() - 1));
+            ImGui::InputText(label_buf.data(), text_buf.data(), text_buf.size());
             if (ImGui::IsItemDeactivatedAfterEdit())
             {
-                dispatch_change(buf, tempest::min(field.size, sizeof(buf)));
+                dispatch_change(text_buf.data(), tempest::min(field.size, text_buf.size()));
             }
             break;
         }

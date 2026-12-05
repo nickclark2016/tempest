@@ -9430,4 +9430,117 @@ namespace tempest::render_system::tests
         // Teardown
         win_mgr.destroy_window(test_win);
     }
+
+    // =========================================================================
+    // Renderer Runtime Configuration Setters & Getters
+    // =========================================================================
+
+    /// @brief Verifies that set_cluster_far_plane and get_cluster_far_plane round-trip valid values
+    ///        and clamp non-positive values to the safe minimum far plane.
+    TEST(render_system_tests, renderer_cluster_far_plane_setter_and_clamping)
+    {
+        // Setup
+        auto fixture = create_test_device();
+        auto* const dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        auto sink = stdout_log_sink{};
+        auto log = logger{sink};
+
+        auto events = event::event_registry{};
+        auto types = ecs::component_type_registry{};
+        auto registry = ecs::archetype_registry{events, types};
+        auto meshes = core::mesh_registry{};
+        auto materials = core::material_registry{};
+        auto textures = core::texture_registry{};
+
+        auto builder = renderer::builder{};
+        builder.set_config(renderer_config{
+            .render_width = 640,
+            .render_height = 480,
+        });
+        builder.set_inputs(renderer_inputs{
+            .entity_registry = &registry,
+            .meshes = &meshes,
+            .textures = &textures,
+            .materials = &materials,
+            .asset_db = &fixture.asset_db,
+        });
+
+        auto test_renderer = builder.build(*dev, log);
+        ASSERT_NE(test_renderer, nullptr);
+
+        // Assert default value matches renderer_config default
+        EXPECT_FLOAT_EQ(test_renderer->get_cluster_far_plane(), renderer_config::default_cluster_far_plane);
+
+        // Act: Update to a valid positive value
+        constexpr auto custom_far_plane = 250.0F;
+        test_renderer->set_cluster_far_plane(custom_far_plane);
+
+        // Assert: Value round-trips cleanly
+        EXPECT_FLOAT_EQ(test_renderer->get_cluster_far_plane(), custom_far_plane);
+
+        // Act: Attempt to set zero and negative values
+        test_renderer->set_cluster_far_plane(0.0F);
+        const auto zero_clamped = test_renderer->get_cluster_far_plane();
+
+        test_renderer->set_cluster_far_plane(-50.0F);
+        const auto negative_clamped = test_renderer->get_cluster_far_plane();
+
+        // Assert: Non-positive values clamp to safe minimum
+        EXPECT_FLOAT_EQ(zero_clamped, renderer::min_cluster_far_plane);
+        EXPECT_FLOAT_EQ(negative_clamped, renderer::min_cluster_far_plane);
+    }
+
+    /// @brief Verifies that set_max_shadow_atlas_dimension and get_max_shadow_atlas_dimension
+    ///        round-trip valid values and clamp zero to the safe minimum dimension.
+    TEST(render_system_tests, renderer_max_shadow_atlas_dimension_setter_and_clamping)
+    {
+        // Setup
+        auto fixture = create_test_device();
+        auto* const dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        auto sink = stdout_log_sink{};
+        auto log = logger{sink};
+
+        auto events = event::event_registry{};
+        auto types = ecs::component_type_registry{};
+        auto registry = ecs::archetype_registry{events, types};
+        auto meshes = core::mesh_registry{};
+        auto materials = core::material_registry{};
+        auto textures = core::texture_registry{};
+
+        auto builder = renderer::builder{};
+        builder.set_config(renderer_config{
+            .render_width = 640,
+            .render_height = 480,
+        });
+        builder.set_inputs(renderer_inputs{
+            .entity_registry = &registry,
+            .meshes = &meshes,
+            .textures = &textures,
+            .materials = &materials,
+            .asset_db = &fixture.asset_db,
+        });
+
+        auto test_renderer = builder.build(*dev, log);
+        ASSERT_NE(test_renderer, nullptr);
+
+        // Assert default value matches renderer_config default
+        EXPECT_EQ(test_renderer->get_max_shadow_atlas_dimension(), renderer_config::default_max_shadow_atlas_dimension);
+
+        // Act: Update to a valid dimension
+        constexpr auto custom_dimension = 4096U;
+        test_renderer->set_max_shadow_atlas_dimension(custom_dimension);
+
+        // Assert: Value round-trips cleanly
+        EXPECT_EQ(test_renderer->get_max_shadow_atlas_dimension(), custom_dimension);
+
+        // Act: Attempt to set zero dimension
+        test_renderer->set_max_shadow_atlas_dimension(0U);
+
+        // Assert: Zero clamps to safe minimum
+        EXPECT_EQ(test_renderer->get_max_shadow_atlas_dimension(), renderer::min_shadow_atlas_dimension);
+    }
 } // namespace tempest::render_system::tests
