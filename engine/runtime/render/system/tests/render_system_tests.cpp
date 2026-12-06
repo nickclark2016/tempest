@@ -9543,4 +9543,132 @@ namespace tempest::render_system::tests
         // Assert: Zero clamps to safe minimum
         EXPECT_EQ(test_renderer->get_max_shadow_atlas_dimension(), renderer::min_shadow_atlas_dimension);
     }
+
+    /// @brief Verifies that set_tonemap_settings and get_tonemap_settings round-trip custom
+    ///        exposure, operator type, and Uncharted 2 curve parameters while preserving defaults.
+    TEST(render_system_tests, renderer_tonemap_settings_round_trip_and_defaults)
+    {
+        // Setup
+        auto fixture = create_test_device();
+        auto* const dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        auto sink = stdout_log_sink{};
+        auto log = logger{sink};
+
+        auto events = event::event_registry{};
+        auto types = ecs::component_type_registry{};
+        auto registry = ecs::archetype_registry{events, types};
+        auto meshes = core::mesh_registry{};
+        auto materials = core::material_registry{};
+        auto textures = core::texture_registry{};
+
+        auto builder = renderer::builder{};
+        builder.set_config(renderer_config{
+            .render_width = 640,
+            .render_height = 480,
+        });
+        builder.set_inputs(renderer_inputs{
+            .entity_registry = &registry,
+            .meshes = &meshes,
+            .textures = &textures,
+            .materials = &materials,
+            .asset_db = &fixture.asset_db,
+        });
+
+        auto test_renderer = builder.build(*dev, log);
+        ASSERT_NE(test_renderer, nullptr);
+
+        // Assert default tonemap settings
+        const auto& defaults = test_renderer->get_tonemap_settings();
+        EXPECT_FLOAT_EQ(defaults.exposure, tonemap_settings::default_exposure);
+        EXPECT_EQ(defaults.operator_type, tonemap_settings::default_operator);
+        EXPECT_FLOAT_EQ(defaults.uncharted2.shoulder_strength, uncharted2_params::default_shoulder_strength);
+        EXPECT_FLOAT_EQ(defaults.uncharted2.linear_strength, uncharted2_params::default_linear_strength);
+        EXPECT_FLOAT_EQ(defaults.uncharted2.linear_angle, uncharted2_params::default_linear_angle);
+        EXPECT_FLOAT_EQ(defaults.uncharted2.toe_strength, uncharted2_params::default_toe_strength);
+        EXPECT_FLOAT_EQ(defaults.uncharted2.toe_numerator, uncharted2_params::default_toe_numerator);
+        EXPECT_FLOAT_EQ(defaults.uncharted2.toe_denominator, uncharted2_params::default_toe_denominator);
+        EXPECT_FLOAT_EQ(defaults.uncharted2.white_point, uncharted2_params::default_white_point);
+
+        // Act: Update tonemap settings to custom values
+        const auto custom_settings = tonemap_settings{
+            .exposure = 1.5F,
+            .operator_type = tonemap_operator::uncharted2,
+            .uncharted2 =
+                uncharted2_params{
+                    .shoulder_strength = 0.22F,
+                    .linear_strength = 0.30F,
+                    .linear_angle = 0.12F,
+                    .toe_strength = 0.25F,
+                    .toe_numerator = 0.01F,
+                    .toe_denominator = 0.35F,
+                    .white_point = 12.0F,
+                },
+        };
+        test_renderer->set_tonemap_settings(custom_settings);
+
+        // Assert: Updated settings round-trip cleanly
+        const auto& updated = test_renderer->get_tonemap_settings();
+        EXPECT_FLOAT_EQ(updated.exposure, custom_settings.exposure);
+        EXPECT_EQ(updated.operator_type, tonemap_operator::uncharted2);
+        EXPECT_FLOAT_EQ(updated.uncharted2.shoulder_strength, custom_settings.uncharted2.shoulder_strength);
+        EXPECT_FLOAT_EQ(updated.uncharted2.linear_strength, custom_settings.uncharted2.linear_strength);
+        EXPECT_FLOAT_EQ(updated.uncharted2.linear_angle, custom_settings.uncharted2.linear_angle);
+        EXPECT_FLOAT_EQ(updated.uncharted2.toe_strength, custom_settings.uncharted2.toe_strength);
+        EXPECT_FLOAT_EQ(updated.uncharted2.toe_numerator, custom_settings.uncharted2.toe_numerator);
+        EXPECT_FLOAT_EQ(updated.uncharted2.toe_denominator, custom_settings.uncharted2.toe_denominator);
+        EXPECT_FLOAT_EQ(updated.uncharted2.white_point, custom_settings.uncharted2.white_point);
+    }
+
+    /// @brief Verifies that rendering a frame succeeds cleanly for ACES, Uncharted 2, and None
+    ///        tonemap operators with non-zero exposure.
+    TEST(render_system_tests, renderer_tonemap_operators_render_frame)
+    {
+        // Setup
+        auto fixture = create_test_device();
+        auto* const dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        auto sink = stdout_log_sink{};
+        auto log = logger{sink};
+
+        auto events = event::event_registry{};
+        auto types = ecs::component_type_registry{};
+        auto registry = ecs::archetype_registry{events, types};
+        auto meshes = core::mesh_registry{};
+        auto materials = core::material_registry{};
+        auto textures = core::texture_registry{};
+
+        auto builder = renderer::builder{};
+        builder.set_config(renderer_config{
+            .render_width = 640,
+            .render_height = 480,
+        });
+        builder.set_inputs(renderer_inputs{
+            .entity_registry = &registry,
+            .meshes = &meshes,
+            .textures = &textures,
+            .materials = &materials,
+            .asset_db = &fixture.asset_db,
+        });
+
+        auto test_renderer = builder.build(*dev, log);
+        ASSERT_NE(test_renderer, nullptr);
+
+        // Act & Assert: Render one offscreen frame for each tonemap operator with non-zero exposure
+        const auto operators = array{tonemap_operator::aces, tonemap_operator::uncharted2, tonemap_operator::none};
+        for (const auto tonemap_op : operators)
+        {
+            auto settings = tonemap_settings{
+                .exposure = 0.75F,
+                .operator_type = tonemap_op,
+            };
+            test_renderer->set_tonemap_settings(settings);
+            const auto frame_res = test_renderer->render_frame(null_window_handle);
+            EXPECT_TRUE(frame_res.has_value());
+        }
+
+        dev->wait_idle();
+    }
 } // namespace tempest::render_system::tests

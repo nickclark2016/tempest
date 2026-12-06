@@ -2263,7 +2263,7 @@ namespace tempest::render_system
 
         const auto& tonemap_data =
             add_tonemapping_pass(_graph, _pool, _shaders, tonemap_input_hdr, _tonemapped_color_target,
-                                 _cfg.tonemapped_color_format, 0.0F, gfx_stats);
+                                 _cfg.tonemapped_color_format, _cfg.tonemap, gfx_stats);
         _tonemapped_color_target = tonemap_data.tonemapped_output;
 
         if (ui_callback && effective_sc_tex.has_value() && effective_sc_view.has_value())

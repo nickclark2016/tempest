@@ -1,5 +1,24 @@
 // tonemap.slang
 
+public float3 uncharted_2_curve(float3 rgb, float shoulder_strength, float linear_strength, float linear_angle,
+                                float toe_strength, float toe_numerator, float toe_denominator) {
+    float safe_denom = max(toe_denominator, 1e-6);
+    return ((rgb * (shoulder_strength * rgb + linear_angle * linear_strength) + toe_strength * toe_numerator) /
+            (rgb * (shoulder_strength * rgb + linear_strength) + toe_strength * safe_denom)) -
+           toe_numerator / safe_denom;
+}
+
+public float3 uncharted_2(float3 rgb, float shoulder_strength, float linear_strength, float linear_angle,
+                          float toe_strength, float toe_numerator, float toe_denominator, float white_point) {
+    float3 curr = uncharted_2_curve(rgb, shoulder_strength, linear_strength, linear_angle, toe_strength,
+                                    toe_numerator, toe_denominator);
+    float3 white_scale = uncharted_2_curve(float3(white_point, white_point, white_point), shoulder_strength,
+                                           linear_strength, linear_angle, toe_strength, toe_numerator,
+                                           toe_denominator);
+    float3 safe_white_scale = max(white_scale, float3(1e-6, 1e-6, 1e-6));
+    return saturate(curr / safe_white_scale);
+}
+
 public float3 uncharted_2(float3 rgb) {
     float A = 0.15;
     float B = 0.50;

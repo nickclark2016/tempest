@@ -126,6 +126,42 @@ namespace tempest::render_system
         sky_ambient = 0,
     };
 
+    enum class tonemap_operator : uint8_t
+    {
+        aces = 0,
+        uncharted2 = 1,
+        none = 2,
+    };
+
+    struct uncharted2_params
+    {
+        static constexpr float default_shoulder_strength = 0.15F;
+        static constexpr float default_linear_strength = 0.50F;
+        static constexpr float default_linear_angle = 0.10F;
+        static constexpr float default_toe_strength = 0.20F;
+        static constexpr float default_toe_numerator = 0.02F;
+        static constexpr float default_toe_denominator = 0.30F;
+        static constexpr float default_white_point = 11.2F;
+
+        float shoulder_strength = default_shoulder_strength;
+        float linear_strength = default_linear_strength;
+        float linear_angle = default_linear_angle;
+        float toe_strength = default_toe_strength;
+        float toe_numerator = default_toe_numerator;
+        float toe_denominator = default_toe_denominator;
+        float white_point = default_white_point;
+    };
+
+    struct tonemap_settings
+    {
+        static constexpr float default_exposure = 0.0F;
+        static constexpr tonemap_operator default_operator = tonemap_operator::aces;
+
+        float exposure = default_exposure;
+        tonemap_operator operator_type = default_operator;
+        uncharted2_params uncharted2 = {};
+    };
+
     struct indirect_lighting_settings
     {
         static constexpr far_field_gi_mode default_far_field_mode = far_field_gi_mode::sky_ambient;
@@ -153,6 +189,7 @@ namespace tempest::render_system
         resource_pool_config pool_config = {};
         enum_mask<rhi::pipeline_statistic_flags> pipeline_statistics = rhi::pipeline_statistic_flags::none;
         uint32_t max_shadow_atlas_dimension = default_max_shadow_atlas_dimension;
+        tonemap_settings tonemap = {};
     };
 
     struct TEMPEST_API renderer_inputs
@@ -452,6 +489,16 @@ namespace tempest::render_system
         [[nodiscard]] auto get_max_shadow_atlas_dimension() const noexcept -> uint32_t
         {
             return _cfg.max_shadow_atlas_dimension;
+        }
+
+        void set_tonemap_settings(const tonemap_settings& settings) noexcept
+        {
+            _cfg.tonemap = settings;
+        }
+
+        [[nodiscard]] auto get_tonemap_settings() const noexcept -> const tonemap_settings&
+        {
+            return _cfg.tonemap;
         }
 
         [[nodiscard]] auto has_hdr_temporal_allocated() const noexcept -> bool
