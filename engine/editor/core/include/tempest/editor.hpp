@@ -19,6 +19,7 @@
 #include <tempest/windows/log_view_window.hpp>
 #include <tempest/windows/project_launcher_dialog.hpp>
 #include <tempest/windows/project_view_window.hpp>
+#include <tempest/windows/render_settings_window.hpp>
 #include <tempest/windows/viewport_window.hpp>
 
 namespace tempest::editor
@@ -90,6 +91,20 @@ namespace tempest::editor
             return _inspector_view;
         }
 
+        /// @brief Retrieves the render settings window instance managed by this editor.
+        /// @return Pointer to the mutable render settings window, or nullptr if not registered.
+        [[nodiscard]] auto get_render_settings_window() noexcept -> render_settings_window*
+        {
+            return _render_settings_view;
+        }
+
+        /// @brief Retrieves the read-only render settings window instance managed by this editor.
+        /// @return Pointer to the const render settings window, or nullptr if not registered.
+        [[nodiscard]] auto get_render_settings_window() const noexcept -> const render_settings_window*
+        {
+            return _render_settings_view;
+        }
+
         [[nodiscard]] auto get_selection() noexcept -> editor_selection&
         {
             return _selection;
@@ -158,6 +173,7 @@ namespace tempest::editor
         static constexpr viewport_window* default_viewport_view = nullptr;
         static constexpr log_view_window* default_log_view = nullptr;
         static constexpr project_view_window* default_project_view = nullptr;
+        static constexpr render_settings_window* default_render_settings_view = nullptr;
 
         command_history _history;
         editor_selection _selection;
@@ -168,6 +184,7 @@ namespace tempest::editor
         viewport_window* _viewport_view = default_viewport_view;
         log_view_window* _log_view = default_log_view;
         project_view_window* _project_view = default_project_view;
+        render_settings_window* _render_settings_view = default_render_settings_view;
 
         class menu_hierarchy
         {

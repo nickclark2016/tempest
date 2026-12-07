@@ -232,6 +232,28 @@ namespace tempest::editor
             non_null<project_view_window> _window;
         };
 
+        class render_settings_menu_item final : public menu_item
+        {
+          public:
+            explicit render_settings_menu_item(render_settings_window& window)
+                : menu_item("Window", "Render Settings"), _window{window}
+            {
+            }
+
+            [[nodiscard]] auto is_checked() const noexcept -> bool override
+            {
+                return _window->is_open();
+            }
+
+            auto on_press() noexcept -> void override
+            {
+                _window->set_open(!_window->is_open());
+            }
+
+          private:
+            non_null<render_settings_window> _window;
+        };
+
         class undo_menu_item final : public menu_item
         {
           public:
@@ -401,7 +423,8 @@ namespace tempest::editor
           _log_view{register_window(make_unique<log_view_window>(ctx.get_log_store()))},
           _project_view{register_window(make_unique<project_view_window>(
               ctx.get_scene_manager(), _selection, ctx.get_scene_manager().get_asset_database(),
-              &_history, &ctx.get_entities(), ctx.get_scene_manager().get_reverse_dependency_index()))}
+              &_history, &ctx.get_entities(), ctx.get_scene_manager().get_reverse_dependency_index()))},
+          _render_settings_view{register_window(make_unique<render_settings_window>(ctx))}
     {
         ctx.set_ui_context(&ui_ctx);
         _selection.attach_event_registry(ctx.get_events());
@@ -466,6 +489,7 @@ namespace tempest::editor
         register_menu_item(make_unique<open_captures_folder_menu_item>(ctx));
         register_menu_item(make_unique<log_view_menu_item>(*_log_view));
         register_menu_item(make_unique<project_view_menu_item>(*_project_view));
+        register_menu_item(make_unique<render_settings_menu_item>(*_render_settings_view));
     }
 
     auto editor_context::_process_shortcuts() -> void

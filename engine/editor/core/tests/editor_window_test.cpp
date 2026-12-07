@@ -31,6 +31,7 @@
 #include <tempest/window_manager.hpp>
 #include <tempest/windows/hierarchy_window.hpp>
 #include <tempest/windows/inspector_window.hpp>
+#include <tempest/windows/render_settings_window.hpp>
 #include <tempest/windows/viewport_window.hpp>
 
 #include <imgui.h>
@@ -1101,5 +1102,77 @@ namespace tempest::editor::tests
 
         // Assert: Rejected due to unhandled asset kind
         EXPECT_FALSE(unknown_drop);
+    }
+
+    //==============================================================================
+    // Render Settings Window Tests
+    //==============================================================================
+
+    /// @brief Verifies render_settings_window default title, dock location, simulation mode support,
+    /// visibility toggle, and draw safety when no ImGui context is active.
+    TEST(editor_window_test, render_settings_window_defaults_and_visibility_toggle)
+    {
+        // Setup
+        auto engine_ctx = editor_engine_context{};
+        auto settings_window = render_settings_window{engine_ctx};
+
+        // Assert initial properties
+        EXPECT_EQ(settings_window.window_name(), "Render Settings");
+        EXPECT_EQ(settings_window.desired_initial_dock(), editor_window::dock_location::right);
+        EXPECT_TRUE(settings_window.is_mode_supported(simulation_state::edit));
+        EXPECT_TRUE(settings_window.is_mode_supported(simulation_state::paused));
+        EXPECT_TRUE(settings_window.is_mode_supported(simulation_state::playing));
+        EXPECT_FALSE(settings_window.is_open());
+
+        // Act: toggle visibility and verify draw safety without an ImGui context
+        settings_window.set_open(true);
+        EXPECT_TRUE(settings_window.is_open());
+        EXPECT_NO_THROW(settings_window.draw());
+
+        settings_window.set_open(false);
+        EXPECT_FALSE(settings_window.is_open());
+        EXPECT_NO_THROW(settings_window.draw());
+    }
+
+    /// @brief Verifies render_settings_window registration in editor_context and safe ImGui drawing
+    /// when both closed and open.
+    TEST(editor_window_test, render_settings_window_registered_and_draws_cleanly)
+    {
+        // Setup
+        auto engine_ctx = editor_engine_context{};
+        const auto desc = window_desc{
+            .width = 1280,
+            .height = 720,
+            .title = "Render Settings Window Test",
+            .fullscreen = false,
+            .resizable = true,
+        };
+
+        const auto reg_info = engine_ctx.register_window(desc);
+        ASSERT_TRUE(reg_info.handle.is_valid());
+
+        auto ui_ctx = ui_context(engine_ctx.get_window_manager(), reg_info.handle, engine_ctx.get_device(),
+                                 engine_ctx.get_assets(), rhi::data_format::rgba8_unorm, 2);
+        auto ed_ctx = editor_context(engine_ctx, reg_info.handle, ui_ctx);
+
+        // Assert window is registered
+        auto* const settings_window = ed_ctx.get_render_settings_window();
+        ASSERT_NE(settings_window, nullptr);
+        EXPECT_EQ(settings_window->window_name(), "Render Settings");
+        EXPECT_FALSE(settings_window->is_open());
+
+        // Act: draw while closed
+        ui_ctx.begin_ui_commands();
+        EXPECT_NO_THROW(settings_window->draw());
+        ui_ctx.finish_ui_commands();
+
+        // Act: open window and draw placeholder body
+        settings_window->set_open(true);
+        ui_ctx.begin_ui_commands();
+        EXPECT_NO_THROW(settings_window->draw());
+        ui_ctx.finish_ui_commands();
+
+        // Assert window remains open after frame
+        EXPECT_TRUE(settings_window->is_open());
     }
 } // namespace tempest::editor::tests
