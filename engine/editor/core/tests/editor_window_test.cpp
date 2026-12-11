@@ -1175,4 +1175,115 @@ namespace tempest::editor::tests
         // Assert window remains open after frame
         EXPECT_TRUE(settings_window->is_open());
     }
+
+    /// @brief Verifies match_gtao_preset and gtao_settings_for_preset across built-in
+    /// quality presets and custom modified values.
+    TEST(editor_window_test, render_settings_gtao_preset_matching)
+    {
+        // Setup & Assert built-in presets
+        const auto low_opt = gtao_settings_for_preset(quality_preset::low);
+        const auto medium_opt = gtao_settings_for_preset(quality_preset::medium);
+        const auto high_opt = gtao_settings_for_preset(quality_preset::high);
+        const auto custom_opt = gtao_settings_for_preset(quality_preset::custom);
+
+        ASSERT_TRUE(low_opt.has_value());
+        ASSERT_TRUE(medium_opt.has_value());
+        ASSERT_TRUE(high_opt.has_value());
+        EXPECT_FALSE(custom_opt.has_value());
+
+        EXPECT_EQ(match_gtao_preset(*low_opt), quality_preset::low);
+        EXPECT_EQ(match_gtao_preset(*medium_opt), quality_preset::medium);
+        EXPECT_EQ(match_gtao_preset(*high_opt), quality_preset::high);
+
+        // Act: modify individual fields beyond preset values
+        auto tweaked_radius = *medium_opt;
+        tweaked_radius.radius += 0.25F;
+
+        auto tweaked_slices = *high_opt;
+        tweaked_slices.slice_count = 8U;
+
+        // Assert custom classification
+        EXPECT_EQ(match_gtao_preset(tweaked_radius), quality_preset::custom);
+        EXPECT_EQ(match_gtao_preset(tweaked_slices), quality_preset::custom);
+    }
+
+    /// @brief Verifies match_ssil_preset and ssil_settings_for_preset across built-in
+    /// quality presets and custom modified values.
+    TEST(editor_window_test, render_settings_ssil_preset_matching)
+    {
+        // Setup & Assert built-in presets
+        const auto low_opt = ssil_settings_for_preset(quality_preset::low);
+        const auto medium_opt = ssil_settings_for_preset(quality_preset::medium);
+        const auto high_opt = ssil_settings_for_preset(quality_preset::high);
+        const auto custom_opt = ssil_settings_for_preset(quality_preset::custom);
+
+        ASSERT_TRUE(low_opt.has_value());
+        ASSERT_TRUE(medium_opt.has_value());
+        ASSERT_TRUE(high_opt.has_value());
+        EXPECT_FALSE(custom_opt.has_value());
+
+        EXPECT_EQ(match_ssil_preset(*low_opt), quality_preset::low);
+        // Note: low_ssil_settings and medium_ssil_settings currently share identical values,
+        // so match_ssil_preset matches low first; verify medium_opt fields match medium_ssil_settings.
+        EXPECT_FLOAT_EQ(medium_opt->resolution_scale, render_system::medium_ssil_settings.resolution_scale);
+        EXPECT_FLOAT_EQ(medium_opt->max_luminance, render_system::medium_ssil_settings.max_luminance);
+        EXPECT_EQ(match_ssil_preset(*high_opt), quality_preset::high);
+
+        // Act: modify individual fields beyond preset values
+        auto tweaked_intensity = *low_opt;
+        tweaked_intensity.indirect_intensity += 0.5F;
+
+        auto tweaked_scale = *high_opt;
+        tweaked_scale.resolution_scale = 0.75F;
+
+        // Assert custom classification
+        EXPECT_EQ(match_ssil_preset(tweaked_intensity), quality_preset::custom);
+        EXPECT_EQ(match_ssil_preset(tweaked_scale), quality_preset::custom);
+    }
+
+    /// @brief Verifies render_settings_window::draw executes cleanly inside a UI frame
+    /// when GTAO, SSIL, and Far-Field GI settings are active on the renderer.
+    TEST(editor_window_test, render_settings_window_draws_with_active_ao_and_ssil)
+    {
+        // Setup
+        auto engine_ctx = editor_engine_context{};
+        const auto desc = window_desc{
+            .width = 1280,
+            .height = 720,
+            .title = "Render Settings Indirect Lighting Test",
+            .fullscreen = false,
+            .resizable = true,
+        };
+
+        const auto reg_info = engine_ctx.register_window(desc);
+        ASSERT_TRUE(reg_info.handle.is_valid());
+
+        auto ui_ctx = ui_context(engine_ctx.get_window_manager(), reg_info.handle, engine_ctx.get_device(),
+                                 engine_ctx.get_assets(), rhi::data_format::rgba8_unorm, 2);
+        auto ed_ctx = editor_context(engine_ctx, reg_info.handle, ui_ctx);
+
+        auto* const settings_window = ed_ctx.get_render_settings_window();
+        ASSERT_NE(settings_window, nullptr);
+        settings_window->set_open(true);
+
+        auto& renderer = engine_ctx.get_renderer();
+        const auto initial_indirect = render_system::indirect_lighting_settings{
+            .ao = render_system::medium_gtao_settings,
+            .ssil = render_system::high_ssil_settings,
+            .far_field_mode = render_system::far_field_gi_mode::sky_ambient,
+        };
+        renderer.set_indirect_lighting_settings(initial_indirect);
+
+        // Act
+        ui_ctx.begin_ui_commands();
+        EXPECT_NO_THROW(settings_window->draw());
+        ui_ctx.finish_ui_commands();
+
+        // Assert
+        EXPECT_TRUE(settings_window->is_open());
+        const auto current_indirect = renderer.get_indirect_lighting_settings();
+        EXPECT_TRUE(holds_alternative<render_system::gtao_settings>(current_indirect.ao));
+        EXPECT_TRUE(holds_alternative<render_system::ssil_settings>(current_indirect.ssil));
+        EXPECT_EQ(current_indirect.far_field_mode, render_system::far_field_gi_mode::sky_ambient);
+    }
 } // namespace tempest::editor::tests

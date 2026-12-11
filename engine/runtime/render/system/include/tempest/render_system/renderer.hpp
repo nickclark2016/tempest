@@ -45,6 +45,8 @@ namespace tempest::render_system
         float thickness;
         float power;
         float depth_discontinuity_threshold;
+
+        [[nodiscard]] friend auto operator==(const gtao_settings&, const gtao_settings&) noexcept -> bool = default;
     };
 
     inline constexpr auto low_gtao_settings = gtao_settings{
@@ -91,6 +93,8 @@ namespace tempest::render_system
         float max_luminance = default_max_luminance;
         float edge_fade_margin = default_edge_fade_margin;
         float disocclusion_depth_tolerance = default_disocclusion_depth_tolerance;
+
+        [[nodiscard]] friend auto operator==(const ssil_settings&, const ssil_settings&) noexcept -> bool = default;
     };
 
     inline constexpr auto low_ssil_settings = ssil_settings{

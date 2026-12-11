@@ -3,11 +3,47 @@
 
 #include <tempest/api.hpp>
 #include <tempest/checked.hpp>
+#include <tempest/int.hpp>
+#include <tempest/optional.hpp>
+#include <tempest/render_system/renderer.hpp>
 #include <tempest/string_view.hpp>
 #include <tempest/windows/editor_window.hpp>
 
 namespace tempest::editor
 {
+    /// @brief Quality preset levels for indirect lighting algorithms.
+    enum class quality_preset : uint8_t
+    {
+        low = 0,
+        medium = 1,
+        high = 2,
+        custom = 3,
+    };
+
+    /// @brief Matches a GTAO settings struct against the built-in quality presets.
+    /// @param settings Current GTAO settings to classify.
+    /// @return Matching preset, or quality_preset::custom if values differ.
+    [[nodiscard]] TEMPEST_EDITOR_API auto match_gtao_preset(const render_system::gtao_settings& settings) noexcept
+        -> quality_preset;
+
+    /// @brief Returns the GTAO settings corresponding to a built-in quality preset.
+    /// @param preset Preset level to query.
+    /// @return Preset settings, or nullopt for quality_preset::custom.
+    [[nodiscard]] TEMPEST_EDITOR_API auto gtao_settings_for_preset(quality_preset preset) noexcept
+        -> optional<render_system::gtao_settings>;
+
+    /// @brief Matches an SSIL settings struct against the built-in quality presets.
+    /// @param settings Current SSIL settings to classify.
+    /// @return Matching preset, or quality_preset::custom if values differ.
+    [[nodiscard]] TEMPEST_EDITOR_API auto match_ssil_preset(const render_system::ssil_settings& settings) noexcept
+        -> quality_preset;
+
+    /// @brief Returns the SSIL settings corresponding to a built-in quality preset.
+    /// @param preset Preset level to query.
+    /// @return Preset settings, or nullopt for quality_preset::custom.
+    [[nodiscard]] TEMPEST_EDITOR_API auto ssil_settings_for_preset(quality_preset preset) noexcept
+        -> optional<render_system::ssil_settings>;
+
     /// @brief Editor window for inspecting and configuring runtime renderer settings.
     class TEMPEST_EDITOR_API render_settings_window final : public editor_window
     {
@@ -58,6 +94,8 @@ namespace tempest::editor
       private:
         non_null<editor_engine_context> _engine_ctx;
         bool _open = default_open;
+        render_system::gtao_settings _cached_gtao = render_system::medium_gtao_settings;
+        render_system::ssil_settings _cached_ssil = render_system::low_ssil_settings;
     };
 } // namespace tempest::editor
 
