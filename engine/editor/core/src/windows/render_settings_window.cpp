@@ -1,7 +1,9 @@
 #include <tempest/windows/render_settings_window.hpp>
 
+#include <tempest/algorithm.hpp>
 #include <tempest/array.hpp>
 #include <tempest/editor_engine_context.hpp>
+#include <tempest/limits.hpp>
 #include <tempest/variant.hpp>
 
 #include <imgui.h>
@@ -42,10 +44,27 @@ namespace tempest::editor
         constexpr float min_ssil_depth_tolerance = 0.001F;
         constexpr float max_ssil_depth_tolerance = 2.0F;
 
+        constexpr float min_cluster_far_plane = 1.0F;
+        constexpr float max_cluster_far_plane = 10000.0F;
+        constexpr int min_shadow_atlas_dimension = 256;
+
+        constexpr float min_tonemap_exposure = -10.0F;
+        constexpr float max_tonemap_exposure = 10.0F;
+        constexpr float uncharted2_curve_speed = 0.01F;
+        constexpr float min_uncharted2_param = 0.0F;
+        constexpr float max_uncharted2_param = 2.0F;
+        constexpr float min_uncharted2_toe_denominator = 0.001F;
+        constexpr float uncharted2_white_point_speed = 0.1F;
+        constexpr float min_uncharted2_white_point = 0.1F;
+        constexpr float max_uncharted2_white_point = 100.0F;
+
         constexpr auto ao_mode_labels = array<const char*, 2>{"Off", "GTAO"};
         constexpr auto gi_mode_labels = array<const char*, 2>{"Off", "SSIL"};
         constexpr auto quality_preset_labels = array<const char*, 4>{"Low", "Medium", "High", "Custom"};
         constexpr auto far_field_mode_labels = array<const char*, 1>{"Sky Ambient"};
+        constexpr auto shadow_debug_mode_labels =
+            array<const char*, 5>{"None", "Cascades", "Shadow Factor", "Cascade & Shadow", "Scene Cascade Tint"};
+        constexpr auto tonemap_operator_labels = array<const char*, 3>{"ACES", "Uncharted 2", "None / Clamp"};
     } // namespace
 
     auto match_gtao_preset(const render_system::gtao_settings& settings) noexcept -> quality_preset
@@ -262,6 +281,85 @@ namespace tempest::editor
 
             return changed;
         }
+
+        auto draw_shadows_and_clustering_section(render_system::renderer& renderer) -> void
+        {
+            if (!ImGui::CollapsingHeader("Shadows & Clustering", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                return;
+            }
+
+            auto shadow_debug_index = static_cast<int>(renderer.get_shadow_debug_mode());
+            if (ImGui::Combo("Shadow Debug", &shadow_debug_index, shadow_debug_mode_labels.data(),
+                             static_cast<int>(shadow_debug_mode_labels.size())))
+            {
+                renderer.set_shadow_debug_mode(static_cast<render_system::shadow_debug_mode>(shadow_debug_index));
+            }
+
+            auto cluster_far_plane = renderer.get_cluster_far_plane();
+            if (ImGui::SliderFloat("Cluster Far Plane", &cluster_far_plane, min_cluster_far_plane,
+                                   max_cluster_far_plane))
+            {
+                renderer.set_cluster_far_plane(cluster_far_plane);
+            }
+
+            const auto device_max_dim = renderer.get_device().get_device_desc().limits.max_image_dimension_2d;
+            const auto clamped_max_dim =
+                tempest::min(device_max_dim, static_cast<uint32_t>(numeric_limits<int>::max()));
+            const auto max_atlas_dim = tempest::max(min_shadow_atlas_dimension, static_cast<int>(clamped_max_dim));
+            auto atlas_dim = static_cast<int>(
+                tempest::min(renderer.get_max_shadow_atlas_dimension(), static_cast<uint32_t>(max_atlas_dim)));
+            if (ImGui::SliderInt("Max Shadow Atlas Dimension", &atlas_dim, min_shadow_atlas_dimension, max_atlas_dim))
+            {
+                renderer.set_max_shadow_atlas_dimension(static_cast<uint32_t>(atlas_dim));
+            }
+        }
+
+        auto draw_tonemapping_section(render_system::renderer& renderer) -> void
+        {
+            if (!ImGui::CollapsingHeader("Tonemapping", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                return;
+            }
+
+            auto tonemap = renderer.get_tonemap_settings();
+            auto changed = false;
+
+            changed |= ImGui::SliderFloat("Exposure", &tonemap.exposure, min_tonemap_exposure, max_tonemap_exposure);
+
+            auto operator_index = static_cast<int>(tonemap.operator_type);
+            if (ImGui::Combo("Operator", &operator_index, tonemap_operator_labels.data(),
+                             static_cast<int>(tonemap_operator_labels.size())))
+            {
+                tonemap.operator_type = static_cast<render_system::tonemap_operator>(operator_index);
+                changed = true;
+            }
+
+            if (tonemap.operator_type == render_system::tonemap_operator::uncharted2)
+            {
+                changed |= ImGui::DragFloat("Shoulder Strength", &tonemap.uncharted2.shoulder_strength,
+                                            uncharted2_curve_speed, min_uncharted2_param, max_uncharted2_param);
+                changed |= ImGui::DragFloat("Linear Strength", &tonemap.uncharted2.linear_strength,
+                                            uncharted2_curve_speed, min_uncharted2_param, max_uncharted2_param);
+                changed |= ImGui::DragFloat("Linear Angle", &tonemap.uncharted2.linear_angle, uncharted2_curve_speed,
+                                            min_uncharted2_param, max_uncharted2_param);
+                changed |= ImGui::DragFloat("Toe Strength", &tonemap.uncharted2.toe_strength, uncharted2_curve_speed,
+                                            min_uncharted2_param, max_uncharted2_param);
+                changed |= ImGui::DragFloat("Toe Numerator", &tonemap.uncharted2.toe_numerator, uncharted2_curve_speed,
+                                            min_uncharted2_param, max_uncharted2_param);
+                changed |= ImGui::DragFloat("Toe Denominator", &tonemap.uncharted2.toe_denominator,
+                                            uncharted2_curve_speed, min_uncharted2_toe_denominator,
+                                            max_uncharted2_param);
+                changed |= ImGui::DragFloat("White Point", &tonemap.uncharted2.white_point,
+                                            uncharted2_white_point_speed, min_uncharted2_white_point,
+                                            max_uncharted2_white_point);
+            }
+
+            if (changed)
+            {
+                renderer.set_tonemap_settings(tonemap);
+            }
+        }
     } // namespace
 
     render_settings_window::render_settings_window(editor_engine_context& engine_ctx) : _engine_ctx{engine_ctx}
@@ -298,6 +396,9 @@ namespace tempest::editor
                 {
                     renderer.set_indirect_lighting_settings(indirect);
                 }
+
+                draw_shadows_and_clustering_section(renderer);
+                draw_tonemapping_section(renderer);
             }
         }
         ImGui::End();

@@ -1286,4 +1286,74 @@ namespace tempest::editor::tests
         EXPECT_TRUE(holds_alternative<render_system::ssil_settings>(current_indirect.ssil));
         EXPECT_EQ(current_indirect.far_field_mode, render_system::far_field_gi_mode::sky_ambient);
     }
+
+    /// @brief Verifies render_settings_window::draw executes cleanly with non-default shadow debug mode,
+    /// cluster far plane, max shadow atlas dimension, and each tonemap operator including Uncharted 2.
+    TEST(editor_window_test, render_settings_window_draws_shadows_clustering_and_tonemapping)
+    {
+        // Setup
+        auto engine_ctx = editor_engine_context{};
+        const auto desc = window_desc{
+            .width = 1280,
+            .height = 720,
+            .title = "Render Settings Shadows & Tonemapping Test",
+            .fullscreen = false,
+            .resizable = true,
+        };
+
+        const auto reg_info = engine_ctx.register_window(desc);
+        ASSERT_TRUE(reg_info.handle.is_valid());
+
+        auto ui_ctx = ui_context(engine_ctx.get_window_manager(), reg_info.handle, engine_ctx.get_device(),
+                                 engine_ctx.get_assets(), rhi::data_format::rgba8_unorm, 2);
+        auto ed_ctx = editor_context(engine_ctx, reg_info.handle, ui_ctx);
+
+        auto* const settings_window = ed_ctx.get_render_settings_window();
+        ASSERT_NE(settings_window, nullptr);
+        settings_window->set_open(true);
+
+        auto& renderer = engine_ctx.get_renderer();
+        renderer.set_shadow_debug_mode(render_system::shadow_debug_mode::scene_cascade_tint);
+        renderer.set_cluster_far_plane(2500.0F);
+        renderer.set_max_shadow_atlas_dimension(4096U);
+
+        const auto operators = array<render_system::tonemap_operator, 3>{
+            render_system::tonemap_operator::aces,
+            render_system::tonemap_operator::uncharted2,
+            render_system::tonemap_operator::none,
+        };
+
+        // Act
+        for (const auto operator_type : operators)
+        {
+            const auto tonemap = render_system::tonemap_settings{
+                .exposure = 1.25F,
+                .operator_type = operator_type,
+                .uncharted2 =
+                    render_system::uncharted2_params{
+                        .shoulder_strength = 0.22F,
+                        .linear_strength = 0.30F,
+                        .linear_angle = 0.10F,
+                        .toe_strength = 0.20F,
+                        .toe_numerator = 0.01F,
+                        .toe_denominator = 0.30F,
+                        .white_point = 11.2F,
+                    },
+            };
+            renderer.set_tonemap_settings(tonemap);
+
+            ui_ctx.begin_ui_commands();
+            EXPECT_NO_THROW(settings_window->draw());
+            ui_ctx.finish_ui_commands();
+        }
+
+        // Assert
+        EXPECT_TRUE(settings_window->is_open());
+        EXPECT_EQ(renderer.get_shadow_debug_mode(), render_system::shadow_debug_mode::scene_cascade_tint);
+        EXPECT_FLOAT_EQ(renderer.get_cluster_far_plane(), 2500.0F);
+        EXPECT_EQ(renderer.get_max_shadow_atlas_dimension(), 4096U);
+        const auto final_tonemap = renderer.get_tonemap_settings();
+        EXPECT_FLOAT_EQ(final_tonemap.exposure, 1.25F);
+        EXPECT_EQ(final_tonemap.operator_type, render_system::tonemap_operator::none);
+    }
 } // namespace tempest::editor::tests
