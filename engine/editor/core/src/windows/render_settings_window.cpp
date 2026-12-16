@@ -5,6 +5,7 @@
 #include <tempest/editor_engine_context.hpp>
 #include <tempest/limits.hpp>
 #include <tempest/variant.hpp>
+#include <tempest/windows/viewport_window.hpp>
 
 #include <imgui.h>
 
@@ -57,6 +58,7 @@ namespace tempest::editor
         constexpr float uncharted2_white_point_speed = 0.1F;
         constexpr float min_uncharted2_white_point = 0.1F;
         constexpr float max_uncharted2_white_point = 100.0F;
+        constexpr float render_dimension_drag_speed = 1.0F;
 
         constexpr auto ao_mode_labels = array<const char*, 2>{"Off", "GTAO"};
         constexpr auto gi_mode_labels = array<const char*, 2>{"Off", "SSIL"};
@@ -65,6 +67,7 @@ namespace tempest::editor
         constexpr auto shadow_debug_mode_labels =
             array<const char*, 5>{"None", "Cascades", "Shadow Factor", "Cascade & Shadow", "Scene Cascade Tint"};
         constexpr auto tonemap_operator_labels = array<const char*, 3>{"ACES", "Uncharted 2", "None / Clamp"};
+        constexpr auto render_dimension_mode_labels = array<const char*, 3>{"Auto (Viewport)", "Scale", "Absolute"};
     } // namespace
 
     auto match_gtao_preset(const render_system::gtao_settings& settings) noexcept -> quality_preset
@@ -360,9 +363,82 @@ namespace tempest::editor
                 renderer.set_tonemap_settings(tonemap);
             }
         }
+
+        auto draw_render_dimensions_section(viewport_window* viewport, render_system::renderer& renderer) -> void
+        {
+            if (!ImGui::CollapsingHeader("Render Dimensions", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                return;
+            }
+
+            if (viewport == nullptr)
+            {
+                ImGui::TextDisabled("Viewport is not available.");
+                return;
+            }
+
+            auto override_cfg = viewport->get_dimension_override();
+            auto changed = false;
+
+            auto mode_index = static_cast<int>(override_cfg.mode);
+            if (ImGui::Combo("Mode", &mode_index, render_dimension_mode_labels.data(),
+                             static_cast<int>(render_dimension_mode_labels.size())))
+            {
+                override_cfg.mode = static_cast<render_dimension_mode>(mode_index);
+                changed = true;
+            }
+
+            if (override_cfg.mode == render_dimension_mode::scale)
+            {
+                changed |= ImGui::SliderFloat("Scale", &override_cfg.scale, render_dimension_override::min_scale,
+                                              render_dimension_override::max_scale, "%.2fx");
+            }
+            else if (override_cfg.mode == render_dimension_mode::absolute)
+            {
+                const auto device_max_dim = renderer.get_device().get_device_desc().limits.max_image_dimension_2d;
+                const auto max_dim_limit =
+                    tempest::min(tempest::min(device_max_dim, render_dimension_override::max_dimension),
+                                 static_cast<uint32_t>(numeric_limits<int>::max()));
+                const auto min_dim = static_cast<int>(render_dimension_override::min_dimension);
+                const auto max_dim = tempest::max(min_dim, static_cast<int>(max_dim_limit));
+
+                auto width_value =
+                    static_cast<int>(tempest::clamp(override_cfg.width, render_dimension_override::min_dimension,
+                                                    static_cast<uint32_t>(max_dim)));
+                if (ImGui::DragInt("Width", &width_value, render_dimension_drag_speed, min_dim, max_dim))
+                {
+                    override_cfg.width = static_cast<uint32_t>(tempest::clamp(width_value, min_dim, max_dim));
+                    changed = true;
+                }
+
+                auto height_value =
+                    static_cast<int>(tempest::clamp(override_cfg.height, render_dimension_override::min_dimension,
+                                                    static_cast<uint32_t>(max_dim)));
+                if (ImGui::DragInt("Height", &height_value, render_dimension_drag_speed, min_dim, max_dim))
+                {
+                    override_cfg.height = static_cast<uint32_t>(tempest::clamp(height_value, min_dim, max_dim));
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                viewport->set_dimension_override(override_cfg);
+            }
+
+            const auto target =
+                compute_target_render_dimensions(viewport->get_viewport_size(), viewport->get_dimension_override());
+            ImGui::Text("Effective: %u x %u", target.x, target.y);
+
+            if (ImGui::Button("Reset to Viewport"))
+            {
+                viewport->reset_dimension_override();
+            }
+        }
     } // namespace
 
-    render_settings_window::render_settings_window(editor_engine_context& engine_ctx) : _engine_ctx{engine_ctx}
+    render_settings_window::render_settings_window(editor_engine_context& engine_ctx, viewport_window* viewport)
+        : _engine_ctx{engine_ctx}, _viewport{viewport}
     {
     }
 
@@ -397,6 +473,7 @@ namespace tempest::editor
                     renderer.set_indirect_lighting_settings(indirect);
                 }
 
+                draw_render_dimensions_section(_viewport, renderer);
                 draw_shadows_and_clustering_section(renderer);
                 draw_tonemapping_section(renderer);
             }

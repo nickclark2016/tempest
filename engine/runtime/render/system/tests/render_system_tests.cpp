@@ -9671,4 +9671,91 @@ namespace tempest::render_system::tests
 
         dev->wait_idle();
     }
+
+    /// @brief Reproduces that renderer::render_frame with an active swapchain surface must honor
+    ///        renderer::resize() dimensions for 3D scene rendering (cluster grid and render targets)
+    ///        rather than overriding prepare_frame() with the OS swapchain dimensions.
+    TEST(render_system_tests, renderer_resize_overrides_swapchain_render_dimensions)
+    {
+        // Setup
+        auto fixture = create_test_device();
+        auto* const dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        auto sink = stdout_log_sink{};
+        auto log = logger{sink};
+
+        auto events = event::event_registry{};
+        auto types = ecs::component_type_registry{};
+        auto registry = ecs::archetype_registry{events, types};
+        auto meshes = core::mesh_registry{};
+        auto materials = core::material_registry{};
+        auto textures = core::texture_registry{};
+
+        constexpr uint32_t swapchain_width = 1280U;
+        constexpr uint32_t swapchain_height = 720U;
+        constexpr uint32_t override_width = 640U;
+        constexpr uint32_t override_height = 360U;
+
+        auto builder = renderer::builder{};
+        builder.set_config(renderer_config{
+            .render_width = swapchain_width,
+            .render_height = swapchain_height,
+        });
+        builder.set_inputs(renderer_inputs{
+            .entity_registry = &registry,
+            .meshes = &meshes,
+            .textures = &textures,
+            .materials = &materials,
+            .asset_db = &fixture.asset_db,
+        });
+
+        auto test_renderer = builder.build(*dev, log);
+        ASSERT_NE(test_renderer, nullptr);
+
+        auto win_mgr = window_manager{};
+        const auto test_win = win_mgr.create_window({
+            .width = swapchain_width,
+            .height = swapchain_height,
+            .title = "Resize Override Reproduction Test",
+            .resizable = true,
+        });
+        ASSERT_TRUE(test_win.is_valid());
+
+        const auto raw_res = dev->create_raw_surface(win_mgr.get_native_wsi_handle(test_win));
+        ASSERT_TRUE(raw_res.has_value());
+        const auto raw_surf = raw_res.value();
+
+        test_renderer->register_surface(test_win, raw_surf, swapchain_width, swapchain_height);
+
+        const auto dummy_ui = [](rhi::command_list&, uint32_t, uint32_t) -> void {};
+
+        // Act: Override render dimensions to half the swapchain resolution and render a frame
+        test_renderer->resize(override_width, override_height);
+        const auto render_result = test_renderer->render_frame(test_win, nullopt, dummy_ui);
+        ASSERT_TRUE(render_result.has_value());
+
+        // Assert: Cluster bounds buffer and tonemapped target reflect the overridden dimensions, not 1280x720
+        const auto expected_grid = compute_cluster_grid_dimensions(override_width, override_height);
+        const auto expected_cluster_count = static_cast<size_t>(expected_grid.x) * expected_grid.y * expected_grid.z;
+        const auto expected_cluster_bytes = expected_cluster_count * sizeof(cluster_bounds);
+
+        const auto cluster_buf_id = test_renderer->get_cluster_bounds_buffer();
+        const auto* const cluster_alloc =
+            test_renderer->get_render_graph().get_allocator().get_buffer(cluster_buf_id.id);
+        ASSERT_NE(cluster_alloc, nullptr);
+        EXPECT_EQ(cluster_alloc->size, expected_cluster_bytes);
+
+        const auto tonemap_tex_id = test_renderer->get_tonemapped_color_texture();
+        const auto* const tonemap_alloc =
+            test_renderer->get_render_graph().get_allocator().get_texture(tonemap_tex_id.id);
+        ASSERT_NE(tonemap_alloc, nullptr);
+        EXPECT_EQ(tonemap_alloc->size.width, override_width);
+        EXPECT_EQ(tonemap_alloc->size.height, override_height);
+
+        // Teardown
+        test_renderer->unregister_surface(test_win);
+        dev->destroy_raw_surface(raw_surf);
+        win_mgr.destroy_window(test_win);
+    }
 } // namespace tempest::render_system::tests

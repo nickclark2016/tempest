@@ -424,7 +424,7 @@ namespace tempest::editor
           _project_view{register_window(make_unique<project_view_window>(
               ctx.get_scene_manager(), _selection, ctx.get_scene_manager().get_asset_database(),
               &_history, &ctx.get_entities(), ctx.get_scene_manager().get_reverse_dependency_index()))},
-          _render_settings_view{register_window(make_unique<render_settings_window>(ctx))}
+          _render_settings_view{register_window(make_unique<render_settings_window>(ctx, _viewport_view))}
     {
         ctx.set_ui_context(&ui_ctx);
         _selection.attach_event_registry(ctx.get_events());

@@ -3,6 +3,7 @@
 
 #include <tempest/checked.hpp>
 #include <tempest/archetype.hpp>
+#include <tempest/int.hpp>
 #include <tempest/memory.hpp>
 #include <tempest/payloads/asset_payload.hpp>
 #include <tempest/render_system/renderer.hpp>
@@ -76,6 +77,42 @@ namespace tempest::editor
         return !(lhs == rhs);
     }
 
+    /// @brief Resolution override modes controlling how viewport dimensions map to renderer targets.
+    enum class render_dimension_mode : uint8_t
+    {
+        auto_viewport = 0,
+        scale = 1,
+        absolute = 2,
+    };
+
+    /// @brief Configuration for overriding the viewport's internal render target dimensions.
+    struct render_dimension_override
+    {
+        static constexpr render_dimension_mode default_mode = render_dimension_mode::auto_viewport;
+        static constexpr float default_scale = 1.0F;
+        static constexpr uint32_t default_width = 1920U;
+        static constexpr uint32_t default_height = 1080U;
+        static constexpr float min_scale = 0.1F;
+        static constexpr float max_scale = 4.0F;
+        static constexpr uint32_t min_dimension = 1U;
+        static constexpr uint32_t max_dimension = 16384U;
+
+        render_dimension_mode mode = default_mode;
+        float scale = default_scale;
+        uint32_t width = default_width;
+        uint32_t height = default_height;
+
+        auto operator==(const render_dimension_override&) const noexcept -> bool = default;
+    };
+
+    /// @brief Computes target render dimensions from the current viewport size and override configuration.
+    /// @param viewport_size Current viewport content region size in pixels.
+    /// @param override_cfg Render dimension override configuration.
+    /// @return Target render dimensions in pixels, clamped to valid bounds (or {0, 0} when collapsed in viewport-relative modes).
+    [[nodiscard]] TEMPEST_EDITOR_API auto compute_target_render_dimensions(
+        math::vec2<uint32_t> viewport_size, const render_dimension_override& override_cfg) noexcept
+        -> math::vec2<uint32_t>;
+
     class TEMPEST_EDITOR_API viewport_window final : public editor_window
     {
       public:
@@ -83,6 +120,8 @@ namespace tempest::editor
         static constexpr scene::prefab_cache* default_prefab_cache = nullptr;
         static constexpr assets::asset_database* default_asset_database = nullptr;
         static constexpr math::uint2 default_viewport_size = {0, 0};
+        static constexpr math::uint2 default_render_size = {0, 0};
+        static constexpr render_dimension_override default_dimension_override = {};
         static constexpr bool default_open = true;
 
         /// @brief Constructs a new viewport window managing 3D scene rendering, fly navigation, and asset drops.
@@ -110,6 +149,37 @@ namespace tempest::editor
         /// @return Aspect ratio as floating-point value, or 1.0f if height is zero or uninitialized.
         /// @post Underlying viewport dimensions remain unchanged.
         [[nodiscard]] auto aspect_ratio() const -> float;
+
+        /// @brief Returns the active render dimension override configuration.
+        /// @return Const reference to the current render dimension override.
+        [[nodiscard]] auto get_dimension_override() const noexcept -> const render_dimension_override&
+        {
+            return _dimension_override;
+        }
+
+        /// @brief Updates the render dimension override configuration.
+        /// @param cfg New render dimension override configuration to apply.
+        auto set_dimension_override(const render_dimension_override& cfg) noexcept -> void
+        {
+            _dimension_override = cfg;
+        }
+
+        /// @brief Resets the render dimension override to auto-viewport mode and snaps absolute dimensions to the viewport.
+        auto reset_dimension_override() noexcept -> void;
+
+        /// @brief Returns the most recently observed non-zero viewport content region size in pixels.
+        /// @return Viewport size in pixels.
+        [[nodiscard]] auto get_viewport_size() const noexcept -> math::vec2<uint32_t>
+        {
+            return _viewport_size;
+        }
+
+        /// @brief Returns the most recently requested renderer target size in pixels.
+        /// @return Last render target size sent to renderer::resize().
+        [[nodiscard]] auto get_render_size() const noexcept -> math::vec2<uint32_t>
+        {
+            return _render_size;
+        }
 
         [[nodiscard]] auto is_mode_supported([[maybe_unused]] simulation_state state) const noexcept -> bool override
         {
@@ -154,6 +224,8 @@ namespace tempest::editor
         unique_ptr<scene::prefab_cache> _owned_prefab_cache;
         assets::asset_database* _asset_db = default_asset_database;
         math::uint2 _viewport_size = default_viewport_size;
+        math::uint2 _render_size = default_render_size;
+        render_dimension_override _dimension_override = default_dimension_override;
         bool _open = default_open;
 
         [[nodiscard]] auto _resolve_prefab_cache() noexcept -> scene::prefab_cache*;

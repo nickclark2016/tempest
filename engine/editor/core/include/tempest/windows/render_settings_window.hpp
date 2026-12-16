@@ -11,6 +11,8 @@
 
 namespace tempest::editor
 {
+    class viewport_window;
+
     /// @brief Quality preset levels for indirect lighting algorithms.
     enum class quality_preset : uint8_t
     {
@@ -49,10 +51,13 @@ namespace tempest::editor
     {
       public:
         static constexpr bool default_open = false;
+        static constexpr viewport_window* default_viewport = nullptr;
 
         /// @brief Constructs a render settings window bound to the editor engine context.
         /// @param engine_ctx Reference to the active editor engine context.
-        explicit render_settings_window(editor_engine_context& engine_ctx);
+        /// @param viewport Optional non-owning pointer to the viewport window for render dimension controls.
+        explicit render_settings_window(editor_engine_context& engine_ctx,
+                                        viewport_window* viewport = default_viewport);
         ~render_settings_window() override = default;
 
         render_settings_window(const render_settings_window&) = delete;
@@ -93,6 +98,7 @@ namespace tempest::editor
 
       private:
         non_null<editor_engine_context> _engine_ctx;
+        viewport_window* _viewport = default_viewport;
         bool _open = default_open;
         render_system::gtao_settings _cached_gtao = render_system::medium_gtao_settings;
         render_system::ssil_settings _cached_ssil = render_system::low_ssil_settings;

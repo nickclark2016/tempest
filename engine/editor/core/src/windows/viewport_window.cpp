@@ -606,12 +606,17 @@ namespace tempest::editor
                 const auto new_width = static_cast<uint32_t>(tempest::max(0.0F, content_size.x));
                 const auto new_height = static_cast<uint32_t>(tempest::max(0.0F, content_size.y));
 
-                if ((new_width != _viewport_size.x || new_height != _viewport_size.y) && new_width > 0 &&
-                    new_height > 0)
+                if (new_width > 0 && new_height > 0)
                 {
                     _viewport_size.x = new_width;
                     _viewport_size.y = new_height;
-                    renderer.resize(new_width, new_height);
+                }
+
+                const auto target_size = compute_target_render_dimensions(_viewport_size, _dimension_override);
+                if (target_size.x > 0 && target_size.y > 0 && target_size != _render_size)
+                {
+                    _render_size = target_size;
+                    renderer.resize(target_size.x, target_size.y);
                 }
 
                 auto rg_tex_id = renderer.get_tonemapped_color_texture();
@@ -713,6 +718,74 @@ namespace tempest::editor
         ImGui::End();
 
         ImGui::PopStyleVar(1);
+    }
+
+    auto compute_target_render_dimensions(math::vec2<uint32_t> viewport_size,
+                                          const render_dimension_override& override_cfg) noexcept
+        -> math::vec2<uint32_t>
+    {
+        switch (override_cfg.mode)
+        {
+        case render_dimension_mode::auto_viewport:
+            if (viewport_size.x == 0U || viewport_size.y == 0U)
+            {
+                return math::vec2<uint32_t>{0U, 0U};
+            }
+            return math::vec2<uint32_t>{
+                tempest::clamp(viewport_size.x, render_dimension_override::min_dimension,
+                               render_dimension_override::max_dimension),
+                tempest::clamp(viewport_size.y, render_dimension_override::min_dimension,
+                               render_dimension_override::max_dimension),
+            };
+        case render_dimension_mode::scale:
+        {
+            if (viewport_size.x == 0U || viewport_size.y == 0U)
+            {
+                return math::vec2<uint32_t>{0U, 0U};
+            }
+
+            const auto raw_scale =
+                math::is_finite(override_cfg.scale) ? override_cfg.scale : render_dimension_override::default_scale;
+            const auto clamped_scale =
+                tempest::clamp(raw_scale, render_dimension_override::min_scale, render_dimension_override::max_scale);
+            const auto min_dim_f = static_cast<float>(render_dimension_override::min_dimension);
+            const auto max_dim_f = static_cast<float>(render_dimension_override::max_dimension);
+            const auto scaled_width =
+                tempest::clamp(math::round(static_cast<float>(viewport_size.x) * clamped_scale), min_dim_f, max_dim_f);
+            const auto scaled_height =
+                tempest::clamp(math::round(static_cast<float>(viewport_size.y) * clamped_scale), min_dim_f, max_dim_f);
+
+            return math::vec2<uint32_t>{
+                static_cast<uint32_t>(scaled_width),
+                static_cast<uint32_t>(scaled_height),
+            };
+        }
+        case render_dimension_mode::absolute:
+            return math::vec2<uint32_t>{
+                tempest::clamp(override_cfg.width, render_dimension_override::min_dimension,
+                               render_dimension_override::max_dimension),
+                tempest::clamp(override_cfg.height, render_dimension_override::min_dimension,
+                               render_dimension_override::max_dimension),
+            };
+        }
+
+        return math::vec2<uint32_t>{0U, 0U};
+    }
+
+    auto viewport_window::reset_dimension_override() noexcept -> void
+    {
+        _dimension_override.mode = render_dimension_override::default_mode;
+        _dimension_override.scale = render_dimension_override::default_scale;
+        if (_viewport_size.x > 0U && _viewport_size.y > 0U)
+        {
+            _dimension_override.width = _viewport_size.x;
+            _dimension_override.height = _viewport_size.y;
+        }
+        else
+        {
+            _dimension_override.width = render_dimension_override::default_width;
+            _dimension_override.height = render_dimension_override::default_height;
+        }
     }
 
     auto viewport_window::aspect_ratio() const -> float

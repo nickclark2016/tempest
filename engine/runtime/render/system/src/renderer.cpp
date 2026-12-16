@@ -2439,8 +2439,9 @@ namespace tempest::render_system
             return {};
         }
 
-        auto w = ((surf != nullptr) && surf->render_surface) ? surf->render_surface->get_width() : _cfg.render_width;
-        auto h = ((surf != nullptr) && surf->render_surface) ? surf->render_surface->get_height() : _cfg.render_height;
+        const auto use_surface_dimensions = !ui_callback && (surf != nullptr) && surf->render_surface;
+        auto w = use_surface_dimensions ? surf->render_surface->get_width() : _cfg.render_width;
+        auto h = use_surface_dimensions ? surf->render_surface->get_height() : _cfg.render_height;
 
         prepare_frame(w, h, nullopt, nullopt, tempest::move(camera_override), tempest::move(ui_callback));
 

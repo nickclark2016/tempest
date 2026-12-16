@@ -1356,4 +1356,159 @@ namespace tempest::editor::tests
         EXPECT_FLOAT_EQ(final_tonemap.exposure, 1.25F);
         EXPECT_EQ(final_tonemap.operator_type, render_system::tonemap_operator::none);
     }
+
+    /// @brief Verifies compute_target_render_dimensions across auto_viewport, scale (including
+    /// rounding and min/max clamping), absolute (custom and clamped bounds), and zero viewport sizes.
+    TEST(editor_window_test, compute_target_render_dimensions_modes_and_clamping)
+    {
+        // Setup
+        const auto viewport_size = math::vec2<uint32_t>{1280U, 720U};
+        const auto collapsed_viewport = math::vec2<uint32_t>{0U, 0U};
+
+        // Act & Assert: auto_viewport mode
+        const auto auto_cfg = render_dimension_override{};
+        EXPECT_EQ(compute_target_render_dimensions(viewport_size, auto_cfg), viewport_size);
+        EXPECT_EQ(compute_target_render_dimensions(collapsed_viewport, auto_cfg), collapsed_viewport);
+
+        // Act & Assert: scale mode (downscale, upscale, and out-of-range clamping)
+        const auto half_scale_cfg = render_dimension_override{
+            .mode = render_dimension_mode::scale,
+            .scale = 0.5F,
+        };
+        EXPECT_EQ(compute_target_render_dimensions(viewport_size, half_scale_cfg), (math::vec2<uint32_t>{640U, 360U}));
+
+        const auto upscale_cfg = render_dimension_override{
+            .mode = render_dimension_mode::scale,
+            .scale = 1.5F,
+        };
+        EXPECT_EQ(compute_target_render_dimensions(viewport_size, upscale_cfg), (math::vec2<uint32_t>{1920U, 1080U}));
+
+        const auto below_min_scale_cfg = render_dimension_override{
+            .mode = render_dimension_mode::scale,
+            .scale = 0.01F,
+        };
+        EXPECT_EQ(compute_target_render_dimensions(viewport_size, below_min_scale_cfg),
+                  (math::vec2<uint32_t>{128U, 72U}));
+
+        const auto above_max_scale_cfg = render_dimension_override{
+            .mode = render_dimension_mode::scale,
+            .scale = 10.0F,
+        };
+        EXPECT_EQ(compute_target_render_dimensions(viewport_size, above_max_scale_cfg),
+                  (math::vec2<uint32_t>{5120U, 2880U}));
+
+        const auto tiny_viewport = math::vec2<uint32_t>{2U, 2U};
+        EXPECT_EQ(compute_target_render_dimensions(tiny_viewport, below_min_scale_cfg),
+                  (math::vec2<uint32_t>{render_dimension_override::min_dimension,
+                                        render_dimension_override::min_dimension}));
+
+        EXPECT_EQ(compute_target_render_dimensions(collapsed_viewport, half_scale_cfg), collapsed_viewport);
+
+        // Act & Assert: absolute mode (custom dimensions, clamping, and collapsed viewport)
+        const auto absolute_cfg = render_dimension_override{
+            .mode = render_dimension_mode::absolute,
+            .width = 2560U,
+            .height = 1440U,
+        };
+        EXPECT_EQ(compute_target_render_dimensions(viewport_size, absolute_cfg), (math::vec2<uint32_t>{2560U, 1440U}));
+        EXPECT_EQ(compute_target_render_dimensions(collapsed_viewport, absolute_cfg),
+                  (math::vec2<uint32_t>{2560U, 1440U}));
+
+        const auto clamped_low_absolute_cfg = render_dimension_override{
+            .mode = render_dimension_mode::absolute,
+            .width = 0U,
+            .height = 0U,
+        };
+        EXPECT_EQ(compute_target_render_dimensions(viewport_size, clamped_low_absolute_cfg),
+                  (math::vec2<uint32_t>{render_dimension_override::min_dimension,
+                                        render_dimension_override::min_dimension}));
+
+        const auto clamped_high_absolute_cfg = render_dimension_override{
+            .mode = render_dimension_mode::absolute,
+            .width = 99999U,
+            .height = 99999U,
+        };
+        EXPECT_EQ(compute_target_render_dimensions(viewport_size, clamped_high_absolute_cfg),
+                  (math::vec2<uint32_t>{render_dimension_override::max_dimension,
+                                        render_dimension_override::max_dimension}));
+    }
+
+    /// @brief Verifies viewport_window dimension override getters, setters, reset behavior,
+    /// and clean drawing of render_settings_window across all three render dimension modes.
+    TEST(editor_window_test, viewport_dimension_override_and_render_settings_draw)
+    {
+        // Setup
+        auto engine_ctx = editor_engine_context{};
+        const auto desc = window_desc{
+            .width = 1280,
+            .height = 720,
+            .title = "Render Dimensions Override Test",
+            .fullscreen = false,
+            .resizable = true,
+        };
+
+        const auto reg_info = engine_ctx.register_window(desc);
+        ASSERT_TRUE(reg_info.handle.is_valid());
+
+        auto ui_ctx = ui_context(engine_ctx.get_window_manager(), reg_info.handle, engine_ctx.get_device(),
+                                 engine_ctx.get_assets(), rhi::data_format::rgba8_unorm, 2);
+
+        auto viewport = viewport_window{engine_ctx};
+        auto settings_window = render_settings_window{engine_ctx, &viewport};
+        settings_window.set_open(true);
+
+        // Assert initial defaults
+        EXPECT_EQ(viewport.get_dimension_override(), render_dimension_override{});
+        EXPECT_EQ(viewport.get_viewport_size(), (math::vec2<uint32_t>{0U, 0U}));
+        EXPECT_EQ(viewport.get_render_size(), (math::vec2<uint32_t>{0U, 0U}));
+
+        // Act: cycle through auto_viewport, scale, and absolute modes and draw settings window
+        const auto mode_configs = array<render_dimension_override, 3>{
+            render_dimension_override{
+                .mode = render_dimension_mode::auto_viewport,
+                .scale = 1.0F,
+                .width = 1920U,
+                .height = 1080U,
+            },
+            render_dimension_override{
+                .mode = render_dimension_mode::scale,
+                .scale = 0.75F,
+                .width = 1920U,
+                .height = 1080U,
+            },
+            render_dimension_override{
+                .mode = render_dimension_mode::absolute,
+                .scale = 0.75F,
+                .width = 1600U,
+                .height = 900U,
+            },
+        };
+
+        for (const auto& cfg : mode_configs)
+        {
+            viewport.set_dimension_override(cfg);
+            EXPECT_EQ(viewport.get_dimension_override(), cfg);
+
+            ui_ctx.begin_ui_commands();
+            EXPECT_NO_THROW(settings_window.draw());
+            ui_ctx.finish_ui_commands();
+        }
+
+        // Act: reset override back to defaults
+        viewport.reset_dimension_override();
+
+        // Assert: reset restores auto_viewport and default scale
+        const auto reset_cfg = viewport.get_dimension_override();
+        EXPECT_EQ(reset_cfg.mode, render_dimension_mode::auto_viewport);
+        EXPECT_FLOAT_EQ(reset_cfg.scale, render_dimension_override::default_scale);
+        EXPECT_EQ(reset_cfg.width, render_dimension_override::default_width);
+        EXPECT_EQ(reset_cfg.height, render_dimension_override::default_height);
+
+        // Act & Assert: settings window without viewport pointer also draws cleanly
+        auto standalone_settings = render_settings_window{engine_ctx};
+        standalone_settings.set_open(true);
+        ui_ctx.begin_ui_commands();
+        EXPECT_NO_THROW(standalone_settings.draw());
+        ui_ctx.finish_ui_commands();
+    }
 } // namespace tempest::editor::tests
