@@ -623,7 +623,15 @@ namespace tempest::editor
                 const auto* alloc = renderer.get_render_graph().get_allocator().get_texture(rg_tex_id.id);
                 if (alloc && alloc->sampled_descriptor.index != ~0U && _viewport_size.x > 0 && _viewport_size.y > 0)
                 {
-                    ui::image(alloc->sampled_descriptor, _viewport_size.x, _viewport_size.y);
+                    const auto fit = compute_aspect_fit_rect(
+                        _viewport_size, math::vec2<uint32_t>{alloc->size.width, alloc->size.height});
+                    if (fit.size.x > 0.0F && fit.size.y > 0.0F)
+                    {
+                        const auto cursor_pos = ImGui::GetCursorPos();
+                        ImGui::SetCursorPos(ImVec2(cursor_pos.x + fit.offset.x, cursor_pos.y + fit.offset.y));
+                        ui::image(alloc->sampled_descriptor, static_cast<uint32_t>(math::round(fit.size.x)),
+                                  static_cast<uint32_t>(math::round(fit.size.y)));
+                    }
                 }
 
                 const auto child_pos = ImGui::GetWindowPos();
@@ -772,6 +780,37 @@ namespace tempest::editor
         return math::vec2<uint32_t>{0U, 0U};
     }
 
+    auto compute_aspect_fit_rect(math::vec2<uint32_t> avail_size, math::vec2<uint32_t> render_size) noexcept
+        -> aspect_fit_rect
+    {
+        if (avail_size.x == 0U || avail_size.y == 0U || render_size.x == 0U || render_size.y == 0U)
+        {
+            return aspect_fit_rect{};
+        }
+
+        constexpr auto min_fitted_extent = 1.0F;
+        constexpr auto half_factor = 0.5F;
+
+        const auto avail_width = static_cast<float>(avail_size.x);
+        const auto avail_height = static_cast<float>(avail_size.y);
+        const auto render_width = static_cast<float>(render_size.x);
+        const auto render_height = static_cast<float>(render_size.y);
+
+        const auto scale = tempest::min(avail_width / render_width, avail_height / render_height);
+        const auto fitted_width = tempest::clamp(render_width * scale, min_fitted_extent, avail_width);
+        const auto fitted_height = tempest::clamp(render_height * scale, min_fitted_extent, avail_height);
+
+        const auto offset_x =
+            tempest::max(aspect_fit_rect::default_offset, (avail_width - fitted_width) * half_factor);
+        const auto offset_y =
+            tempest::max(aspect_fit_rect::default_offset, (avail_height - fitted_height) * half_factor);
+
+        return aspect_fit_rect{
+            .offset = math::vec2<float>{offset_x, offset_y},
+            .size = math::vec2<float>{fitted_width, fitted_height},
+        };
+    }
+
     auto viewport_window::reset_dimension_override() noexcept -> void
     {
         _dimension_override.mode = render_dimension_override::default_mode;
@@ -790,6 +829,10 @@ namespace tempest::editor
 
     auto viewport_window::aspect_ratio() const -> float
     {
+        if (_render_size.x > 0U && _render_size.y > 0U)
+        {
+            return static_cast<float>(_render_size.x) / static_cast<float>(_render_size.y);
+        }
         return _viewport_size.y > 0 ? static_cast<float>(_viewport_size.x) / static_cast<float>(_viewport_size.y)
                                     : 1.0F;
     }

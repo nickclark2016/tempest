@@ -113,6 +113,26 @@ namespace tempest::editor
         math::vec2<uint32_t> viewport_size, const render_dimension_override& override_cfg) noexcept
         -> math::vec2<uint32_t>;
 
+    /// @brief Letterboxed or pillarboxed rectangle for presenting a rendered image within a viewport.
+    struct aspect_fit_rect
+    {
+        static constexpr float default_offset = 0.0F;
+        static constexpr float default_size = 0.0F;
+
+        math::vec2<float> offset = {default_offset, default_offset};
+        math::vec2<float> size = {default_size, default_size};
+
+        auto operator==(const aspect_fit_rect&) const noexcept -> bool = default;
+    };
+
+    /// @brief Computes an aspect-preserving offset and size to fit a render target inside a viewport.
+    /// @param avail_size Available viewport content region size in pixels.
+    /// @param render_size Rendered image dimensions in pixels.
+    /// @return Fitted rectangle with centered offset and scaled size, or zeroed rect if either extent is zero.
+    [[nodiscard]] TEMPEST_EDITOR_API auto compute_aspect_fit_rect(math::vec2<uint32_t> avail_size,
+                                                                  math::vec2<uint32_t> render_size) noexcept
+        -> aspect_fit_rect;
+
     class TEMPEST_EDITOR_API viewport_window final : public editor_window
     {
       public:

@@ -1511,4 +1511,106 @@ namespace tempest::editor::tests
         EXPECT_NO_THROW(standalone_settings.draw());
         ui_ctx.finish_ui_commands();
     }
+
+    /// @brief Verifies compute_aspect_fit_rect fills the available region with zero offset when
+    /// render and viewport aspect ratios match (1x, 0.5x, and 2x scales).
+    TEST(editor_window_test, viewport_aspect_fit_equal_aspect_ratios)
+    {
+        // Setup
+        constexpr auto float_epsilon = 1e-3F;
+        const auto avail_size = math::vec2<uint32_t>{1280U, 720U};
+        const auto same_size = math::vec2<uint32_t>{1280U, 720U};
+        const auto half_size = math::vec2<uint32_t>{640U, 360U};
+        const auto double_size = math::vec2<uint32_t>{2560U, 1440U};
+
+        // Act
+        const auto fit_same = compute_aspect_fit_rect(avail_size, same_size);
+        const auto fit_half = compute_aspect_fit_rect(avail_size, half_size);
+        const auto fit_double = compute_aspect_fit_rect(avail_size, double_size);
+
+        // Assert
+        const auto render_sizes = array<aspect_fit_rect, 3>{fit_same, fit_half, fit_double};
+        for (const auto& fit : render_sizes)
+        {
+            EXPECT_NEAR(fit.offset.x, 0.0F, float_epsilon);
+            EXPECT_NEAR(fit.offset.y, 0.0F, float_epsilon);
+            EXPECT_NEAR(fit.size.x, static_cast<float>(avail_size.x), float_epsilon);
+            EXPECT_NEAR(fit.size.y, static_cast<float>(avail_size.y), float_epsilon);
+        }
+    }
+
+    /// @brief Verifies compute_aspect_fit_rect letterboxes vertically when render target is wider
+    /// than the available viewport region, and pillarboxes horizontally when taller.
+    TEST(editor_window_test, viewport_aspect_fit_letterbox_and_pillarbox)
+    {
+        // Setup
+        constexpr auto float_epsilon = 1e-3F;
+        const auto square_avail = math::vec2<uint32_t>{800U, 800U};
+        const auto wide_render = math::vec2<uint32_t>{1920U, 1080U};
+        const auto wide_avail = math::vec2<uint32_t>{1280U, 720U};
+        const auto tall_render = math::vec2<uint32_t>{1080U, 1920U};
+
+        // Act: Wider render in square viewport (letterbox)
+        const auto letterbox = compute_aspect_fit_rect(square_avail, wide_render);
+
+        // Assert: Horizontal fills, vertical is centered
+        EXPECT_NEAR(letterbox.offset.x, 0.0F, float_epsilon);
+        EXPECT_GT(letterbox.offset.y, 0.0F);
+        EXPECT_NEAR(letterbox.size.x, 800.0F, float_epsilon);
+        EXPECT_NEAR(letterbox.size.y, 450.0F, float_epsilon);
+        EXPECT_NEAR((letterbox.offset.y * 2.0F) + letterbox.size.y, 800.0F, float_epsilon);
+
+        // Act: Taller render in widescreen viewport (pillarbox)
+        const auto pillarbox = compute_aspect_fit_rect(wide_avail, tall_render);
+
+        // Assert: Vertical fills, horizontal is centered
+        EXPECT_NEAR(pillarbox.offset.y, 0.0F, float_epsilon);
+        EXPECT_GT(pillarbox.offset.x, 0.0F);
+        EXPECT_NEAR(pillarbox.size.x, 405.0F, float_epsilon);
+        EXPECT_NEAR(pillarbox.size.y, 720.0F, float_epsilon);
+        EXPECT_NEAR((pillarbox.offset.x * 2.0F) + pillarbox.size.x, 1280.0F, float_epsilon);
+    }
+
+    /// @brief Verifies compute_aspect_fit_rect returns zeroed rects for collapsed extents and
+    /// preserves non-overflowing bounds across extreme aspect ratios.
+    TEST(editor_window_test, viewport_aspect_fit_zero_and_bounds_invariants)
+    {
+        // Setup
+        const auto valid_size = math::vec2<uint32_t>{1280U, 720U};
+        const auto zero_both = math::vec2<uint32_t>{0U, 0U};
+        const auto zero_width = math::vec2<uint32_t>{0U, 720U};
+        const auto zero_height = math::vec2<uint32_t>{1280U, 0U};
+
+        // Act & Assert: Zeroed/collapsed edge cases
+        EXPECT_EQ(compute_aspect_fit_rect(zero_both, valid_size), aspect_fit_rect{});
+        EXPECT_EQ(compute_aspect_fit_rect(valid_size, zero_both), aspect_fit_rect{});
+        EXPECT_EQ(compute_aspect_fit_rect(zero_width, valid_size), aspect_fit_rect{});
+        EXPECT_EQ(compute_aspect_fit_rect(valid_size, zero_height), aspect_fit_rect{});
+
+        // Setup: Extreme aspect ratios to test clamping and bounds invariants
+        struct aspect_case
+        {
+            math::vec2<uint32_t> avail;
+            math::vec2<uint32_t> render;
+        };
+        const auto extreme_cases = array<aspect_case, 4>{
+            aspect_case{math::vec2<uint32_t>{1920U, 1080U}, math::vec2<uint32_t>{16384U, 1U}},
+            aspect_case{math::vec2<uint32_t>{1920U, 1080U}, math::vec2<uint32_t>{1U, 16384U}},
+            aspect_case{math::vec2<uint32_t>{1U, 1U}, math::vec2<uint32_t>{1920U, 1080U}},
+            aspect_case{math::vec2<uint32_t>{100U, 50U}, math::vec2<uint32_t>{333U, 777U}},
+        };
+
+        // Act & Assert: Offset >= 0, size >= 1, and offset + size <= avail_size
+        constexpr auto bounds_epsilon = 1e-4F;
+        for (const auto& test_case : extreme_cases)
+        {
+            const auto fit = compute_aspect_fit_rect(test_case.avail, test_case.render);
+            EXPECT_GE(fit.offset.x, 0.0F);
+            EXPECT_GE(fit.offset.y, 0.0F);
+            EXPECT_GE(fit.size.x, 1.0F);
+            EXPECT_GE(fit.size.y, 1.0F);
+            EXPECT_LE(fit.offset.x + fit.size.x, static_cast<float>(test_case.avail.x) + bounds_epsilon);
+            EXPECT_LE(fit.offset.y + fit.size.y, static_cast<float>(test_case.avail.y) + bounds_epsilon);
+        }
+    }
 } // namespace tempest::editor::tests
