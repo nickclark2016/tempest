@@ -39,7 +39,7 @@ namespace tempest::render_system
 
     TEMPEST_API auto add_transparency_gather_pass(
         render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
-        transparency_gather_inputs inputs,
+        transparency_gather_inputs inputs, rhi::data_format depth_format = rhi::data_format::depth32_float,
         enum_mask<rhi::pipeline_statistic_flags> pipeline_stats = rhi::pipeline_statistic_flags::none)
         -> const transparency_gather_pass_data&;
 } // namespace tempest::render_system

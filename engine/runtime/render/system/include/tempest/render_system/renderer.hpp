@@ -500,6 +500,24 @@ namespace tempest::render_system
             _cfg.tonemap = settings;
         }
 
+        void set_formats(rhi::data_format hdr_color_format, rhi::data_format depth_format,
+                         rhi::data_format tonemapped_color_format);
+
+        [[nodiscard]] auto get_hdr_color_format() const noexcept -> rhi::data_format
+        {
+            return _cfg.hdr_color_format;
+        }
+
+        [[nodiscard]] auto get_depth_format() const noexcept -> rhi::data_format
+        {
+            return _cfg.depth_format;
+        }
+
+        [[nodiscard]] auto get_tonemapped_color_format() const noexcept -> rhi::data_format
+        {
+            return _cfg.tonemapped_color_format;
+        }
+
         [[nodiscard]] auto get_tonemap_settings() const noexcept -> const tonemap_settings&
         {
             return _cfg.tonemap;

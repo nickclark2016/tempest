@@ -1,6 +1,7 @@
 #include <tempest/render_system/passes/tonemapping_pass.hpp>
 
 #include <tempest/array.hpp>
+#include <tempest/format.hpp>
 
 namespace tempest::render_system
 {
@@ -9,12 +10,14 @@ namespace tempest::render_system
                               rhi::data_format target_format, const tonemap_settings& settings,
                               enum_mask<rhi::pipeline_statistic_flags> pipeline_stats) -> const tonemapping_pass_data&
     {
-        auto pipe_h = shaders.find_graphics_pipeline("tonemap_pipeline");
+        const auto pipeline_key = tempest::format("tonemap_pipeline_c{}", static_cast<uint32_t>(target_format));
+        const auto pipeline_key_view = string_view{pipeline_key.data(), pipeline_key.size()};
+        auto pipe_h = shaders.find_graphics_pipeline(pipeline_key_view);
         if (!pipe_h.has_value())
         {
-            auto vs = shaders.register_shader_module("tonemap.vert.spv", rhi::shader_stage::vertex, "VSMain");
-            auto fs = shaders.register_shader_module("tonemap.frag.spv", rhi::shader_stage::fragment, "FSMain");
-            auto stages = array{vs, fs};
+            auto vert_shader = shaders.register_shader_module("tonemap.vert.spv", rhi::shader_stage::vertex, "VSMain");
+            auto frag_shader = shaders.register_shader_module("tonemap.frag.spv", rhi::shader_stage::fragment, "FSMain");
+            auto stages = array{vert_shader, frag_shader};
             auto color_formats = array{target_format};
 
             auto tmpl = graphics_pipeline_template{
@@ -33,7 +36,7 @@ namespace tempest::render_system
                         .depth_write_enable = false,
                     },
             };
-            pipe_h = shaders.register_graphics_pipeline("tonemap_pipeline", tmpl);
+            pipe_h = shaders.register_graphics_pipeline(pipeline_key_view, tmpl);
         }
 
         const auto pipe = *pipe_h;

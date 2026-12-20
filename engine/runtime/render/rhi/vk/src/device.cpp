@@ -1226,7 +1226,22 @@ namespace tempest::rhi::vk
 
         const auto& tex = *tex_opt;
         auto view_format = desc.override_format.has_value() ? as_vulkan(*desc.override_format) : tex.format;
-        auto aspect_flags = infer_aspect_flags(view_format);
+        auto aspect_flags = VkImageAspectFlags{0};
+        switch (desc.aspect)
+        {
+        case texture_aspect::all:
+            aspect_flags = infer_aspect_flags(view_format);
+            break;
+        case texture_aspect::color:
+            aspect_flags = VK_IMAGE_ASPECT_COLOR_BIT;
+            break;
+        case texture_aspect::depth:
+            aspect_flags = VK_IMAGE_ASPECT_DEPTH_BIT;
+            break;
+        case texture_aspect::stencil:
+            aspect_flags = VK_IMAGE_ASPECT_STENCIL_BIT;
+            break;
+        }
 
         auto view_type = VK_IMAGE_VIEW_TYPE_2D;
         if (tex.depth > 1)

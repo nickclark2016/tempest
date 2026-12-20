@@ -230,6 +230,11 @@ namespace tempest::rhi
                format == data_format::depth32_float || format == data_format::depth32_float_stencil8;
     }
 
+    constexpr auto is_depth_stencil_format(data_format format) noexcept -> bool
+    {
+        return format == data_format::depth24_unorm_stencil8 || format == data_format::depth32_float_stencil8;
+    }
+
     enum class buffer_usage : uint8_t
     {
         none = 0,
@@ -275,6 +280,14 @@ namespace tempest::rhi
         cstring_view name;
     };
 
+    enum class texture_aspect : uint8_t
+    {
+        all = 0,
+        color = 1,
+        depth = 2,
+        stencil = 3,
+    };
+
     struct texture_view_desc
     {
         optional<data_format> override_format = nullopt;
@@ -282,6 +295,7 @@ namespace tempest::rhi
         uint32_t mip_level_count = ~0U;
         uint32_t base_array_layer = 0;
         uint32_t array_layer_count = ~0U;
+        texture_aspect aspect = texture_aspect::all;
     };
 
     enum class filter_mode : uint8_t

@@ -1613,4 +1613,67 @@ namespace tempest::editor::tests
             EXPECT_LE(fit.offset.y + fit.size.y, static_cast<float>(test_case.avail.y) + bounds_epsilon);
         }
     }
+
+    /// @brief Verifies render_settings_window::draw executes cleanly with non-default target
+    /// formats configured on the renderer.
+    TEST(editor_window_test, render_settings_window_draws_with_non_default_target_formats)
+    {
+        // Setup
+        auto engine_ctx = editor_engine_context{};
+        const auto desc = window_desc{
+            .width = 1280,
+            .height = 720,
+            .title = "Render Settings Target Formats Test",
+            .fullscreen = false,
+            .resizable = true,
+        };
+
+        const auto reg_info = engine_ctx.register_window(desc);
+        ASSERT_TRUE(reg_info.handle.is_valid());
+
+        auto ui_ctx = ui_context(engine_ctx.get_window_manager(), reg_info.handle, engine_ctx.get_device(),
+                                 engine_ctx.get_assets(), rhi::data_format::rgba8_unorm, 2);
+        auto ed_ctx = editor_context(engine_ctx, reg_info.handle, ui_ctx);
+
+        auto* const settings_window = ed_ctx.get_render_settings_window();
+        ASSERT_NE(settings_window, nullptr);
+        settings_window->set_open(true);
+
+        auto& renderer = engine_ctx.get_renderer();
+        struct format_combo_case
+        {
+            rhi::data_format hdr_color = rhi::data_format::rgba16_float;
+            rhi::data_format depth = rhi::data_format::depth32_float;
+            rhi::data_format tonemapped = rhi::data_format::rgba8_srgb;
+        };
+
+        const auto format_cases = array<format_combo_case, 2>{
+            format_combo_case{
+                .hdr_color = rhi::data_format::rgba32_float,
+                .depth = rhi::data_format::depth32_float_stencil8,
+                .tonemapped = rhi::data_format::rgba8_unorm,
+            },
+            format_combo_case{
+                .hdr_color = rhi::data_format::rgba16_float,
+                .depth = rhi::data_format::depth24_unorm_stencil8,
+                .tonemapped = rhi::data_format::bgra8_srgb,
+            },
+        };
+
+        // Act
+        for (const auto& format_case : format_cases)
+        {
+            renderer.set_formats(format_case.hdr_color, format_case.depth, format_case.tonemapped);
+
+            ui_ctx.begin_ui_commands();
+            EXPECT_NO_THROW(settings_window->draw());
+            ui_ctx.finish_ui_commands();
+        }
+
+        // Assert
+        EXPECT_TRUE(settings_window->is_open());
+        EXPECT_EQ(renderer.get_hdr_color_format(), rhi::data_format::rgba16_float);
+        EXPECT_EQ(renderer.get_depth_format(), rhi::data_format::depth24_unorm_stencil8);
+        EXPECT_EQ(renderer.get_tonemapped_color_format(), rhi::data_format::bgra8_srgb);
+    }
 } // namespace tempest::editor::tests

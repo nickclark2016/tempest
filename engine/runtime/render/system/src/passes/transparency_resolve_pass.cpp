@@ -1,6 +1,7 @@
 #include <tempest/render_system/passes/transparency_resolve_pass.hpp>
 
 #include <tempest/array.hpp>
+#include <tempest/format.hpp>
 
 namespace tempest::render_system
 {
@@ -23,11 +24,16 @@ namespace tempest::render_system
     } // namespace
 
     auto add_transparency_resolve_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
-                                       transparency_resolve_inputs inputs,
+                                       transparency_resolve_inputs inputs, rhi::data_format color_format,
+                                       rhi::data_format depth_format,
                                        enum_mask<rhi::pipeline_statistic_flags> pipeline_stats)
         -> const transparency_resolve_pass_data&
     {
-        auto pipe_h = shaders.find_graphics_pipeline("pbr_oit_resolve_pipeline");
+        const auto pipeline_key = tempest::format("pbr_oit_resolve_pipeline_c{}_d{}",
+                                                  static_cast<uint32_t>(color_format),
+                                                  static_cast<uint32_t>(depth_format));
+        const auto pipeline_key_view = string_view{pipeline_key.data(), pipeline_key.size()};
+        auto pipe_h = shaders.find_graphics_pipeline(pipeline_key_view);
         if (!pipe_h.has_value())
         {
             auto vert_shader =
@@ -38,7 +44,7 @@ namespace tempest::render_system
                 vert_shader,
                 frag_shader,
             };
-            auto color_formats = array{rhi::data_format::rgba16_float};
+            auto color_formats = array{color_format};
             auto blend_states = array{
                 rhi::attachment_blend_state{
                     .blend_enable = true,
@@ -52,7 +58,7 @@ namespace tempest::render_system
             auto tmpl = graphics_pipeline_template{
                 .shader_modules = span<const shader_module_handle>{stages.data(), stages.size()},
                 .color_attachment_formats = span<const rhi::data_format>{color_formats.data(), color_formats.size()},
-                .depth_stencil_attachment_format = rhi::data_format::depth32_float,
+                .depth_stencil_attachment_format = depth_format,
                 .primitive_topology = rhi::primitive_topology::triangle_list,
                 .rasterization_state =
                     {
@@ -69,7 +75,7 @@ namespace tempest::render_system
                 .color_attachment_blend_states =
                     span<const rhi::attachment_blend_state>{blend_states.data(), blend_states.size()},
             };
-            pipe_h = shaders.register_graphics_pipeline("pbr_oit_resolve_pipeline", tmpl);
+            pipe_h = shaders.register_graphics_pipeline(pipeline_key_view, tmpl);
         }
 
         const auto pipe = *pipe_h;

@@ -1,6 +1,7 @@
 #include <tempest/render_system/passes/transparency_blend_pass.hpp>
 
 #include <tempest/array.hpp>
+#include <tempest/format.hpp>
 
 namespace tempest::render_system
 {
@@ -10,12 +11,14 @@ namespace tempest::render_system
                                      enum_mask<rhi::pipeline_statistic_flags> pipeline_stats)
         -> const transparency_blend_pass_data&
     {
-        auto pipe_h = shaders.find_graphics_pipeline("pbr_oit_blend_pipeline");
+        const auto pipeline_key = tempest::format("pbr_oit_blend_pipeline_c{}", static_cast<uint32_t>(target_format));
+        const auto pipeline_key_view = string_view{pipeline_key.data(), pipeline_key.size()};
+        auto pipe_h = shaders.find_graphics_pipeline(pipeline_key_view);
         if (!pipe_h.has_value())
         {
-            auto vs = shaders.register_shader_module("pbr_oit_blend.vert.spv", rhi::shader_stage::vertex, "VSMain");
-            auto fs = shaders.register_shader_module("pbr_oit_blend.frag.spv", rhi::shader_stage::fragment, "FSMain");
-            auto stages = array{vs, fs};
+            auto vert_shader = shaders.register_shader_module("pbr_oit_blend.vert.spv", rhi::shader_stage::vertex, "VSMain");
+            auto frag_shader = shaders.register_shader_module("pbr_oit_blend.frag.spv", rhi::shader_stage::fragment, "FSMain");
+            auto stages = array{vert_shader, frag_shader};
             auto color_formats = array{target_format};
 
             auto blend_states = array{
@@ -47,7 +50,7 @@ namespace tempest::render_system
                 .color_attachment_blend_states =
                     span<const rhi::attachment_blend_state>{blend_states.data(), blend_states.size()},
             };
-            pipe_h = shaders.register_graphics_pipeline("pbr_oit_blend_pipeline", tmpl);
+            pipe_h = shaders.register_graphics_pipeline(pipeline_key_view, tmpl);
         }
 
         const auto pipe = *pipe_h;

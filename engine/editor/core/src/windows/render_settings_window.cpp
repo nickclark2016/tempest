@@ -68,6 +68,70 @@ namespace tempest::editor
             array<const char*, 5>{"None", "Cascades", "Shadow Factor", "Cascade & Shadow", "Scene Cascade Tint"};
         constexpr auto tonemap_operator_labels = array<const char*, 3>{"ACES", "Uncharted 2", "None / Clamp"};
         constexpr auto render_dimension_mode_labels = array<const char*, 3>{"Auto (Viewport)", "Scale", "Absolute"};
+
+        struct format_option
+        {
+            rhi::data_format format = rhi::data_format::unknown;
+            const char* label = "";
+        };
+
+        constexpr auto hdr_color_format_options = array<format_option, 2>{
+            format_option{.format = rhi::data_format::rgba16_float, .label = "RGBA16 Float"},
+            format_option{.format = rhi::data_format::rgba32_float, .label = "RGBA32 Float"},
+        };
+
+        constexpr auto depth_format_options = array<format_option, 3>{
+            format_option{.format = rhi::data_format::depth32_float, .label = "Depth32 Float"},
+            format_option{.format = rhi::data_format::depth24_unorm_stencil8, .label = "Depth24 Unorm Stencil8"},
+            format_option{.format = rhi::data_format::depth32_float_stencil8, .label = "Depth32 Float Stencil8"},
+        };
+
+        constexpr auto tonemapped_color_format_options = array<format_option, 4>{
+            format_option{.format = rhi::data_format::rgba8_srgb, .label = "RGBA8 sRGB"},
+            format_option{.format = rhi::data_format::rgba8_unorm, .label = "RGBA8 Unorm"},
+            format_option{.format = rhi::data_format::bgra8_srgb, .label = "BGRA8 sRGB"},
+            format_option{.format = rhi::data_format::bgra8_unorm, .label = "BGRA8 Unorm"},
+        };
+
+        auto find_format_label(rhi::data_format format, const format_option* options, size_t option_count) noexcept
+            -> const char*
+        {
+            for (size_t index = 0; index < option_count; ++index)
+            {
+                if (options[index].format == format)
+                {
+                    return options[index].label;
+                }
+            }
+            return "Custom";
+        }
+
+        auto draw_format_combo(const char* combo_label, const format_option* options, size_t option_count,
+                               rhi::data_format& target_format) -> bool
+        {
+            const auto* preview_label = find_format_label(target_format, options, option_count);
+            auto changed = false;
+
+            if (ImGui::BeginCombo(combo_label, preview_label))
+            {
+                for (size_t index = 0; index < option_count; ++index)
+                {
+                    const auto is_selected = options[index].format == target_format;
+                    if (ImGui::Selectable(options[index].label, is_selected))
+                    {
+                        target_format = options[index].format;
+                        changed = true;
+                    }
+                    if (is_selected)
+                    {
+                        ImGui::SetItemDefaultFocus();
+                    }
+                }
+                ImGui::EndCombo();
+            }
+
+            return changed;
+        }
     } // namespace
 
     auto match_gtao_preset(const render_system::gtao_settings& settings) noexcept -> quality_preset
@@ -435,6 +499,31 @@ namespace tempest::editor
                 viewport->reset_dimension_override();
             }
         }
+
+        auto draw_formats_section(render_system::renderer& renderer) -> void
+        {
+            if (!ImGui::CollapsingHeader("Target Formats", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                return;
+            }
+
+            auto hdr_color_format = renderer.get_hdr_color_format();
+            auto depth_format = renderer.get_depth_format();
+            auto tonemapped_color_format = renderer.get_tonemapped_color_format();
+            auto changed = false;
+
+            changed |= draw_format_combo("HDR Color", hdr_color_format_options.data(), hdr_color_format_options.size(),
+                                         hdr_color_format);
+            changed |=
+                draw_format_combo("Depth", depth_format_options.data(), depth_format_options.size(), depth_format);
+            changed |= draw_format_combo("Tonemapped Color", tonemapped_color_format_options.data(),
+                                         tonemapped_color_format_options.size(), tonemapped_color_format);
+
+            if (changed)
+            {
+                renderer.set_formats(hdr_color_format, depth_format, tonemapped_color_format);
+            }
+        }
     } // namespace
 
     render_settings_window::render_settings_window(editor_engine_context& engine_ctx, viewport_window* viewport)
@@ -474,6 +563,7 @@ namespace tempest::editor
                 }
 
                 draw_render_dimensions_section(_viewport, renderer);
+                draw_formats_section(renderer);
                 draw_shadows_and_clustering_section(renderer);
                 draw_tonemapping_section(renderer);
             }

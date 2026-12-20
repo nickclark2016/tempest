@@ -4,6 +4,7 @@
 #include <tempest/asset_database.hpp>
 #include <tempest/default_importers.hpp>
 #include <tempest/filesystem.hpp>
+#include <tempest/format.hpp>
 #include <tempest/logger.hpp>
 #include <tempest/render_system/camera_system.hpp>
 #include <tempest/render_system/passes/depth_prepass.hpp>
@@ -7642,11 +7643,15 @@ namespace tempest::render_system::tests
         EXPECT_EQ(depth_data.alpha_masked_draw_offset, 2U);
 
         // Verify both specialized pipelines are registered in shader_manager
-        const auto opaque_pipe_opt = shaders.find_graphics_pipeline("zprepass_opaque_pipeline");
+        const auto opaque_key =
+            tempest::format("zprepass_opaque_pipeline_d{}", static_cast<uint32_t>(rhi::data_format::depth32_float));
+        const auto opaque_pipe_opt = shaders.find_graphics_pipeline(string_view{opaque_key.data(), opaque_key.size()});
         ASSERT_TRUE(opaque_pipe_opt.has_value());
         EXPECT_NE(shaders.get_rhi_pipeline(*opaque_pipe_opt).handle, 0ULL);
 
-        const auto masked_pipe_opt = shaders.find_graphics_pipeline("zprepass_masked_pipeline");
+        const auto masked_key =
+            tempest::format("zprepass_masked_pipeline_d{}", static_cast<uint32_t>(rhi::data_format::depth32_float));
+        const auto masked_pipe_opt = shaders.find_graphics_pipeline(string_view{masked_key.data(), masked_key.size()});
         ASSERT_TRUE(masked_pipe_opt.has_value());
         EXPECT_NE(shaders.get_rhi_pipeline(*masked_pipe_opt).handle, 0ULL);
 
@@ -7742,7 +7747,10 @@ namespace tempest::render_system::tests
         EXPECT_EQ(opaque_data.draw_offset, 0U);
 
         // Verify specialized opaque pipeline is registered in shader_manager
-        const auto opaque_pipe_opt = shaders.find_graphics_pipeline("pbr_opaque_pipeline");
+        const auto opaque_key =
+            tempest::format("pbr_opaque_pipeline_c{}_d{}", static_cast<uint32_t>(rhi::data_format::rgba16_float),
+                            static_cast<uint32_t>(rhi::data_format::depth32_float));
+        const auto opaque_pipe_opt = shaders.find_graphics_pipeline(string_view{opaque_key.data(), opaque_key.size()});
         ASSERT_TRUE(opaque_pipe_opt.has_value());
         EXPECT_NE(shaders.get_rhi_pipeline(*opaque_pipe_opt).handle, 0ULL);
 
@@ -7832,7 +7840,10 @@ namespace tempest::render_system::tests
         EXPECT_EQ(masked_data.draw_offset, 0U);
 
         // Verify specialized masked pipeline is registered in shader_manager
-        const auto masked_pipe_opt = shaders.find_graphics_pipeline("pbr_masked_pipeline");
+        const auto masked_key =
+            tempest::format("pbr_masked_pipeline_c{}_d{}", static_cast<uint32_t>(rhi::data_format::rgba16_float),
+                            static_cast<uint32_t>(rhi::data_format::depth32_float));
+        const auto masked_pipe_opt = shaders.find_graphics_pipeline(string_view{masked_key.data(), masked_key.size()});
         ASSERT_TRUE(masked_pipe_opt.has_value());
         EXPECT_NE(shaders.get_rhi_pipeline(*masked_pipe_opt).handle, 0ULL);
 
@@ -9757,5 +9768,257 @@ namespace tempest::render_system::tests
         test_renderer->unregister_surface(test_win);
         dev->destroy_raw_surface(raw_surf);
         win_mgr.destroy_window(test_win);
+    }
+
+    // =========================================================================
+    // Render Target Format Parameterization Tests
+    // =========================================================================
+
+    /// @brief Verifies that configuring non-default HDR color, depth-stencil, and tonemapped color
+    ///        formats builds format-aware pipelines in shader_manager and executes a complete frame
+    ///        cleanly without validation or execution errors.
+    TEST(render_system_tests, renderer_non_default_target_formats_execution)
+    {
+        // Setup
+        auto fixture = create_test_device();
+        auto* dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        constexpr uint32_t render_width = 128U;
+        constexpr uint32_t render_height = 128U;
+        constexpr auto custom_hdr_format = rhi::data_format::rgba32_float;
+        constexpr auto custom_depth_format = rhi::data_format::depth32_float_stencil8;
+        constexpr auto custom_tonemapped_format = rhi::data_format::rgba8_unorm;
+
+        auto sink = stdout_log_sink{};
+        auto log = logger{sink};
+        auto events = event::event_registry{};
+        auto types = ecs::component_type_registry{};
+        auto registry = ecs::registry{events, types};
+        auto meshes = core::mesh_registry{};
+        auto textures = core::texture_registry{};
+        auto materials = core::material_registry{};
+
+        const auto mesh_id = meshes.register_mesh(create_test_mesh());
+        auto mat = core::material{};
+        mat.set_vec4(core::material::base_color_factor_name, {0.8F, 0.2F, 0.2F, 1.0F});
+        const auto material_id = materials.register_material(tempest::move(mat));
+
+        const auto camera_entity = registry.create();
+        registry.assign(camera_entity, camera_component{
+                                           .aspect_ratio = 1.0F,
+                                           .vertical_fov = 1.0F,
+                                           .near_plane = 0.1F,
+                                       });
+        auto cam_transform = ecs::transform_component{};
+        cam_transform.position({0.0F, 0.0F, 3.0F});
+        registry.assign(camera_entity, cam_transform);
+        registry.assign(camera_entity, active_camera_component{});
+
+        const auto renderable_entity = registry.create();
+        registry.assign(renderable_entity, core::mesh_component{.mesh_id = mesh_id});
+        registry.assign(renderable_entity, core::material_component{.material_id = material_id});
+        registry.assign(renderable_entity, ecs::transform_component{});
+
+        auto builder = renderer::builder{};
+        builder.set_config(renderer_config{
+            .render_width = render_width,
+            .render_height = render_height,
+            .hdr_color_format = custom_hdr_format,
+            .depth_format = custom_depth_format,
+            .tonemapped_color_format = custom_tonemapped_format,
+        });
+        builder.set_inputs(renderer_inputs{
+            .entity_registry = &registry,
+            .meshes = &meshes,
+            .textures = &textures,
+            .materials = &materials,
+            .asset_db = &fixture.asset_db,
+        });
+
+        auto test_renderer = builder.build(*dev, log);
+        ASSERT_NE(test_renderer, nullptr);
+
+        // Act
+        test_renderer->prepare_frame(render_width, render_height);
+        const auto render_result = test_renderer->render();
+        dev->wait_idle();
+
+        // Assert
+        ASSERT_TRUE(render_result.has_value());
+
+        const auto& shaders = test_renderer->get_shader_manager();
+        const auto depth_code = static_cast<uint32_t>(custom_depth_format);
+        const auto hdr_code = static_cast<uint32_t>(custom_hdr_format);
+        const auto tonemap_code = static_cast<uint32_t>(custom_tonemapped_format);
+
+        const auto zprepass_opaque_key = tempest::format("zprepass_opaque_pipeline_d{}", depth_code);
+        EXPECT_TRUE(shaders.find_graphics_pipeline(string_view{zprepass_opaque_key.data(), zprepass_opaque_key.size()})
+                        .has_value());
+
+        const auto zprepass_masked_key = tempest::format("zprepass_masked_pipeline_d{}", depth_code);
+        EXPECT_TRUE(shaders.find_graphics_pipeline(string_view{zprepass_masked_key.data(), zprepass_masked_key.size()})
+                        .has_value());
+
+        const auto skybox_key = tempest::format("skybox_pipeline_c{}", hdr_code);
+        EXPECT_TRUE(shaders.find_graphics_pipeline(string_view{skybox_key.data(), skybox_key.size()}).has_value());
+
+        const auto pbr_opaque_key = tempest::format("pbr_opaque_pipeline_c{}_d{}", hdr_code, depth_code);
+        EXPECT_TRUE(
+            shaders.find_graphics_pipeline(string_view{pbr_opaque_key.data(), pbr_opaque_key.size()}).has_value());
+
+        const auto pbr_masked_key = tempest::format("pbr_masked_pipeline_c{}_d{}", hdr_code, depth_code);
+        EXPECT_TRUE(
+            shaders.find_graphics_pipeline(string_view{pbr_masked_key.data(), pbr_masked_key.size()}).has_value());
+
+        const auto gather_key = tempest::format("pbr_oit_gather_pipeline_d{}", depth_code);
+        EXPECT_TRUE(shaders.find_graphics_pipeline(string_view{gather_key.data(), gather_key.size()}).has_value());
+
+        const auto resolve_key = tempest::format(
+            "pbr_oit_resolve_pipeline_c{}_d{}", static_cast<uint32_t>(rhi::data_format::rgba16_float), depth_code);
+        EXPECT_TRUE(shaders.find_graphics_pipeline(string_view{resolve_key.data(), resolve_key.size()}).has_value());
+
+        const auto blend_key = tempest::format("pbr_oit_blend_pipeline_c{}", hdr_code);
+        EXPECT_TRUE(shaders.find_graphics_pipeline(string_view{blend_key.data(), blend_key.size()}).has_value());
+
+        const auto tonemap_key = tempest::format("tonemap_pipeline_c{}", tonemap_code);
+        EXPECT_TRUE(shaders.find_graphics_pipeline(string_view{tonemap_key.data(), tonemap_key.size()}).has_value());
+
+        const auto tonemap_tex_id = test_renderer->get_tonemapped_color_texture();
+        const auto* const tonemap_alloc =
+            test_renderer->get_render_graph().get_allocator().get_texture(tonemap_tex_id.id);
+        ASSERT_NE(tonemap_alloc, nullptr);
+        EXPECT_EQ(tonemap_alloc->format, custom_tonemapped_format);
+    }
+
+    /// @brief Verifies that renderer::set_formats() validates format arguments, ignores invalid
+    ///        formats, retires _hdr_color_temporal and invalidates temporal history when HDR format
+    ///        changes, and executes multiple rendered frames cleanly across format transitions with
+    ///        SSIL active.
+    TEST(render_system_tests, renderer_live_set_formats_and_temporal_retirement)
+    {
+        // Setup
+        auto fixture = create_test_device();
+        auto* dev = fixture.dev.get();
+        ASSERT_NE(dev, nullptr);
+
+        constexpr uint32_t render_width = 128U;
+        constexpr uint32_t render_height = 128U;
+        constexpr uint32_t expected_mip_count = 8U;
+
+        auto sink = stdout_log_sink{};
+        auto log = logger{sink};
+        auto events = event::event_registry{};
+        auto types = ecs::component_type_registry{};
+        auto registry = ecs::registry{events, types};
+        auto meshes = core::mesh_registry{};
+        auto textures = core::texture_registry{};
+        auto materials = core::material_registry{};
+
+        const auto mesh_id = meshes.register_mesh(create_test_mesh());
+        auto mat = core::material{};
+        mat.set_vec4(core::material::base_color_factor_name, {0.4F, 0.7F, 0.9F, 1.0F});
+        const auto material_id = materials.register_material(tempest::move(mat));
+
+        const auto camera_entity = registry.create();
+        registry.assign(camera_entity, camera_component{
+                                           .aspect_ratio = 1.0F,
+                                           .vertical_fov = 1.0F,
+                                           .near_plane = 0.1F,
+                                       });
+        auto cam_transform = ecs::transform_component{};
+        cam_transform.position({0.0F, 0.0F, 3.0F});
+        registry.assign(camera_entity, cam_transform);
+        registry.assign(camera_entity, active_camera_component{});
+
+        const auto renderable_entity = registry.create();
+        registry.assign(renderable_entity, core::mesh_component{.mesh_id = mesh_id});
+        registry.assign(renderable_entity, core::material_component{.material_id = material_id});
+        registry.assign(renderable_entity, ecs::transform_component{});
+
+        auto builder = renderer::builder{};
+        builder.set_config(renderer_config{
+            .render_width = render_width,
+            .render_height = render_height,
+            .ssil_settings = low_ssil_settings,
+        });
+        builder.set_inputs(renderer_inputs{
+            .entity_registry = &registry,
+            .meshes = &meshes,
+            .textures = &textures,
+            .materials = &materials,
+            .asset_db = &fixture.asset_db,
+        });
+
+        auto test_renderer = builder.build(*dev, log);
+        ASSERT_NE(test_renderer, nullptr);
+
+        // Act: Render initial frames with default formats and active SSIL
+        for (uint32_t frame_idx = 0; frame_idx < 2U; ++frame_idx)
+        {
+            test_renderer->prepare_frame(render_width, render_height);
+            EXPECT_TRUE(test_renderer->has_hdr_temporal_allocated());
+            EXPECT_EQ(test_renderer->get_hdr_temporal_mip_count(), expected_mip_count);
+            const auto initial_result = test_renderer->render();
+            ASSERT_TRUE(initial_result.has_value());
+        }
+        EXPECT_TRUE(test_renderer->has_valid_temporal_history());
+
+        // Act: Switch to rgba32_float HDR, depth32_float_stencil8 depth, rgba8_unorm tonemapped
+        test_renderer->set_formats(rhi::data_format::rgba32_float, rhi::data_format::depth32_float_stencil8,
+                                   rhi::data_format::rgba8_unorm);
+
+        // Assert: HDR format change retired _hdr_color_temporal and invalidated temporal history
+        EXPECT_EQ(test_renderer->get_hdr_color_format(), rhi::data_format::rgba32_float);
+        EXPECT_EQ(test_renderer->get_depth_format(), rhi::data_format::depth32_float_stencil8);
+        EXPECT_EQ(test_renderer->get_tonemapped_color_format(), rhi::data_format::rgba8_unorm);
+        EXPECT_FALSE(test_renderer->has_hdr_temporal_allocated());
+        EXPECT_FALSE(test_renderer->has_valid_temporal_history());
+
+        // Act: Render frames with the new formats
+        for (uint32_t frame_idx = 0; frame_idx < 2U; ++frame_idx)
+        {
+            test_renderer->prepare_frame(render_width, render_height);
+            EXPECT_TRUE(test_renderer->has_hdr_temporal_allocated());
+            const auto switched_result = test_renderer->render();
+            ASSERT_TRUE(switched_result.has_value());
+        }
+
+        const auto first_tonemap_id = test_renderer->get_tonemapped_color_texture();
+        const auto* const first_tonemap_alloc =
+            test_renderer->get_render_graph().get_allocator().get_texture(first_tonemap_id.id);
+        ASSERT_NE(first_tonemap_alloc, nullptr);
+        EXPECT_EQ(first_tonemap_alloc->format, rhi::data_format::rgba8_unorm);
+
+        // Act: Switch depth to depth24_unorm_stencil8 and tonemapped to rgba8_srgb without changing HDR
+        test_renderer->set_formats(rhi::data_format::rgba32_float, rhi::data_format::depth24_unorm_stencil8,
+                                   rhi::data_format::rgba8_srgb);
+
+        // Assert: Temporal HDR remains allocated because HDR format did not change
+        EXPECT_TRUE(test_renderer->has_hdr_temporal_allocated());
+        EXPECT_EQ(test_renderer->get_depth_format(), rhi::data_format::depth24_unorm_stencil8);
+        EXPECT_EQ(test_renderer->get_tonemapped_color_format(), rhi::data_format::rgba8_srgb);
+
+        test_renderer->prepare_frame(render_width, render_height);
+        const auto second_result = test_renderer->render();
+        ASSERT_TRUE(second_result.has_value());
+
+        const auto second_tonemap_id = test_renderer->get_tonemapped_color_texture();
+        const auto* const second_tonemap_alloc =
+            test_renderer->get_render_graph().get_allocator().get_texture(second_tonemap_id.id);
+        ASSERT_NE(second_tonemap_alloc, nullptr);
+        EXPECT_EQ(second_tonemap_alloc->format, rhi::data_format::rgba8_srgb);
+
+        // Act: Pass invalid formats (unknown, depth-as-color, color-as-depth)
+        test_renderer->set_formats(rhi::data_format::unknown, rhi::data_format::rgba8_unorm,
+                                   rhi::data_format::depth32_float);
+
+        // Assert: Invalid formats are ignored and existing valid formats remain unchanged
+        EXPECT_EQ(test_renderer->get_hdr_color_format(), rhi::data_format::rgba32_float);
+        EXPECT_EQ(test_renderer->get_depth_format(), rhi::data_format::depth24_unorm_stencil8);
+        EXPECT_EQ(test_renderer->get_tonemapped_color_format(), rhi::data_format::rgba8_srgb);
+        EXPECT_TRUE(test_renderer->has_hdr_temporal_allocated());
+
+        dev->wait_idle();
     }
 } // namespace tempest::render_system::tests

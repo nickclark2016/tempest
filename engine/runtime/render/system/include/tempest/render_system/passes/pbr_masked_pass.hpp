@@ -39,6 +39,8 @@ namespace tempest::render_system
 
     TEMPEST_API auto add_pbr_masked_pass(
         render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders, pbr_masked_inputs inputs,
+        rhi::data_format color_format = rhi::data_format::rgba16_float,
+        rhi::data_format depth_format = rhi::data_format::depth32_float,
         enum_mask<rhi::pipeline_statistic_flags> pipeline_stats = rhi::pipeline_statistic_flags::none)
         -> const pbr_masked_pass_data&;
 } // namespace tempest::render_system

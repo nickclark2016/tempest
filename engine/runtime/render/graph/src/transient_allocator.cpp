@@ -35,6 +35,10 @@ namespace tempest::render_graph
                     dev.destroy_texture_view(mip_view);
                 }
             }
+            if (pooled.sampled_view.handle != 0 && pooled.sampled_view.handle != pooled.view.handle)
+            {
+                dev.destroy_texture_view(pooled.sampled_view);
+            }
             dev.destroy_texture_view(pooled.view);
             dev.destroy_texture(pooled.handle);
         }
@@ -214,11 +218,23 @@ namespace tempest::render_graph
                 const auto allocate_sampled = static_cast<bool>(req_desc.usage & rhi::texture_usage::sampled);
                 const auto allocate_storage = static_cast<bool>(req_desc.usage & rhi::texture_usage::storage);
 
+                auto sampled_view = v;
                 auto sampled_desc = rhi::descriptor_handle{};
                 if (allocate_sampled)
                 {
+                    if (rhi::is_depth_stencil_format(req_desc.format))
+                    {
+                        sampled_view = dev.create_texture_view(h, rhi::texture_view_desc{
+                                                                      .override_format = nullopt,
+                                                                      .base_mip_level = 0,
+                                                                      .mip_level_count = mip_count,
+                                                                      .base_array_layer = 0,
+                                                                      .array_layer_count = req_desc.array_layers,
+                                                                      .aspect = rhi::texture_aspect::depth,
+                                                                  });
+                    }
                     sampled_desc = dev.allocate_descriptor(rhi::descriptor_type::sampled_image);
-                    dev.write_sampled_image_descriptor(sampled_desc, v, rhi::image_layout::general);
+                    dev.write_sampled_image_descriptor(sampled_desc, sampled_view, rhi::image_layout::general);
                 }
 
                 auto mip_views = vector<rhi::texture_view_handle>{};
@@ -265,6 +281,7 @@ namespace tempest::render_graph
                     .handle = h,
                     .view = v,
                     .attachment_view = attachment_view,
+                    .sampled_view = sampled_view,
                     .sampled_descriptor = sampled_desc,
                     .storage_descriptor = storage_desc,
                     .mip_views = mip_views,

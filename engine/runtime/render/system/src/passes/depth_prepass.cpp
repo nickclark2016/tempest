@@ -1,25 +1,28 @@
 #include <tempest/render_system/passes/depth_prepass.hpp>
 
 #include <tempest/array.hpp>
+#include <tempest/format.hpp>
 
 namespace tempest::render_system
 {
     auto add_depth_prepass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
                            render_graph::rg_texture_id depth_tex, uint32_t opaque_draw_count,
                            uint32_t opaque_draw_offset, uint32_t alpha_masked_draw_count,
-                           uint32_t alpha_masked_draw_offset,
+                           uint32_t alpha_masked_draw_offset, rhi::data_format depth_format,
                            enum_mask<rhi::pipeline_statistic_flags> pipeline_stats) -> const depth_prepass_data&
     {
-        auto opaque_pipe_h = shaders.find_graphics_pipeline("zprepass_opaque_pipeline");
+        const auto opaque_key = tempest::format("zprepass_opaque_pipeline_d{}", static_cast<uint32_t>(depth_format));
+        const auto opaque_key_view = string_view{opaque_key.data(), opaque_key.size()};
+        auto opaque_pipe_h = shaders.find_graphics_pipeline(opaque_key_view);
         if (!opaque_pipe_h.has_value())
         {
-            auto vs = shaders.register_shader_module("zprepass_opaque.vert.spv", rhi::shader_stage::vertex, "VSMain");
-            auto stages = array{vs};
+            auto vert_shader = shaders.register_shader_module("zprepass_opaque.vert.spv", rhi::shader_stage::vertex, "VSMain");
+            auto stages = array{vert_shader};
 
             auto tmpl = graphics_pipeline_template{
                 .shader_modules = span<const shader_module_handle>{stages.data(), stages.size()},
                 .color_attachment_formats = {},
-                .depth_stencil_attachment_format = rhi::data_format::depth32_float,
+                .depth_stencil_attachment_format = depth_format,
                 .primitive_topology = rhi::primitive_topology::triangle_list,
                 .rasterization_state =
                     {
@@ -34,20 +37,22 @@ namespace tempest::render_system
                         .depth_compare_op = rhi::compare_op::greater,
                     },
             };
-            opaque_pipe_h = shaders.register_graphics_pipeline("zprepass_opaque_pipeline", tmpl);
+            opaque_pipe_h = shaders.register_graphics_pipeline(opaque_key_view, tmpl);
         }
 
-        auto masked_pipe_h = shaders.find_graphics_pipeline("zprepass_masked_pipeline");
+        const auto masked_key = tempest::format("zprepass_masked_pipeline_d{}", static_cast<uint32_t>(depth_format));
+        const auto masked_key_view = string_view{masked_key.data(), masked_key.size()};
+        auto masked_pipe_h = shaders.find_graphics_pipeline(masked_key_view);
         if (!masked_pipe_h.has_value())
         {
-            auto vs = shaders.register_shader_module("zprepass_masked.vert.spv", rhi::shader_stage::vertex, "VSMain");
-            auto fs = shaders.register_shader_module("zprepass_masked.frag.spv", rhi::shader_stage::fragment, "FSMain");
-            auto stages = array{vs, fs};
+            auto vert_shader = shaders.register_shader_module("zprepass_masked.vert.spv", rhi::shader_stage::vertex, "VSMain");
+            auto frag_shader = shaders.register_shader_module("zprepass_masked.frag.spv", rhi::shader_stage::fragment, "FSMain");
+            auto stages = array{vert_shader, frag_shader};
 
             auto tmpl = graphics_pipeline_template{
                 .shader_modules = span<const shader_module_handle>{stages.data(), stages.size()},
                 .color_attachment_formats = {},
-                .depth_stencil_attachment_format = rhi::data_format::depth32_float,
+                .depth_stencil_attachment_format = depth_format,
                 .primitive_topology = rhi::primitive_topology::triangle_list,
                 .rasterization_state =
                     {
@@ -62,7 +67,7 @@ namespace tempest::render_system
                         .depth_compare_op = rhi::compare_op::greater,
                     },
             };
-            masked_pipe_h = shaders.register_graphics_pipeline("zprepass_masked_pipeline", tmpl);
+            masked_pipe_h = shaders.register_graphics_pipeline(masked_key_view, tmpl);
         }
 
         const auto opaque_pipe = *opaque_pipe_h;

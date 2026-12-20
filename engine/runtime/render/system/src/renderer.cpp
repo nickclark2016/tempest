@@ -709,6 +709,30 @@ namespace tempest::render_system
         set_ssil_settings(settings.ssil);
     }
 
+    void renderer::set_formats(rhi::data_format hdr_color_format, rhi::data_format depth_format,
+                               rhi::data_format tonemapped_color_format)
+    {
+        const auto valid_hdr_color =
+            hdr_color_format != rhi::data_format::unknown && !rhi::is_depth_format(hdr_color_format);
+        const auto valid_depth = rhi::is_depth_format(depth_format);
+        const auto valid_tonemapped =
+            tonemapped_color_format != rhi::data_format::unknown && !rhi::is_depth_format(tonemapped_color_format);
+
+        const auto next_hdr_color = valid_hdr_color ? hdr_color_format : _cfg.hdr_color_format;
+        const auto next_depth = valid_depth ? depth_format : _cfg.depth_format;
+        const auto next_tonemapped = valid_tonemapped ? tonemapped_color_format : _cfg.tonemapped_color_format;
+
+        if (next_hdr_color != _cfg.hdr_color_format)
+        {
+            _cfg.hdr_color_format = next_hdr_color;
+            _retire_hdr_temporal();
+            invalidate_temporal_history();
+        }
+
+        _cfg.depth_format = next_depth;
+        _cfg.tonemapped_color_format = next_tonemapped;
+    }
+
     void renderer::_retire_hdr_temporal()
     {
         if (_hdr_color_temporal != nullptr)
@@ -2109,7 +2133,7 @@ namespace tempest::render_system
 
         const auto& depth_data =
             add_depth_prepass(_graph, _pool, _shaders, _depth_target, _opaque_draw_count, _opaque_draw_offset,
-                              _alpha_masked_draw_count, _alpha_masked_draw_offset, gfx_stats);
+                              _alpha_masked_draw_count, _alpha_masked_draw_offset, _cfg.depth_format, gfx_stats);
 
         if (gtao_enabled || active_ssil_settings.has_value())
         {
@@ -2192,7 +2216,8 @@ namespace tempest::render_system
             _ao_target = {}; // Force AO off if neither GTAO nor SSIL is enabled
         }
 
-        const auto& skybox_data = add_skybox_pass(_graph, _pool, _shaders, _hdr_color_target, -1, gfx_stats);
+        const auto& skybox_data =
+            add_skybox_pass(_graph, _pool, _shaders, _hdr_color_target, -1, _cfg.hdr_color_format, gfx_stats);
         const auto& pbr_opaque_data = add_pbr_opaque_pass(_graph, _pool, _shaders,
                                                           {
                                                               .hdr_color_tex = skybox_data.hdr_color,
@@ -2204,7 +2229,7 @@ namespace tempest::render_system
                                                               .draw_offset = _opaque_draw_offset,
                                                               .directional_shadow_address = shadow_data_address,
                                                           },
-                                                          gfx_stats);
+                                                          _cfg.hdr_color_format, _cfg.depth_format, gfx_stats);
         const auto& pbr_masked_data = add_pbr_masked_pass(_graph, _pool, _shaders,
                                                           {
                                                               .hdr_color_tex = pbr_opaque_data.hdr_color,
@@ -2216,7 +2241,7 @@ namespace tempest::render_system
                                                               .draw_offset = _alpha_masked_draw_offset,
                                                               .directional_shadow_address = shadow_data_address,
                                                           },
-                                                          gfx_stats);
+                                                          _cfg.hdr_color_format, _cfg.depth_format, gfx_stats);
 
         const auto& clear_data =
             add_transparency_clear_pass(_graph, _shaders, _moments_target, _zeroth_moment_target, width, height);
@@ -2232,7 +2257,7 @@ namespace tempest::render_system
                                              .draw_count = _transparent_draw_count,
                                              .draw_offset = _transparent_draw_offset,
                                          },
-                                         gfx_stats);
+                                         _cfg.depth_format, gfx_stats);
         const auto& resolve_data =
             add_transparency_resolve_pass(_graph, _pool, _shaders,
                                           {
@@ -2247,10 +2272,10 @@ namespace tempest::render_system
                                               .draw_offset = _transparent_draw_offset,
                                               .directional_shadow_address = shadow_data_address,
                                           },
-                                          gfx_stats);
+                                          rhi::data_format::rgba16_float, _cfg.depth_format, gfx_stats);
         const auto& blend_data =
             add_transparency_blend_pass(_graph, _pool, _shaders, pbr_masked_data.hdr_color, resolve_data.accum_texture,
-                                        gather_data.zeroth_moment_texture, rhi::data_format::rgba16_float, gfx_stats);
+                                        gather_data.zeroth_moment_texture, _cfg.hdr_color_format, gfx_stats);
 
         auto tonemap_input_hdr = blend_data.hdr_color;
         if (active_ssil_settings.has_value() && _hdr_color_temporal != nullptr && _hdr_color_temporal->is_allocated())

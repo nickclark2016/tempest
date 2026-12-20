@@ -22,6 +22,7 @@ namespace tempest::render_graph
         rhi::texture_handle handle{};
         rhi::texture_view_handle view{};
         rhi::texture_view_handle attachment_view{};
+        rhi::texture_view_handle sampled_view{};
         rhi::descriptor_handle sampled_descriptor{};
         rhi::descriptor_handle storage_descriptor{};
         vector<rhi::texture_view_handle> mip_views{};

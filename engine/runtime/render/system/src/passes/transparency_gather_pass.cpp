@@ -1,6 +1,7 @@
 #include <tempest/render_system/passes/transparency_gather_pass.hpp>
 
 #include <tempest/array.hpp>
+#include <tempest/format.hpp>
 #include <tempest/rhi.hpp>
 
 namespace tempest::render_system
@@ -23,11 +24,13 @@ namespace tempest::render_system
     } // namespace
 
     auto add_transparency_gather_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
-                                      transparency_gather_inputs inputs,
+                                      transparency_gather_inputs inputs, rhi::data_format depth_format,
                                       enum_mask<rhi::pipeline_statistic_flags> pipeline_stats)
         -> const transparency_gather_pass_data&
     {
-        auto pipe_h = shaders.find_graphics_pipeline("pbr_oit_gather_pipeline");
+        const auto pipeline_key = tempest::format("pbr_oit_gather_pipeline_d{}", static_cast<uint32_t>(depth_format));
+        const auto pipeline_key_view = string_view{pipeline_key.data(), pipeline_key.size()};
+        auto pipe_h = shaders.find_graphics_pipeline(pipeline_key_view);
         if (!pipe_h.has_value())
         {
             auto vert_shader =
@@ -42,7 +45,7 @@ namespace tempest::render_system
             auto tmpl = graphics_pipeline_template{
                 .shader_modules = span<const shader_module_handle>{stages.data(), stages.size()},
                 .color_attachment_formats = {},
-                .depth_stencil_attachment_format = rhi::data_format::depth32_float,
+                .depth_stencil_attachment_format = depth_format,
                 .primitive_topology = rhi::primitive_topology::triangle_list,
                 .rasterization_state =
                     {
@@ -57,7 +60,7 @@ namespace tempest::render_system
                         .depth_compare_op = rhi::compare_op::greater_or_equal,
                     },
             };
-            pipe_h = shaders.register_graphics_pipeline("pbr_oit_gather_pipeline", tmpl);
+            pipe_h = shaders.register_graphics_pipeline(pipeline_key_view, tmpl);
         }
 
         const auto pipe = *pipe_h;
