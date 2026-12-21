@@ -472,9 +472,9 @@ namespace tempest::render_graph
             }
 
             [[nodiscard]] auto create_render_surface([[maybe_unused]] const rhi::render_surface_desc& desc)
-                -> unique_ptr<rhi::render_surface> override
+                -> expected<unique_ptr<rhi::render_surface>, rhi::swapchain_error> override
             {
-                return nullptr;
+                return tempest::unexpected(rhi::swapchain_error::unspecified);
             }
 
             auto destroy_render_surface([[maybe_unused]] unique_ptr<rhi::render_surface> surface) -> void override
@@ -525,7 +525,7 @@ namespace tempest::render_graph
             }
 
             [[nodiscard]] auto create_buffer(const rhi::buffer_desc& desc)
-                -> rhi::buffer_handle override
+                -> expected<rhi::buffer_handle, rhi::resource_creation_error> override
             {
                 auto h = rhi::buffer_handle{.handle = next_h++};
                 if (!desc.name.empty())
@@ -536,7 +536,7 @@ namespace tempest::render_graph
             }
 
             [[nodiscard]] auto create_texture(const rhi::texture_desc& desc)
-                -> rhi::texture_handle override
+                -> expected<rhi::texture_handle, rhi::resource_creation_error> override
             {
                 auto h = rhi::texture_handle{.handle = next_h++};
                 if (!desc.name.empty())
@@ -548,40 +548,42 @@ namespace tempest::render_graph
 
             [[nodiscard]] auto create_texture_view([[maybe_unused]] rhi::texture_handle texture,
                                                    [[maybe_unused]] const rhi::texture_view_desc& desc)
-                -> rhi::texture_view_handle override
+                -> expected<rhi::texture_view_handle, rhi::resource_creation_error> override
             {
                 return rhi::texture_view_handle{.handle = next_h++};
             }
 
             [[nodiscard]] auto create_sampler([[maybe_unused]] const rhi::sampler_desc& desc)
-                -> rhi::sampler_handle override
+                -> expected<rhi::sampler_handle, rhi::resource_creation_error> override
             {
                 return rhi::sampler_handle{.handle = next_h++};
             }
 
             [[nodiscard]] auto create_graphics_pipeline([[maybe_unused]] const rhi::graphics_pipeline_desc& desc)
-                -> rhi::graphics_pipeline_handle override
+                -> expected<rhi::graphics_pipeline_handle, rhi::pipeline_creation_error> override
             {
                 return rhi::graphics_pipeline_handle{.handle = next_h++};
             }
 
             [[nodiscard]] auto create_compute_pipeline([[maybe_unused]] const rhi::compute_pipeline_desc& desc)
-                -> rhi::compute_pipeline_handle override
+                -> expected<rhi::compute_pipeline_handle, rhi::pipeline_creation_error> override
             {
                 return rhi::compute_pipeline_handle{.handle = next_h++};
             }
 
-            [[nodiscard]] auto create_event() -> rhi::event_handle override
+            [[nodiscard]] auto create_event() -> expected<rhi::event_handle, rhi::resource_creation_error> override
             {
                 return rhi::event_handle{.handle = next_h++};
             }
 
-            [[nodiscard]] auto create_timeline_semaphore() -> rhi::semaphore_handle override
+            [[nodiscard]] auto create_timeline_semaphore()
+                -> expected<rhi::semaphore_handle, rhi::resource_creation_error> override
             {
                 return rhi::semaphore_handle{.handle = next_h++};
             }
 
-            [[nodiscard]] auto create_binary_semaphore() -> rhi::semaphore_handle override
+            [[nodiscard]] auto create_binary_semaphore()
+                -> expected<rhi::semaphore_handle, rhi::resource_creation_error> override
             {
                 return rhi::semaphore_handle{.handle = next_h++};
             }
@@ -612,7 +614,7 @@ namespace tempest::render_graph
             }
 
             [[nodiscard]] auto allocate_descriptor([[maybe_unused]] rhi::descriptor_type type)
-                -> rhi::descriptor_handle override
+                -> expected<rhi::descriptor_handle, rhi::descriptor_allocation_error> override
             {
                 return rhi::descriptor_handle{.index = next_desc++, .generation = 1};
             }
@@ -685,7 +687,7 @@ namespace tempest::render_graph
             uint32_t query_pools_destroyed{0};
 
             [[nodiscard]] auto create_query_pool(const rhi::query_pool_desc& pool_desc)
-                -> rhi::query_pool_handle override
+                -> expected<rhi::query_pool_handle, rhi::query_error> override
             {
                 query_pools_created++;
                 const auto h = next_h++;
@@ -710,12 +712,13 @@ namespace tempest::render_graph
 
             [[nodiscard]] auto get_query_pool_results(rhi::query_pool_handle pool, uint32_t first_query,
                                                       [[maybe_unused]] uint32_t query_count, span<uint64_t> results,
-                                                      [[maybe_unused]] bool wait) -> bool override
+                                                      [[maybe_unused]] bool wait)
+                -> expected<void, rhi::query_error> override
             {
                 auto it = query_pools.find(pool.handle);
                 if (it == query_pools.end())
                 {
-                    return false;
+                    return tempest::unexpected(rhi::query_error::invalid_pool);
                 }
                 for (size_t i = 0; i < results.size(); ++i)
                 {
@@ -724,7 +727,7 @@ namespace tempest::render_graph
                         results[i] = it->second.results[first_query + i];
                     }
                 }
-                return true;
+                return {};
             }
 
             [[nodiscard]] auto get_timestamp_period_ns() const noexcept -> float override
@@ -775,12 +778,15 @@ namespace tempest::render_graph
                 gbuffer_executed = true;
                 const auto alb_h = ctx.get_texture(data.albedo);
                 const auto dep_h = ctx.get_texture(data.depth);
-                EXPECT_NE(alb_h.handle, 0ULL);
-                EXPECT_NE(dep_h.handle, 0ULL);
+                ASSERT_TRUE(alb_h.has_value());
+                ASSERT_TRUE(dep_h.has_value());
+                EXPECT_NE(alb_h->handle, 0ULL);
+                EXPECT_NE(dep_h->handle, 0ULL);
 
                 const auto alb_sz = ctx.get_resolved_size(data.albedo);
-                EXPECT_EQ(alb_sz.width, 1920U);
-                EXPECT_EQ(alb_sz.height, 1080U);
+                ASSERT_TRUE(alb_sz.has_value());
+                EXPECT_EQ(alb_sz->width, 1920U);
+                EXPECT_EQ(alb_sz->height, 1080U);
             });
 
         struct lighting_data
@@ -811,7 +817,8 @@ namespace tempest::render_graph
                                  [[maybe_unused]] rhi::command_list& cmd) {
                 lighting_executed = true;
                 const auto desc_slot = ctx.get_texture_descriptor(data.albedo_in);
-                EXPECT_NE(desc_slot, invalid_descriptor_index);
+                ASSERT_TRUE(desc_slot.has_value());
+                EXPECT_NE(*desc_slot, invalid_descriptor_index);
             });
 
         const auto exec_res = rg.execute_sync(dev);
@@ -948,7 +955,8 @@ namespace tempest::render_graph
                                  [[maybe_unused]] rhi::command_list& cmd) {
                 consumer_executed = true;
                 const auto handle = ctx.get_texture(data.in_tex);
-                EXPECT_NE(handle.handle, 0ULL);
+                ASSERT_TRUE(handle.has_value());
+                EXPECT_NE(handle->handle, 0ULL);
             });
 
         const auto exec_res = rg.execute_sync(dev);
@@ -1888,7 +1896,9 @@ namespace tempest::render_graph
         auto ctx = test_context{};
         auto rg = render_graph{ctx.jobs, 1920, 1080};
 
-        const auto timeline_sem = dev.create_timeline_semaphore();
+        const auto timeline_sem_res = dev.create_timeline_semaphore();
+        ASSERT_TRUE(timeline_sem_res.has_value());
+        const auto timeline_sem = timeline_sem_res.value();
         constexpr auto target_timeline_val = uint64_t{42};
 
         // Act: Execute empty graph with timeline semaphore
@@ -1937,10 +1947,16 @@ namespace tempest::render_graph
         auto ctx = test_context{};
         auto rg = render_graph{ctx.jobs, 1920, 1080};
 
-        const auto wait_sem = dev.create_binary_semaphore();
-        const auto signal_sem = dev.create_binary_semaphore();
-        const auto timeline_sem = dev.create_timeline_semaphore();
-        const auto presented_tex = dev.create_texture(rhi::texture_desc{
+        const auto wait_sem_res = dev.create_binary_semaphore();
+        ASSERT_TRUE(wait_sem_res.has_value());
+        const auto wait_sem = wait_sem_res.value();
+        const auto signal_sem_res = dev.create_binary_semaphore();
+        ASSERT_TRUE(signal_sem_res.has_value());
+        const auto signal_sem = signal_sem_res.value();
+        const auto timeline_sem_res = dev.create_timeline_semaphore();
+        ASSERT_TRUE(timeline_sem_res.has_value());
+        const auto timeline_sem = timeline_sem_res.value();
+        const auto presented_tex_res = dev.create_texture(rhi::texture_desc{
             .width = 1920,
             .height = 1080,
             .depth = 1,
@@ -1950,6 +1966,8 @@ namespace tempest::render_graph
             .usage = rhi::texture_usage::color_attachment,
             .name = "SwapchainImage",
         });
+        ASSERT_TRUE(presented_tex_res.has_value());
+        const auto presented_tex = presented_tex_res.value();
 
         constexpr auto target_timeline_val = uint64_t{55};
 
@@ -2001,9 +2019,15 @@ namespace tempest::render_graph
         auto ctx = test_context{};
         auto rg = render_graph{ctx.jobs, 1920, 1080};
 
-        const auto wait_sem = dev.create_binary_semaphore();
-        const auto signal_sem = dev.create_binary_semaphore();
-        const auto timeline_sem = dev.create_timeline_semaphore();
+        const auto wait_sem_res = dev.create_binary_semaphore();
+        ASSERT_TRUE(wait_sem_res.has_value());
+        const auto wait_sem = wait_sem_res.value();
+        const auto signal_sem_res = dev.create_binary_semaphore();
+        ASSERT_TRUE(signal_sem_res.has_value());
+        const auto signal_sem = signal_sem_res.value();
+        const auto timeline_sem_res = dev.create_timeline_semaphore();
+        ASSERT_TRUE(timeline_sem_res.has_value());
+        const auto timeline_sem = timeline_sem_res.value();
 
         // Permutation: Wait semaphore only (wait-only submission)
         // Act: Execute empty DAG with only wait_semaphore specified
@@ -2097,10 +2121,16 @@ namespace tempest::render_graph
         auto ctx = test_context{};
         auto rg = render_graph{ctx.jobs, 1920, 1080};
 
-        const auto wait_sem = dev.create_binary_semaphore();
-        const auto signal_sem = dev.create_binary_semaphore();
-        const auto timeline_sem = dev.create_timeline_semaphore();
-        const auto presented_tex = dev.create_texture(rhi::texture_desc{
+        const auto wait_sem_res = dev.create_binary_semaphore();
+        ASSERT_TRUE(wait_sem_res.has_value());
+        const auto wait_sem = wait_sem_res.value();
+        const auto signal_sem_res = dev.create_binary_semaphore();
+        ASSERT_TRUE(signal_sem_res.has_value());
+        const auto signal_sem = signal_sem_res.value();
+        const auto timeline_sem_res = dev.create_timeline_semaphore();
+        ASSERT_TRUE(timeline_sem_res.has_value());
+        const auto timeline_sem = timeline_sem_res.value();
+        const auto presented_tex_res = dev.create_texture(rhi::texture_desc{
             .width = 1920,
             .height = 1080,
             .depth = 1,
@@ -2110,6 +2140,8 @@ namespace tempest::render_graph
             .usage = rhi::texture_usage::color_attachment,
             .name = "ContinuousSwapchainImage",
         });
+        ASSERT_TRUE(presented_tex_res.has_value());
+        const auto presented_tex = presented_tex_res.value();
 
         // Act: Execute 1000 consecutive empty DAG frames alternating flight slots
         constexpr auto iteration_count = uint32_t{1000};
@@ -2152,10 +2184,16 @@ namespace tempest::render_graph
         auto ctx = test_context{};
         auto exec = render_graph_executor{};
 
-        const auto wait_sem = dev.create_binary_semaphore();
-        const auto signal_sem = dev.create_binary_semaphore();
-        const auto timeline_sem = dev.create_timeline_semaphore();
-        const auto swapchain_tex = dev.create_texture(rhi::texture_desc{
+        const auto wait_sem_res = dev.create_binary_semaphore();
+        ASSERT_TRUE(wait_sem_res.has_value());
+        const auto wait_sem = wait_sem_res.value();
+        const auto signal_sem_res = dev.create_binary_semaphore();
+        ASSERT_TRUE(signal_sem_res.has_value());
+        const auto signal_sem = signal_sem_res.value();
+        const auto timeline_sem_res = dev.create_timeline_semaphore();
+        ASSERT_TRUE(timeline_sem_res.has_value());
+        const auto timeline_sem = timeline_sem_res.value();
+        const auto swapchain_tex_res = dev.create_texture(rhi::texture_desc{
             .width = 1920,
             .height = 1080,
             .depth = 1,
@@ -2165,6 +2203,8 @@ namespace tempest::render_graph
             .usage = rhi::texture_usage::color_attachment,
             .name = "TransitionSwapchainTexture",
         });
+        ASSERT_TRUE(swapchain_tex_res.has_value());
+        const auto swapchain_tex = swapchain_tex_res.value();
 
         // Frame 1: Empty DAG execution with presentation sync
         // Act: Execute empty graph

@@ -2,6 +2,7 @@
 
 #include <tempest/algorithm.hpp>
 #include <tempest/array.hpp>
+#include <tempest/assert.hpp>
 #include <tempest/editor_engine_context.hpp>
 #include <tempest/limits.hpp>
 #include <tempest/variant.hpp>
@@ -521,7 +522,7 @@ namespace tempest::editor
 
             if (changed)
             {
-                renderer.set_formats(hdr_color_format, depth_format, tonemapped_color_format);
+                tempest::unwrap(renderer.set_formats(hdr_color_format, depth_format, tonemapped_color_format));
             }
         }
     } // namespace

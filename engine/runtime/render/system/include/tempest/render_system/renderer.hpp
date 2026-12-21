@@ -196,6 +196,17 @@ namespace tempest::render_system
         tonemap_settings tonemap = {};
     };
 
+    enum class renderer_error : uint8_t
+    {
+        missing_inputs,
+        device_not_initialized,
+        surface_not_found,
+        surface_creation_failed,
+        swapchain_error,
+        invalid_format,
+        slot_out_of_bounds,
+    };
+
     struct TEMPEST_API renderer_inputs
     {
         ecs::registry* entity_registry{nullptr};
@@ -227,7 +238,8 @@ namespace tempest::render_system
                 return *this;
             }
 
-            [[nodiscard]] auto build(rhi::device& dev, logger& log) -> unique_ptr<renderer>;
+            [[nodiscard]] auto build(rhi::device& dev, logger& log)
+                -> expected<unique_ptr<renderer>, renderer_error>;
 
           private:
             renderer_config _cfg{};
@@ -262,8 +274,8 @@ namespace tempest::render_system
         };
 
         // Surface Lifecycle Management
-        void register_surface(window_handle win, rhi::raw_surface_handle raw_surface, uint32_t width, uint32_t height,
-                              rhi::present_mode mode = rhi::present_mode::vsync);
+        auto register_surface(window_handle win, rhi::raw_surface_handle raw_surface, uint32_t width, uint32_t height,
+                              rhi::present_mode mode = rhi::present_mode::vsync) -> expected<void, renderer_error>;
         void unregister_surface(window_handle win);
         void resize_surface(window_handle win, uint32_t width, uint32_t height);
         void drain_retired_surfaces(window_handle win);
@@ -271,18 +283,20 @@ namespace tempest::render_system
         void clear_retired_surfaces();
 
         [[nodiscard]] auto get_render_surface(window_handle win = null_window_handle) const noexcept
-            -> const rhi::render_surface*;
-        [[nodiscard]] auto get_render_surface(window_handle win = null_window_handle) noexcept -> rhi::render_surface*;
+            -> expected<const rhi::render_surface&, renderer_error>;
+        [[nodiscard]] auto get_render_surface(window_handle win = null_window_handle) noexcept
+            -> expected<rhi::render_surface&, renderer_error>;
         [[nodiscard]] auto get_surface_format(window_handle win = null_window_handle) const noexcept
-            -> rhi::render_surface_format;
+            -> expected<rhi::render_surface_format, renderer_error>;
 
         /// @brief Paces CPU with GPU by waiting for the active flight slot to complete, and prepares allocators.
-        void begin_frame(window_handle win = null_window_handle);
+        auto begin_frame(window_handle win = null_window_handle) -> expected<void, renderer_error>;
 
         /// @brief Builds the complete Render Graph DAG for the frame.
-        void prepare_frame(uint32_t width, uint32_t height, optional<rhi::texture_handle> swapchain_tex = nullopt,
+        auto prepare_frame(uint32_t width, uint32_t height, optional<rhi::texture_handle> swapchain_tex = nullopt,
                            optional<rhi::texture_view_handle> swapchain_view = nullopt,
-                           optional<render_camera> camera_override = nullopt, ui_render_callback ui_callback = nullptr);
+                           optional<render_camera> camera_override = nullopt, ui_render_callback ui_callback = nullptr)
+            -> expected<void, renderer_error>;
 
         /// @brief Executes the compiled Render Graph DAG on the GPU.
         auto render(const render_graph::frame_sync_options& sync = {}) -> expected<void, render_graph::execution_error>;
@@ -500,8 +514,8 @@ namespace tempest::render_system
             _cfg.tonemap = settings;
         }
 
-        void set_formats(rhi::data_format hdr_color_format, rhi::data_format depth_format,
-                         rhi::data_format tonemapped_color_format);
+        auto set_formats(rhi::data_format hdr_color_format, rhi::data_format depth_format,
+                         rhi::data_format tonemapped_color_format) -> expected<void, renderer_error>;
 
         [[nodiscard]] auto get_hdr_color_format() const noexcept -> rhi::data_format
         {
@@ -563,10 +577,14 @@ namespace tempest::render_system
             return static_cast<uint32_t>(_frame_index % _frames_in_flight);
         }
 
-        [[nodiscard]] auto get_current_timeline_semaphore() const noexcept -> rhi::semaphore_handle
+        [[nodiscard]] auto get_current_timeline_semaphore() const noexcept
+            -> expected<rhi::semaphore_handle, renderer_error>
         {
-            return _flight_slots.empty() ? rhi::semaphore_handle{}
-                                         : _flight_slots[get_current_flight_slot()].timeline_sem;
+            if (_flight_slots.empty())
+            {
+                return unexpected(renderer_error::slot_out_of_bounds);
+            }
+            return _flight_slots[get_current_flight_slot()].timeline_sem;
         }
 
         [[nodiscard]] auto get_current_timeline_value() const noexcept -> uint64_t
@@ -574,14 +592,24 @@ namespace tempest::render_system
             return _flight_slots.empty() ? 0ULL : _flight_slots[get_current_flight_slot()].timeline_value;
         }
 
-        [[nodiscard]] auto get_flight_slot_timeline_semaphore(uint32_t slot) const noexcept -> rhi::semaphore_handle
+        [[nodiscard]] auto get_flight_slot_timeline_semaphore(uint32_t slot) const noexcept
+            -> expected<rhi::semaphore_handle, renderer_error>
         {
-            return (slot < _flight_slots.size()) ? _flight_slots[slot].timeline_sem : rhi::semaphore_handle{};
+            if (slot >= _flight_slots.size())
+            {
+                return unexpected(renderer_error::slot_out_of_bounds);
+            }
+            return _flight_slots[slot].timeline_sem;
         }
 
-        [[nodiscard]] auto get_flight_slot_timeline_value(uint32_t slot) const noexcept -> uint64_t
+        [[nodiscard]] auto get_flight_slot_timeline_value(uint32_t slot) const noexcept
+            -> expected<uint64_t, renderer_error>
         {
-            return (slot < _flight_slots.size()) ? _flight_slots[slot].timeline_value : 0ULL;
+            if (slot >= _flight_slots.size())
+            {
+                return unexpected(renderer_error::slot_out_of_bounds);
+            }
+            return _flight_slots[slot].timeline_value;
         }
 
         auto set_flight_slot_timeline_value(uint32_t slot, uint64_t value) noexcept -> void

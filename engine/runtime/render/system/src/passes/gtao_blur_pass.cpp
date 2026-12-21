@@ -1,4 +1,6 @@
 #include <tempest/algorithm.hpp>
+#include <tempest/array.hpp>
+#include <tempest/assert.hpp>
 #include <tempest/math.hpp>
 #include <tempest/render_graph/types.hpp>
 #include <tempest/render_system/passes/gtao_blur_pass.hpp>
@@ -29,7 +31,8 @@ namespace tempest::render_system
     auto add_gtao_blur_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
                             render_graph::rg_texture_id gtao_raw_tex, render_graph::rg_texture_id linear_depth_tex,
                             float depth_discontinuity_threshold, bool ssil_enabled, float resolution_scale,
-                            enum_mask<rhi::pipeline_statistic_flags> statistics) -> const gtao_blur_pass_data&
+                            enum_mask<rhi::pipeline_statistic_flags> statistics)
+        -> expected<const gtao_blur_pass_data&, pass_setup_error>
     {
         const auto pipeline_name = ssil_enabled ? "gtao_blur_ssil_pipeline" : "gtao_blur_pipeline";
         const auto target_format = ssil_enabled ? rhi::data_format::rgba16_float : rhi::data_format::r16_float;
@@ -37,16 +40,30 @@ namespace tempest::render_system
         const auto depth_mip_level = (scale < 0.75F) ? 1.0F : 0.0F;
 
         auto gtao_blur_pipeline_res = shaders.find_graphics_pipeline(pipeline_name);
-        if (!gtao_blur_pipeline_res)
+        if (!gtao_blur_pipeline_res.has_value()) [[unlikely]]
         {
+            if (gtao_blur_pipeline_res.error() != shader_error::not_found)
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
+
             const auto vert_name = ssil_enabled ? "gtao_blur_ssil.vert.spv" : "gtao_blur.vert.spv";
             const auto frag_name = ssil_enabled ? "gtao_blur_ssil.frag.spv" : "gtao_blur.frag.spv";
-            auto vert_shader = shaders.register_shader_module(vert_name, rhi::shader_stage::vertex, "VSMain");
-            auto frag_shader = shaders.register_shader_module(frag_name, rhi::shader_stage::fragment, "FSMain");
-            const auto stages = array{vert_shader, frag_shader};
+            const auto vert_shader_res = shaders.register_shader_module(vert_name, rhi::shader_stage::vertex, "VSMain");
+            if (!vert_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+            const auto frag_shader_res =
+                shaders.register_shader_module(frag_name, rhi::shader_stage::fragment, "FSMain");
+            if (!frag_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+            const auto stages = array{*vert_shader_res, *frag_shader_res};
             const auto color_formats = array{target_format};
 
-            auto tmpl = graphics_pipeline_template{
+            const auto tmpl = graphics_pipeline_template{
                 .shader_modules = stages,
                 .color_attachment_formats = color_formats,
                 .primitive_topology = rhi::primitive_topology::triangle_list,
@@ -64,8 +81,11 @@ namespace tempest::render_system
             };
 
             gtao_blur_pipeline_res = shaders.register_graphics_pipeline(pipeline_name, tmpl);
+            if (!gtao_blur_pipeline_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
         }
-        TEMPEST_ASSERT(gtao_blur_pipeline_res.has_value() && "Failed to find or register GTAO blur pipeline");
 
         const auto gtao_blur_pipeline = *gtao_blur_pipeline_res;
         const auto clear_val =
@@ -120,18 +140,25 @@ namespace tempest::render_system
             [&shaders, &pool, gtao_blur_pipeline, depth_discontinuity_threshold,
              depth_mip_level](const gtao_blur_pass_data& data, render_graph::pass_execution_context& ctx,
                               rhi::command_list& pass_cmd) -> void {
-                auto rhi_pipeline = shaders.get_rhi_pipeline(gtao_blur_pipeline);
-                if (rhi_pipeline.handle == 0)
+                const auto rhi_pipeline = tempest::unwrap(shaders.get_rhi_pipeline(gtao_blur_pipeline));
+
+                pass_cmd.bind_pipeline(rhi_pipeline);
+
+                const auto depth_desc_res = ctx.get_texture_descriptor(data.linear_depth_tex);
+                const auto gtao_raw_desc_res = ctx.get_texture_descriptor(data.gtao_raw);
+                const auto gtao_raw_size_res = ctx.get_resolved_size(data.gtao_raw);
+                const auto linear_depth_size_res = ctx.get_resolved_size(data.linear_depth_tex);
+
+                if (!depth_desc_res.has_value() || !gtao_raw_desc_res.has_value() || !gtao_raw_size_res.has_value() ||
+                    !linear_depth_size_res.has_value()) [[unlikely]]
                 {
                     return;
                 }
 
-                pass_cmd.bind_pipeline(rhi_pipeline);
-
-                const auto depth_desc_idx = ctx.get_texture_descriptor(data.linear_depth_tex);
-                const auto gtao_raw_desc_idx = ctx.get_texture_descriptor(data.gtao_raw);
-                const auto gtao_raw_size = ctx.get_resolved_size(data.gtao_raw);
-                const auto linear_depth_size = ctx.get_resolved_size(data.linear_depth_tex);
+                const auto depth_desc_idx = *depth_desc_res;
+                const auto gtao_raw_desc_idx = *gtao_raw_desc_res;
+                const auto gtao_raw_size = *gtao_raw_size_res;
+                const auto linear_depth_size = *linear_depth_size_res;
 
                 if (depth_desc_idx == ~0U || gtao_raw_desc_idx == ~0U || gtao_raw_size.width == 0 ||
                     gtao_raw_size.height == 0 || linear_depth_size.width == 0 || linear_depth_size.height == 0)
@@ -156,7 +183,7 @@ namespace tempest::render_system
                 pass_cmd.draw(3, 1, 0, 0);
             });
 
-        return graph.add_graphics_pass<gtao_blur_pass_data>(
+        const auto& pass_data = graph.add_graphics_pass<gtao_blur_pass_data>(
             "GtaoVerticalBlurPass",
             [statistics, linear_depth_tex, target_format, scale,
              gtao_horizontal_blurred = intermediate_pass.gtao_blurred](render_graph::pass_builder& builder,
@@ -204,18 +231,25 @@ namespace tempest::render_system
             [&shaders, &pool, gtao_blur_pipeline, depth_discontinuity_threshold,
              depth_mip_level](const gtao_blur_pass_data& data, render_graph::pass_execution_context& ctx,
                               rhi::command_list& pass_cmd) -> void {
-                auto rhi_pipeline = shaders.get_rhi_pipeline(gtao_blur_pipeline);
-                if (rhi_pipeline.handle == 0)
+                const auto rhi_pipeline = tempest::unwrap(shaders.get_rhi_pipeline(gtao_blur_pipeline));
+
+                pass_cmd.bind_pipeline(rhi_pipeline);
+
+                const auto depth_desc_res = ctx.get_texture_descriptor(data.linear_depth_tex);
+                const auto gtao_raw_desc_res = ctx.get_texture_descriptor(data.gtao_raw);
+                const auto gtao_raw_size_res = ctx.get_resolved_size(data.gtao_raw);
+                const auto linear_depth_size_res = ctx.get_resolved_size(data.linear_depth_tex);
+
+                if (!depth_desc_res.has_value() || !gtao_raw_desc_res.has_value() || !gtao_raw_size_res.has_value() ||
+                    !linear_depth_size_res.has_value()) [[unlikely]]
                 {
                     return;
                 }
 
-                pass_cmd.bind_pipeline(rhi_pipeline);
-
-                const auto depth_desc_idx = ctx.get_texture_descriptor(data.linear_depth_tex);
-                const auto gtao_raw_desc_idx = ctx.get_texture_descriptor(data.gtao_raw);
-                const auto gtao_raw_size = ctx.get_resolved_size(data.gtao_raw);
-                const auto linear_depth_size = ctx.get_resolved_size(data.linear_depth_tex);
+                const auto depth_desc_idx = *depth_desc_res;
+                const auto gtao_raw_desc_idx = *gtao_raw_desc_res;
+                const auto gtao_raw_size = *gtao_raw_size_res;
+                const auto linear_depth_size = *linear_depth_size_res;
 
                 if (depth_desc_idx == ~0U || gtao_raw_desc_idx == ~0U || gtao_raw_size.width == 0 ||
                     gtao_raw_size.height == 0 || linear_depth_size.width == 0 || linear_depth_size.height == 0)
@@ -239,5 +273,7 @@ namespace tempest::render_system
                 pass_cmd.push_constants(rhi::shader_stage::fragment, 0, as_bytes(span(&constants, 1)));
                 pass_cmd.draw(3, 1, 0, 0);
             });
+
+        return pass_data;
     }
 } // namespace tempest::render_system

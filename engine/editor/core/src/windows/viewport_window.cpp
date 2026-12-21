@@ -619,18 +619,22 @@ namespace tempest::editor
                     renderer.resize(target_size.x, target_size.y);
                 }
 
-                auto rg_tex_id = renderer.get_tonemapped_color_texture();
-                const auto* alloc = renderer.get_render_graph().get_allocator().get_texture(rg_tex_id.id);
-                if (alloc && alloc->sampled_descriptor.index != ~0U && _viewport_size.x > 0 && _viewport_size.y > 0)
+                const auto rg_tex_id = renderer.get_tonemapped_color_texture();
+                const auto alloc_res = renderer.get_render_graph().get_allocator().get_texture(rg_tex_id.id);
+                if (alloc_res.has_value())
                 {
-                    const auto fit = compute_aspect_fit_rect(
-                        _viewport_size, math::vec2<uint32_t>{alloc->size.width, alloc->size.height});
-                    if (fit.size.x > 0.0F && fit.size.y > 0.0F)
+                    const auto& alloc = *alloc_res;
+                    if (alloc.sampled_descriptor.index != ~0U && _viewport_size.x > 0 && _viewport_size.y > 0)
                     {
-                        const auto cursor_pos = ImGui::GetCursorPos();
-                        ImGui::SetCursorPos(ImVec2(cursor_pos.x + fit.offset.x, cursor_pos.y + fit.offset.y));
-                        ui::image(alloc->sampled_descriptor, static_cast<uint32_t>(math::round(fit.size.x)),
-                                  static_cast<uint32_t>(math::round(fit.size.y)));
+                        const auto fit = compute_aspect_fit_rect(
+                            _viewport_size, math::vec2<uint32_t>{alloc.size.width, alloc.size.height});
+                        if (fit.size.x > 0.0F && fit.size.y > 0.0F)
+                        {
+                            const auto cursor_pos = ImGui::GetCursorPos();
+                            ImGui::SetCursorPos(ImVec2(cursor_pos.x + fit.offset.x, cursor_pos.y + fit.offset.y));
+                            ui::image(alloc.sampled_descriptor, static_cast<uint32_t>(math::round(fit.size.x)),
+                                      static_cast<uint32_t>(math::round(fit.size.y)));
+                        }
                     }
                 }
 

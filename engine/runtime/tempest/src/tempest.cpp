@@ -87,7 +87,11 @@ namespace tempest
                 auto devices = _rhi_context->enumerate_devices();
                 if (!devices.empty())
                 {
-                    _device = _rhi_context->create_device(devices[0].device_uuid);
+                    auto dev_res = _rhi_context->create_device(devices[0].device_uuid);
+                    if (dev_res.has_value())
+                    {
+                        _device = tempest::move(dev_res).value();
+                    }
                 }
             }
         }
@@ -121,7 +125,15 @@ namespace tempest
                 .asset_db = &_asset_database,
                 .profiler = &_profiler_session,
             });
-            _renderer = builder.build(*_device, _logger);
+            auto renderer_res = builder.build(*_device, _logger);
+            if (renderer_res.has_value())
+            {
+                _renderer = tempest::move(renderer_res).value();
+            }
+            else
+            {
+                _logger.error("Failed to build renderer.");
+            }
         }
     }
 
@@ -209,7 +221,12 @@ namespace tempest
 
         if (_renderer)
         {
-            _renderer->register_surface(handle, raw_surf, surface_width, surface_height, selected_present_mode);
+            const auto reg_res =
+                _renderer->register_surface(handle, raw_surf, surface_width, surface_height, selected_present_mode);
+            if (!reg_res.has_value())
+            {
+                _logger.error("Failed to register render surface for window.");
+            }
         }
 
         _window_manager.register_resize_callback(handle,
@@ -589,7 +606,12 @@ namespace tempest
         {
             if (window.handle == win)
             {
-                return _renderer ? _renderer->get_render_surface(win) : nullptr;
+                if (!_renderer)
+                {
+                    return nullptr;
+                }
+                const auto surface_res = _renderer->get_render_surface(win);
+                return surface_res.has_value() ? &(*surface_res) : nullptr;
             }
         }
         return nullptr;
@@ -601,7 +623,12 @@ namespace tempest
         {
             if (window.handle == win)
             {
-                return _renderer ? _renderer->get_render_surface(win) : nullptr;
+                if (!_renderer)
+                {
+                    return nullptr;
+                }
+                const auto surface_res = _renderer->get_render_surface(win);
+                return surface_res.has_value() ? &(*surface_res) : nullptr;
             }
         }
         return nullptr;

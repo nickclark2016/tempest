@@ -1,6 +1,7 @@
 #include <tempest/render_system/passes/light_clustering_pass.hpp>
 
 #include <tempest/algorithm.hpp>
+#include <tempest/assert.hpp>
 #include <tempest/math_utils.hpp>
 
 
@@ -61,7 +62,7 @@ namespace tempest::render_system
                                    float near_plane, float far_plane, uint32_t cluster_count_x,
                                    uint32_t cluster_count_y, uint32_t cluster_count_z,
                                    enum_mask<rhi::pipeline_statistic_flags> pipeline_stats)
-        -> const light_clustering_pass_data&
+        -> expected<const light_clustering_pass_data&, pass_setup_error>
     {
         auto grid_dims = compute_cluster_grid_dimensions(screen_width, screen_height);
         if (cluster_count_x > 0)
@@ -92,19 +93,32 @@ namespace tempest::render_system
         };
 
         auto pipe_h = shaders.find_compute_pipeline("build_cluster_grid_pipeline");
-        if (!pipe_h.has_value())
+        if (!pipe_h.has_value()) [[unlikely]]
         {
-            auto cs =
+            if (pipe_h.error() != shader_error::not_found)
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
+
+            const auto cs_res =
                 shaders.register_shader_module("build_cluster_grid.comp.spv", rhi::shader_stage::compute, "CSMain");
-            auto tmpl = compute_pipeline_template{
-                .shader_module = cs,
+            if (!cs_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+            const auto tmpl = compute_pipeline_template{
+                .shader_module = *cs_res,
             };
             pipe_h = shaders.register_compute_pipeline("build_cluster_grid_pipeline", tmpl);
+            if (!pipe_h.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
         }
 
         const auto pipe = *pipe_h;
 
-        return graph.add_compute_pass<light_clustering_pass_data>(
+        const auto& pass_data = graph.add_compute_pass<light_clustering_pass_data>(
             "LightClusteringPass",
             [cluster_bounds_buf, create_info, pipeline_stats](render_graph::pass_builder& builder,
                                                               light_clustering_pass_data& data) -> void {
@@ -120,15 +134,11 @@ namespace tempest::render_system
             [&shaders, total_clusters, pipe](const light_clustering_pass_data& data,
                                              render_graph::pass_execution_context& ctx,
                                              rhi::command_list& pass_cmd) -> void {
-                auto rhi_pipe = shaders.get_rhi_pipeline(pipe);
-                if (rhi_pipe.handle == 0)
-                {
-                    return;
-                }
+                const auto rhi_pipe = tempest::unwrap(shaders.get_rhi_pipeline(pipe));
 
                 pass_cmd.bind_pipeline(rhi_pipe);
 
-                const auto cluster_buf_handle = ctx.get_buffer(data.cluster_bounds_buffer);
+                const auto cluster_buf_handle = tempest::unwrap(ctx.get_buffer(data.cluster_bounds_buffer));
 
                 const auto constants = build_cluster_grid_push_constants{
                     .clusters_buffer_address = cluster_buf_handle.gpu_address,
@@ -141,5 +151,7 @@ namespace tempest::render_system
                 const auto workgroup_count = (total_clusters + 63U) / 64U;
                 pass_cmd.dispatch(workgroup_count, 1, 1);
             });
+
+        return pass_data;
     }
 } // namespace tempest::render_system

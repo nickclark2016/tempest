@@ -219,79 +219,79 @@ namespace tempest::render_system
         }
 
         // Persistent Device-Local Buffers (VRAM)
-        _vertex_buffer = _device->create_buffer(rhi::buffer_desc{
+        _vertex_buffer = tempest::unwrap(_device->create_buffer(rhi::buffer_desc{
             .size = _cfg.initial_vertex_buffer_size,
             .memory_usage = rhi::memory_usage::device_only,
             .usage = rhi::buffer_usage::storage_buffer | rhi::buffer_usage::index_buffer |
                      rhi::buffer_usage::device_address | rhi::buffer_usage::transfer_dst,
             .name = "VertexPullBuffer",
-        });
+        }));
 
-        _mesh_table_buffer = _device->create_buffer(rhi::buffer_desc{
+        _mesh_table_buffer = tempest::unwrap(_device->create_buffer(rhi::buffer_desc{
             .size = sizeof(mesh_layout) * _cfg.max_mesh_count,
             .memory_usage = rhi::memory_usage::upload,
             .usage = rhi::buffer_usage::storage_buffer | rhi::buffer_usage::device_address,
             .name = "MeshTableBuffer",
-        });
+        }));
 
-        _material_table_buffer = _device->create_buffer(rhi::buffer_desc{
+        _material_table_buffer = tempest::unwrap(_device->create_buffer(rhi::buffer_desc{
             .size = sizeof(material_payload) * _cfg.max_material_count,
             .memory_usage = rhi::memory_usage::upload,
             .usage = rhi::buffer_usage::storage_buffer | rhi::buffer_usage::device_address,
             .name = "MaterialTableBuffer",
-        });
+        }));
 
-        _staging_buffer = _device->create_buffer(rhi::buffer_desc{
+        _staging_buffer = tempest::unwrap(_device->create_buffer(rhi::buffer_desc{
             .size = _cfg.staging_buffer_size,
             .memory_usage = rhi::memory_usage::upload,
             .usage = rhi::buffer_usage::transfer_src,
             .name = "ResourceStagingBuffer",
-        });
+        }));
 
         // Dynamic Per-Frame Upload Buffers (Host-Visible / Coherent)
-        _scene_constants_buffer = _device->create_buffer(rhi::buffer_desc{
+        _scene_constants_buffer = tempest::unwrap(_device->create_buffer(rhi::buffer_desc{
             .size = sizeof(scene_constants) * _cfg.frames_in_flight,
             .memory_usage = rhi::memory_usage::upload,
             .usage = rhi::buffer_usage::storage_buffer | rhi::buffer_usage::device_address,
             .name = "SceneConstantsBuffer",
-        });
+        }));
 
-        _directional_shadow_buffer = _device->create_buffer(rhi::buffer_desc{
+        _directional_shadow_buffer = tempest::unwrap(_device->create_buffer(rhi::buffer_desc{
             .size = sizeof(directional_shadow_data) * _cfg.frames_in_flight,
             .memory_usage = rhi::memory_usage::upload,
             .usage = rhi::buffer_usage::uniform_buffer | rhi::buffer_usage::storage_buffer |
                      rhi::buffer_usage::device_address | rhi::buffer_usage::transfer_dst,
             .name = "DirectionalShadowBuffer",
-        });
+        }));
 
-        _lights_buffer = _device->create_buffer(rhi::buffer_desc{
+        _lights_buffer = tempest::unwrap(_device->create_buffer(rhi::buffer_desc{
             .size = sizeof(light_payload) * _cfg.max_lights * _cfg.frames_in_flight,
             .memory_usage = rhi::memory_usage::upload,
             .usage = rhi::buffer_usage::storage_buffer | rhi::buffer_usage::device_address,
             .name = "LightsPayloadBuffer",
-        });
+        }));
 
-        _object_buffer = _device->create_buffer(rhi::buffer_desc{
+        _object_buffer = tempest::unwrap(_device->create_buffer(rhi::buffer_desc{
             .size = sizeof(object_payload) * _cfg.max_object_count * _cfg.frames_in_flight,
             .memory_usage = rhi::memory_usage::upload,
             .usage = rhi::buffer_usage::storage_buffer | rhi::buffer_usage::device_address,
             .name = "ObjectPayloadBuffer",
-        });
+        }));
 
-        _instance_buffer = _device->create_buffer(rhi::buffer_desc{
+        _instance_buffer = tempest::unwrap(_device->create_buffer(rhi::buffer_desc{
             .size = sizeof(uint32_t) * _cfg.max_instance_count * _cfg.frames_in_flight,
             .memory_usage = rhi::memory_usage::upload,
             .usage = rhi::buffer_usage::storage_buffer | rhi::buffer_usage::device_address,
             .name = "InstanceBuffer",
-        });
+        }));
 
-        _draw_commands_buffer = _device->create_buffer(rhi::buffer_desc{
+        _draw_commands_buffer = tempest::unwrap(_device->create_buffer(rhi::buffer_desc{
             .size = sizeof(indexed_indirect_command) * _cfg.max_draw_command_count * _cfg.frames_in_flight,
             .memory_usage = rhi::memory_usage::upload,
             .usage = rhi::buffer_usage::indirect_buffer | rhi::buffer_usage::storage_buffer |
                      rhi::buffer_usage::device_address,
             .name = "DrawCommandsBuffer",
-        });
+        }));
     }
 
     void resource_pool::_init_samplers()
@@ -301,7 +301,7 @@ namespace tempest::render_system
             return;
         }
 
-        _linear_sampler = _device->create_sampler(rhi::sampler_desc{
+        _linear_sampler = tempest::unwrap(_device->create_sampler(rhi::sampler_desc{
             .min_filter = rhi::filter_mode::linear,
             .mag_filter = rhi::filter_mode::linear,
             .mipmap_mode = rhi::mipmap_mode::linear,
@@ -309,11 +309,11 @@ namespace tempest::render_system
             .address_v = rhi::address_mode::repeat,
             .address_w = rhi::address_mode::repeat,
             .name = "LinearRepeatSampler",
-        });
-        _linear_sampler_descriptor = _device->allocate_descriptor(rhi::descriptor_type::sampler);
+        }));
+        _linear_sampler_descriptor = tempest::unwrap(_device->allocate_descriptor(rhi::descriptor_type::sampler));
         _device->write_sampler_descriptor(_linear_sampler_descriptor, _linear_sampler);
 
-        _point_sampler = _device->create_sampler(rhi::sampler_desc{
+        _point_sampler = tempest::unwrap(_device->create_sampler(rhi::sampler_desc{
             .min_filter = rhi::filter_mode::nearest,
             .mag_filter = rhi::filter_mode::nearest,
             .mipmap_mode = rhi::mipmap_mode::nearest,
@@ -321,11 +321,11 @@ namespace tempest::render_system
             .address_v = rhi::address_mode::repeat,
             .address_w = rhi::address_mode::repeat,
             .name = "PointRepeatSampler",
-        });
-        _point_sampler_descriptor = _device->allocate_descriptor(rhi::descriptor_type::sampler);
+        }));
+        _point_sampler_descriptor = tempest::unwrap(_device->allocate_descriptor(rhi::descriptor_type::sampler));
         _device->write_sampler_descriptor(_point_sampler_descriptor, _point_sampler);
 
-        _linear_clamp_sampler = _device->create_sampler(rhi::sampler_desc{
+        _linear_clamp_sampler = tempest::unwrap(_device->create_sampler(rhi::sampler_desc{
             .min_filter = rhi::filter_mode::linear,
             .mag_filter = rhi::filter_mode::linear,
             .mipmap_mode = rhi::mipmap_mode::linear,
@@ -333,11 +333,11 @@ namespace tempest::render_system
             .address_v = rhi::address_mode::clamp_to_edge,
             .address_w = rhi::address_mode::clamp_to_edge,
             .name = "LinearClampSampler",
-        });
-        _linear_clamp_sampler_descriptor = _device->allocate_descriptor(rhi::descriptor_type::sampler);
+        }));
+        _linear_clamp_sampler_descriptor = tempest::unwrap(_device->allocate_descriptor(rhi::descriptor_type::sampler));
         _device->write_sampler_descriptor(_linear_clamp_sampler_descriptor, _linear_clamp_sampler);
 
-        _point_clamp_sampler = _device->create_sampler(rhi::sampler_desc{
+        _point_clamp_sampler = tempest::unwrap(_device->create_sampler(rhi::sampler_desc{
             .min_filter = rhi::filter_mode::nearest,
             .mag_filter = rhi::filter_mode::nearest,
             .mipmap_mode = rhi::mipmap_mode::nearest,
@@ -345,11 +345,11 @@ namespace tempest::render_system
             .address_v = rhi::address_mode::clamp_to_edge,
             .address_w = rhi::address_mode::clamp_to_edge,
             .name = "PointClampSampler",
-        });
-        _point_clamp_sampler_descriptor = _device->allocate_descriptor(rhi::descriptor_type::sampler);
+        }));
+        _point_clamp_sampler_descriptor = tempest::unwrap(_device->allocate_descriptor(rhi::descriptor_type::sampler));
         _device->write_sampler_descriptor(_point_clamp_sampler_descriptor, _point_clamp_sampler);
 
-        _shadow_comparison_sampler = _device->create_sampler(rhi::sampler_desc{
+        _shadow_comparison_sampler = tempest::unwrap(_device->create_sampler(rhi::sampler_desc{
             .min_filter = rhi::filter_mode::linear,
             .mag_filter = rhi::filter_mode::linear,
             .mipmap_mode = rhi::mipmap_mode::nearest,
@@ -358,13 +358,14 @@ namespace tempest::render_system
             .address_w = rhi::address_mode::clamp_to_edge,
             .compare_op = rhi::compare_op::greater_or_equal,
             .name = "ShadowComparisonSampler",
-        });
-        _shadow_comparison_sampler_descriptor = _device->allocate_descriptor(rhi::descriptor_type::sampler);
+        }));
+        _shadow_comparison_sampler_descriptor =
+            tempest::unwrap(_device->allocate_descriptor(rhi::descriptor_type::sampler));
         _device->write_sampler_descriptor(_shadow_comparison_sampler_descriptor, _shadow_comparison_sampler);
     }
 
-    void resource_pool::load_meshes(span<const guid> mesh_ids, const core::mesh_registry& registry,
-                                    render_graph::render_graph& graph)
+    auto resource_pool::load_meshes(span<const guid> mesh_ids, const core::mesh_registry& registry,
+                                    render_graph::render_graph& graph) -> expected<void, resource_pool_error>
     {
         struct mesh_upload_pass_data
         {
@@ -376,6 +377,7 @@ namespace tempest::render_system
         auto newly_loaded_layouts = vector<mesh_layout>{};
         auto staging_byte_offset = size_t{0};
         auto* staging_ptr = static_cast<byte*>(_staging_buffer.cpu_address);
+        auto capacity_hit = false;
 
         for (const auto& id : mesh_ids)
         {
@@ -412,6 +414,7 @@ namespace tempest::render_system
             if (_vertex_bytes_allocated + total_mesh_bytes > _cfg.initial_vertex_buffer_size ||
                 staging_byte_offset + total_mesh_bytes > _cfg.staging_buffer_size)
             {
+                capacity_hit = true;
                 break; // Buffer capacity exceeded
             }
 
@@ -507,10 +510,17 @@ namespace tempest::render_system
                     cmd.copy_buffer(_staging_buffer, _vertex_buffer, span<const rhi::buffer_copy_region>{&region, 1});
                 });
         }
+
+        if (capacity_hit)
+        {
+            return unexpected(resource_pool_error::capacity_exceeded);
+        }
+        return {};
     }
 
-    void resource_pool::load_materials(span<const guid> material_ids, const core::material_registry& registry,
+    auto resource_pool::load_materials(span<const guid> material_ids, const core::material_registry& registry,
                                        [[maybe_unused]] render_graph::render_graph& graph)
+        -> expected<void, resource_pool_error>
     {
         for (const auto& id : material_ids)
         {
@@ -576,31 +586,38 @@ namespace tempest::render_system
             // Bindless texture slot indices
             if (auto tex_id = m.get_texture(core::material::base_color_texture_name))
             {
-                payload.base_color_texture_id = get_texture_descriptor_index(*tex_id);
+                payload.base_color_texture_id =
+                    get_texture_descriptor_index(*tex_id).value_or(material_payload::invalid_texture_id);
             }
             if (auto tex_id = m.get_texture(core::material::normal_texture_name))
             {
-                payload.normal_texture_id = get_texture_descriptor_index(*tex_id);
+                payload.normal_texture_id =
+                    get_texture_descriptor_index(*tex_id).value_or(material_payload::invalid_texture_id);
             }
             if (auto tex_id = m.get_texture(core::material::metallic_roughness_texture_name))
             {
-                payload.metallic_roughness_texture_id = get_texture_descriptor_index(*tex_id);
+                payload.metallic_roughness_texture_id =
+                    get_texture_descriptor_index(*tex_id).value_or(material_payload::invalid_texture_id);
             }
             if (auto tex_id = m.get_texture(core::material::emissive_texture_name))
             {
-                payload.emissive_texture_id = get_texture_descriptor_index(*tex_id);
+                payload.emissive_texture_id =
+                    get_texture_descriptor_index(*tex_id).value_or(material_payload::invalid_texture_id);
             }
             if (auto tex_id = m.get_texture(core::material::occlusion_texture_name))
             {
-                payload.occlusion_texture_id = get_texture_descriptor_index(*tex_id);
+                payload.occlusion_texture_id =
+                    get_texture_descriptor_index(*tex_id).value_or(material_payload::invalid_texture_id);
             }
             if (auto tex_id = m.get_texture(core::material::transmissive_texture_name))
             {
-                payload.transmission_texture_id = get_texture_descriptor_index(*tex_id);
+                payload.transmission_texture_id =
+                    get_texture_descriptor_index(*tex_id).value_or(material_payload::invalid_texture_id);
             }
             if (auto tex_id = m.get_texture(core::material::volume_thickness_texture_name))
             {
-                payload.thickness_texture_id = get_texture_descriptor_index(*tex_id);
+                payload.thickness_texture_id =
+                    get_texture_descriptor_index(*tex_id).value_or(material_payload::invalid_texture_id);
             }
 
             auto mode_str = m.get_string(core::material::alpha_mode_name).value_or("OPAQUE");
@@ -630,14 +647,16 @@ namespace tempest::render_system
                 static_cast<material_payload*>(_material_table_buffer.cpu_address)[mat_idx] = payload;
             }
         }
+        return {};
     }
 
-    void resource_pool::load_textures(span<const guid> texture_ids, const core::texture_registry& registry,
+    auto resource_pool::load_textures(span<const guid> texture_ids, const core::texture_registry& registry,
                                       render_graph::render_graph& graph, mipmap_generation_mode mip_mode)
+        -> expected<void, resource_pool_error>
     {
         if (_device == nullptr)
         {
-            return;
+            return unexpected(resource_pool_error::device_not_initialized);
         }
 
         for (const auto& id : texture_ids)
@@ -711,7 +730,7 @@ namespace tempest::render_system
                 break;
             }
 
-            auto tex_handle = _device->create_texture(rhi::texture_desc{
+            auto tex_handle = tempest::unwrap(_device->create_texture(rhi::texture_desc{
                 .width = t.width,
                 .height = t.height,
                 .depth = 1,
@@ -722,17 +741,18 @@ namespace tempest::render_system
                 .usage = rhi::texture_usage::sampled | rhi::texture_usage::transfer_dst |
                          (generate_mips ? rhi::texture_usage::transfer_src : rhi::texture_usage::none),
                 .name = t.name.empty() ? "BindlessTexture" : t.name.c_str(),
-            });
+            }));
 
-            auto view_handle = _device->create_texture_view(tex_handle, rhi::texture_view_desc{
-                                                                            .override_format = format,
-                                                                            .base_mip_level = 0,
-                                                                            .mip_level_count = total_texture_mips,
-                                                                            .base_array_layer = 0,
-                                                                            .array_layer_count = 1,
-                                                                        });
+            auto view_handle = tempest::unwrap(_device->create_texture_view(tex_handle, rhi::texture_view_desc{
+                                                                                            .override_format = format,
+                                                                                            .base_mip_level = 0,
+                                                                                            .mip_level_count =
+                                                                                                total_texture_mips,
+                                                                                            .base_array_layer = 0,
+                                                                                            .array_layer_count = 1,
+                                                                                        }));
 
-            auto desc_handle = _device->allocate_descriptor(rhi::descriptor_type::sampled_image);
+            auto desc_handle = tempest::unwrap(_device->allocate_descriptor(rhi::descriptor_type::sampled_image));
             _device->write_sampled_image_descriptor(desc_handle, view_handle,
                                                     rhi::image_layout::general);
 
@@ -755,12 +775,12 @@ namespace tempest::render_system
 
             if (total_mip_bytes > 0)
             {
-                auto staging = _device->create_buffer(rhi::buffer_desc{
+                auto staging = tempest::unwrap(_device->create_buffer(rhi::buffer_desc{
                     .size = total_mip_bytes,
                     .memory_usage = rhi::memory_usage::upload,
                     .usage = rhi::buffer_usage::transfer_src,
                     .name = "TextureStagingBuffer",
-                });
+                }));
 
                 auto* staging_ptr = static_cast<byte*>(staging.cpu_address);
                 size_t staging_offset = 0;
@@ -833,6 +853,7 @@ namespace tempest::render_system
                     });
             }
         }
+        return {};
     }
 
     auto resource_pool::get_vertex_buffer_address() const noexcept -> uint64_t
@@ -850,64 +871,66 @@ namespace tempest::render_system
         return _material_table_buffer.gpu_address;
     }
 
-    auto resource_pool::get_mesh_address(const guid& id) const noexcept -> uint64_t
+    auto resource_pool::get_mesh_address(const guid& id) const noexcept -> expected<uint64_t, resource_pool_error>
     {
         auto it = _mesh_indices.find(id);
         if (it != _mesh_indices.end())
         {
             return _mesh_table_buffer.gpu_address + (it->second * sizeof(mesh_layout));
         }
-        return 0;
+        return unexpected(resource_pool_error::not_found);
     }
 
-    auto resource_pool::get_material_address(const guid& id) const noexcept -> uint64_t
+    auto resource_pool::get_material_address(const guid& id) const noexcept -> expected<uint64_t, resource_pool_error>
     {
         auto it = _material_indices.find(id);
         if (it != _material_indices.end())
         {
             return _material_table_buffer.gpu_address + (it->second * sizeof(material_payload));
         }
-        return 0;
+        return unexpected(resource_pool_error::not_found);
     }
 
-    auto resource_pool::get_mesh_layout(const guid& id) const noexcept -> optional<mesh_layout>
+    auto resource_pool::get_mesh_layout(const guid& id) const noexcept -> expected<mesh_layout, resource_pool_error>
     {
         auto it = _mesh_layouts.find(id);
         if (it != _mesh_layouts.end())
         {
             return it->second;
         }
-        return nullopt;
+        return unexpected(resource_pool_error::not_found);
     }
 
-    auto resource_pool::get_material_type(const guid& id) const noexcept -> optional<material_type>
+    auto resource_pool::get_material_type(const guid& id) const noexcept
+        -> expected<material_type, resource_pool_error>
     {
         auto it = _materials.find(id);
         if (it != _materials.end())
         {
             return it->second.type;
         }
-        return nullopt;
+        return unexpected(resource_pool_error::not_found);
     }
 
-    auto resource_pool::get_material(const guid& id) const noexcept -> optional<material_payload>
+    auto resource_pool::get_material(const guid& id) const noexcept -> expected<material_payload, resource_pool_error>
     {
         auto it = _materials.find(id);
         if (it != _materials.end())
         {
             return it->second;
         }
-        return nullopt;
+        return unexpected(resource_pool_error::not_found);
     }
 
-    auto resource_pool::get_texture_descriptor_index(const guid& id) const noexcept -> int16_t
+    auto resource_pool::get_texture_descriptor_index(const guid& id) const noexcept
+        -> expected<int16_t, resource_pool_error>
     {
         auto it = _textures.find(id);
         if (it != _textures.end())
         {
             return static_cast<int16_t>(it->second.descriptor.index);
         }
-        return -1;
+        return unexpected(resource_pool_error::not_found);
     }
 
     auto resource_pool::get_scene_constants_address() const noexcept -> uint64_t
@@ -986,72 +1009,130 @@ namespace tempest::render_system
         }
     }
 
-    void resource_pool::write_scene_constants(const scene_constants& constants)
+    auto resource_pool::write_scene_constants(const scene_constants& constants) -> expected<void, resource_pool_error>
     {
-        if (_scene_constants_buffer.cpu_address != nullptr)
+        if (_scene_constants_buffer.cpu_address == nullptr)
         {
-            auto* dst = static_cast<scene_constants*>(_scene_constants_buffer.cpu_address) + _frame_slot;
-            tempest::memcpy(dst, &constants, sizeof(constants));
+            return unexpected(resource_pool_error::device_not_initialized);
         }
+        auto* dst = static_cast<scene_constants*>(_scene_constants_buffer.cpu_address) + _frame_slot;
+        tempest::memcpy(dst, &constants, sizeof(constants));
+        return {};
     }
 
-    void resource_pool::write_directional_shadow_data(const directional_shadow_data& data)
+    auto resource_pool::write_directional_shadow_data(const directional_shadow_data& data)
+        -> expected<void, resource_pool_error>
     {
-        if (_directional_shadow_buffer.cpu_address != nullptr)
+        if (_directional_shadow_buffer.cpu_address == nullptr)
         {
-            auto* dst = static_cast<directional_shadow_data*>(_directional_shadow_buffer.cpu_address) + _frame_slot;
-            tempest::memcpy(dst, &data, sizeof(data));
-
-            for (uint32_t slot = 0; slot < _cfg.frames_in_flight; ++slot)
-            {
-                auto* s = static_cast<directional_shadow_data*>(_directional_shadow_buffer.cpu_address) + slot;
-                s->debug_mode = data.debug_mode;
-            }
+            return unexpected(resource_pool_error::device_not_initialized);
         }
+        auto* dst = static_cast<directional_shadow_data*>(_directional_shadow_buffer.cpu_address) + _frame_slot;
+        tempest::memcpy(dst, &data, sizeof(data));
+
+        for (uint32_t slot = 0; slot < _cfg.frames_in_flight; ++slot)
+        {
+            auto* s = static_cast<directional_shadow_data*>(_directional_shadow_buffer.cpu_address) + slot;
+            s->debug_mode = data.debug_mode;
+        }
+        return {};
     }
 
-    void resource_pool::write_lights(span<const light_payload> lights)
+    auto resource_pool::write_lights(span<const light_payload> lights) -> expected<void, resource_pool_error>
     {
-        if ((_lights_buffer.cpu_address != nullptr) && !lights.empty())
+        if (_lights_buffer.cpu_address == nullptr)
         {
-            const auto count = tempest::min(lights.size(), static_cast<size_t>(_cfg.max_lights));
+            return unexpected(resource_pool_error::device_not_initialized);
+        }
+        if (lights.empty())
+        {
+            return {};
+        }
+        if (lights.size() > static_cast<size_t>(_cfg.max_lights))
+        {
+            const auto count = static_cast<size_t>(_cfg.max_lights);
             auto* dst = static_cast<light_payload*>(_lights_buffer.cpu_address) +
                         (static_cast<size_t>(_frame_slot) * _cfg.max_lights);
             tempest::memcpy(dst, lights.data(), count * sizeof(light_payload));
+            return unexpected(resource_pool_error::capacity_exceeded);
         }
+        auto* dst = static_cast<light_payload*>(_lights_buffer.cpu_address) +
+                    (static_cast<size_t>(_frame_slot) * _cfg.max_lights);
+        tempest::memcpy(dst, lights.data(), lights.size() * sizeof(light_payload));
+        return {};
     }
 
-    void resource_pool::write_objects(span<const object_payload> objects)
+    auto resource_pool::write_objects(span<const object_payload> objects) -> expected<void, resource_pool_error>
     {
-        if ((_object_buffer.cpu_address != nullptr) && !objects.empty())
+        if (_object_buffer.cpu_address == nullptr)
         {
-            const auto count = tempest::min(objects.size(), static_cast<size_t>(_cfg.max_object_count));
+            return unexpected(resource_pool_error::device_not_initialized);
+        }
+        if (objects.empty())
+        {
+            return {};
+        }
+        if (objects.size() > static_cast<size_t>(_cfg.max_object_count))
+        {
+            const auto count = static_cast<size_t>(_cfg.max_object_count);
             auto* dst = static_cast<object_payload*>(_object_buffer.cpu_address) +
                         (static_cast<size_t>(_frame_slot) * _cfg.max_object_count);
             tempest::memcpy(dst, objects.data(), count * sizeof(object_payload));
+            return unexpected(resource_pool_error::capacity_exceeded);
         }
+        auto* dst = static_cast<object_payload*>(_object_buffer.cpu_address) +
+                    (static_cast<size_t>(_frame_slot) * _cfg.max_object_count);
+        tempest::memcpy(dst, objects.data(), objects.size() * sizeof(object_payload));
+        return {};
     }
 
-    void resource_pool::write_instances(span<const uint32_t> instances)
+    auto resource_pool::write_instances(span<const uint32_t> instances) -> expected<void, resource_pool_error>
     {
-        if ((_instance_buffer.cpu_address != nullptr) && !instances.empty())
+        if (_instance_buffer.cpu_address == nullptr)
         {
-            const auto count = tempest::min(instances.size(), static_cast<size_t>(_cfg.max_instance_count));
+            return unexpected(resource_pool_error::device_not_initialized);
+        }
+        if (instances.empty())
+        {
+            return {};
+        }
+        if (instances.size() > static_cast<size_t>(_cfg.max_instance_count))
+        {
+            const auto count = static_cast<size_t>(_cfg.max_instance_count);
             auto* dst = static_cast<uint32_t*>(_instance_buffer.cpu_address) +
                         (static_cast<size_t>(_frame_slot) * _cfg.max_instance_count);
             tempest::memcpy(dst, instances.data(), count * sizeof(uint32_t));
+            return unexpected(resource_pool_error::capacity_exceeded);
         }
+        auto* dst = static_cast<uint32_t*>(_instance_buffer.cpu_address) +
+                    (static_cast<size_t>(_frame_slot) * _cfg.max_instance_count);
+        tempest::memcpy(dst, instances.data(), instances.size() * sizeof(uint32_t));
+        return {};
     }
 
-    void resource_pool::write_draw_commands(span<const indexed_indirect_command> commands)
+    auto resource_pool::write_draw_commands(span<const indexed_indirect_command> commands)
+        -> expected<void, resource_pool_error>
     {
-        if ((_draw_commands_buffer.cpu_address != nullptr) && !commands.empty())
+        if (_draw_commands_buffer.cpu_address == nullptr)
         {
-            const auto count = tempest::min(commands.size(), static_cast<size_t>(_cfg.max_draw_command_count));
+            return unexpected(resource_pool_error::device_not_initialized);
+        }
+        if (commands.empty())
+        {
+            return {};
+        }
+        if (commands.size() > static_cast<size_t>(_cfg.max_draw_command_count))
+        {
+            const auto count = static_cast<size_t>(_cfg.max_draw_command_count);
             auto* dst = static_cast<indexed_indirect_command*>(_draw_commands_buffer.cpu_address) +
                         (static_cast<size_t>(_frame_slot) * _cfg.max_draw_command_count);
             tempest::memcpy(dst, commands.data(), count * sizeof(indexed_indirect_command));
+            return unexpected(resource_pool_error::capacity_exceeded);
         }
+        auto* dst = static_cast<indexed_indirect_command*>(_draw_commands_buffer.cpu_address) +
+                    (static_cast<size_t>(_frame_slot) * _cfg.max_draw_command_count);
+        tempest::memcpy(dst, commands.data(), commands.size() * sizeof(indexed_indirect_command));
+        return {};
     }
 
     auto resource_pool::get_linear_sampler() const noexcept -> rhi::sampler_handle

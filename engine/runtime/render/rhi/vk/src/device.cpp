@@ -885,7 +885,8 @@ namespace tempest::rhi::vk
         };
     }
 
-    auto device::create_render_surface(const render_surface_desc& desc) -> unique_ptr<rhi::render_surface>
+    auto device::create_render_surface(const render_surface_desc& desc)
+        -> expected<unique_ptr<rhi::render_surface>, swapchain_error>
     {
         auto* vk_raw_surface = get_raw_surface(desc.raw_surface)->handle;
 
@@ -925,7 +926,7 @@ namespace tempest::rhi::vk
         const auto result = _dispatch_table.createSwapchainKHR(&vk_swapchain_ci, nullptr, &vk_swapchain);
         if (result != VK_SUCCESS)
         {
-            return nullptr;
+            return unexpected(swapchain_error::unspecified);
         }
 
         auto surface_iter = _raw_surfaces.find(desc.raw_surface.handle);
@@ -964,10 +965,25 @@ namespace tempest::rhi::vk
                 .base_array_layer = 0,
                 .array_layer_count = 1,
             };
-            auto view_h = create_texture_view(tex_h, view_desc);
+            auto view_res = create_texture_view(tex_h, view_desc);
+            if (!view_res.has_value())
+            {
+                for (const auto& attachment : attachments)
+                {
+                    destroy_texture_view(attachment.view);
+                    _textures.erase(attachment.image.handle);
+                }
+                _textures.erase(tex_h.handle);
+                if (surface_iter != _raw_surfaces.end())
+                {
+                    --surface_iter->active_swapchain_count;
+                }
+                _dispatch_table.destroySwapchainKHR(vk_swapchain, nullptr);
+                return unexpected(swapchain_error::unspecified);
+            }
             attachments.emplace_back(swapchain_attachment{
                 .image = tex_h,
-                .view = view_h,
+                .view = *view_res,
             });
         }
 
@@ -1030,7 +1046,7 @@ namespace tempest::rhi::vk
         return *_async_transfer_execution_port;
     }
 
-    auto device::create_buffer(const buffer_desc& desc) -> buffer_handle
+    auto device::create_buffer(const buffer_desc& desc) -> expected<buffer_handle, resource_creation_error>
     {
         auto buffer_usage_flags = as_vulkan(desc.usage);
         auto vma_usage = VMA_MEMORY_USAGE_AUTO;
@@ -1080,7 +1096,9 @@ namespace tempest::rhi::vk
         auto result = vmaCreateBuffer(_allocator, &buffer_ci, &alloc_ci, &vk_buffer, &allocation, &alloc_info);
         if (result != VK_SUCCESS)
         {
-            return {};
+            return unexpected((result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY)
+                                  ? resource_creation_error::out_of_memory
+                                  : resource_creation_error::creation_failed);
         }
 
         auto gpu_address = uint64_t{0};
@@ -1114,7 +1132,7 @@ namespace tempest::rhi::vk
         };
     }
 
-    auto device::create_texture(const texture_desc& desc) -> texture_handle
+    auto device::create_texture(const texture_desc& desc) -> expected<texture_handle, resource_creation_error>
     {
         auto vk_format = as_vulkan(desc.format);
 
@@ -1188,7 +1206,9 @@ namespace tempest::rhi::vk
         auto result = vmaCreateImage(_allocator, &image_ci, &alloc_ci, &vk_image, &allocation, &alloc_info);
         if (result != VK_SUCCESS)
         {
-            return {};
+            return unexpected((result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY)
+                                  ? resource_creation_error::out_of_memory
+                                  : resource_creation_error::creation_failed);
         }
 
         auto tex = texture{
@@ -1216,12 +1236,13 @@ namespace tempest::rhi::vk
         };
     }
 
-    auto device::create_texture_view(texture_handle texture, const texture_view_desc& desc) -> texture_view_handle
+    auto device::create_texture_view(texture_handle texture, const texture_view_desc& desc)
+        -> expected<texture_view_handle, resource_creation_error>
     {
         auto tex_opt = get_texture(texture);
         if (!tex_opt.has_value())
         {
-            return {};
+            return unexpected(resource_creation_error::invalid_handle);
         }
 
         const auto& tex = *tex_opt;
@@ -1290,7 +1311,9 @@ namespace tempest::rhi::vk
         auto result = _dispatch_table.createImageView(&view_ci, nullptr, &vk_view);
         if (result != VK_SUCCESS)
         {
-            return {};
+            return unexpected((result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY)
+                                  ? resource_creation_error::out_of_memory
+                                  : resource_creation_error::creation_failed);
         }
 
         auto tex_view = texture_view{
@@ -1306,7 +1329,7 @@ namespace tempest::rhi::vk
         };
     }
 
-    auto device::create_sampler(const sampler_desc& desc) -> sampler_handle
+    auto device::create_sampler(const sampler_desc& desc) -> expected<sampler_handle, resource_creation_error>
     {
         auto sampler_ci = VkSamplerCreateInfo{
             .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
@@ -1333,7 +1356,9 @@ namespace tempest::rhi::vk
         auto result = _dispatch_table.createSampler(&sampler_ci, nullptr, &vk_sampler);
         if (result != VK_SUCCESS)
         {
-            return {};
+            return unexpected((result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY)
+                                  ? resource_creation_error::out_of_memory
+                                  : resource_creation_error::creation_failed);
         }
 
         auto samp = sampler{
@@ -1353,7 +1378,8 @@ namespace tempest::rhi::vk
     }
 
     // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-    auto device::create_graphics_pipeline(const graphics_pipeline_desc& desc) -> graphics_pipeline_handle
+    auto device::create_graphics_pipeline(const graphics_pipeline_desc& desc)
+        -> expected<graphics_pipeline_handle, pipeline_creation_error>
     {
         auto shader_modules = vector<VkShaderModule>{};
         shader_modules.reserve(desc.shader_modules.size());
@@ -1369,7 +1395,7 @@ namespace tempest::rhi::vk
                 {
                     _dispatch_table.destroyShaderModule(mod, nullptr);
                 }
-                return {};
+                return unexpected(pipeline_creation_error::invalid_shader_module);
             }
             shader_modules.push_back(shader_mod);
 
@@ -1632,7 +1658,7 @@ namespace tempest::rhi::vk
 
         if (result != VK_SUCCESS)
         {
-            return {};
+            return unexpected(pipeline_creation_error::creation_failed);
         }
 
         auto slot_handle = _graphics_pipelines.insert(graphics_pipeline{
@@ -1649,12 +1675,13 @@ namespace tempest::rhi::vk
         };
     }
 
-    auto device::create_compute_pipeline(const compute_pipeline_desc& desc) -> compute_pipeline_handle
+    auto device::create_compute_pipeline(const compute_pipeline_desc& desc)
+        -> expected<compute_pipeline_handle, pipeline_creation_error>
     {
         auto* shader_module = create_shader_module(_dispatch_table, desc.shader_module.ir_code);
         if (shader_module == VK_NULL_HANDLE)
         {
-            return {};
+            return unexpected(pipeline_creation_error::invalid_shader_module);
         }
 
         const auto* const entry_point =
@@ -1687,7 +1714,7 @@ namespace tempest::rhi::vk
 
         if (result != VK_SUCCESS)
         {
-            return {};
+            return unexpected(pipeline_creation_error::creation_failed);
         }
 
         auto slot_handle = _compute_pipelines.insert(compute_pipeline{
@@ -1704,7 +1731,7 @@ namespace tempest::rhi::vk
         };
     }
 
-    auto device::create_event() -> event_handle
+    auto device::create_event() -> expected<event_handle, resource_creation_error>
     {
         auto event_ci = VkEventCreateInfo{
             .sType = VK_STRUCTURE_TYPE_EVENT_CREATE_INFO,
@@ -1716,7 +1743,9 @@ namespace tempest::rhi::vk
         auto result = _dispatch_table.createEvent(&event_ci, nullptr, &vk_event);
         if (result != VK_SUCCESS)
         {
-            return {};
+            return unexpected((result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY)
+                                  ? resource_creation_error::out_of_memory
+                                  : resource_creation_error::creation_failed);
         }
 
         auto slot_handle = _events.insert(vk_event);
@@ -1725,7 +1754,7 @@ namespace tempest::rhi::vk
         };
     }
 
-    auto device::create_timeline_semaphore() -> semaphore_handle
+    auto device::create_timeline_semaphore() -> expected<semaphore_handle, resource_creation_error>
     {
         auto type_ci = VkSemaphoreTypeCreateInfo{
             .sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
@@ -1744,7 +1773,9 @@ namespace tempest::rhi::vk
         auto result = _dispatch_table.createSemaphore(&sem_ci, nullptr, &vk_semaphore);
         if (result != VK_SUCCESS)
         {
-            return {};
+            return unexpected((result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY)
+                                  ? resource_creation_error::out_of_memory
+                                  : resource_creation_error::creation_failed);
         }
 
         auto slot_handle = _semaphores.insert(vk_semaphore);
@@ -1753,7 +1784,7 @@ namespace tempest::rhi::vk
         };
     }
 
-    auto device::create_binary_semaphore() -> semaphore_handle
+    auto device::create_binary_semaphore() -> expected<semaphore_handle, resource_creation_error>
     {
         auto sem_ci = VkSemaphoreCreateInfo{
             .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
@@ -1765,7 +1796,9 @@ namespace tempest::rhi::vk
         auto result = _dispatch_table.createSemaphore(&sem_ci, nullptr, &vk_semaphore);
         if (result != VK_SUCCESS)
         {
-            return {};
+            return unexpected((result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY)
+                                  ? resource_creation_error::out_of_memory
+                                  : resource_creation_error::creation_failed);
         }
 
         auto slot_handle = _semaphores.insert(vk_semaphore);
@@ -1775,7 +1808,7 @@ namespace tempest::rhi::vk
     }
 
     // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-    auto device::create_query_pool(const query_pool_desc& desc) -> query_pool_handle
+    auto device::create_query_pool(const query_pool_desc& desc) -> expected<query_pool_handle, query_error>
     {
         auto vk_flags = VkQueryPipelineStatisticFlags{0};
         auto vk_type = VK_QUERY_TYPE_TIMESTAMP;
@@ -1846,7 +1879,7 @@ namespace tempest::rhi::vk
         const auto result = _dispatch_table.createQueryPool(&pool_create_info, nullptr, &pool);
         if (result != VK_SUCCESS)
         {
-            return {};
+            return unexpected(query_error::creation_failed);
         }
 
         if (!desc.name.empty())
@@ -1963,12 +1996,16 @@ namespace tempest::rhi::vk
     }
 
     auto device::get_query_pool_results(query_pool_handle pool, uint32_t first_query, uint32_t query_count,
-                                        span<uint64_t> results, bool wait) -> bool
+                                        span<uint64_t> results, bool wait) -> expected<void, query_error>
     {
         const auto qp_opt = get_query_pool(pool);
-        if (!qp_opt.has_value() || qp_opt->handle == VK_NULL_HANDLE || query_count == 0)
+        if (!qp_opt.has_value() || qp_opt->handle == VK_NULL_HANDLE)
         {
-            return false;
+            return unexpected(query_error::invalid_pool);
+        }
+        if (query_count == 0)
+        {
+            return unexpected(query_error::invalid_query_range);
         }
 
         auto stats_count = uint32_t{1};
@@ -1985,7 +2022,7 @@ namespace tempest::rhi::vk
         const auto required_size = static_cast<size_t>(query_count) * stats_count;
         if (results.size() < required_size)
         {
-            return false;
+            return unexpected(query_error::insufficient_buffer);
         }
 
         auto flags = VkQueryResultFlags{VK_QUERY_RESULT_64_BIT};
@@ -2000,7 +2037,16 @@ namespace tempest::rhi::vk
         const auto result = _dispatch_table.getQueryPoolResults(qp_opt->handle, first_query, query_count, data_size,
                                                                 results.data(), stride, flags);
 
-        return result == VK_SUCCESS;
+        if (result == VK_NOT_READY)
+        {
+            return unexpected(query_error::not_ready);
+        }
+        if (result != VK_SUCCESS)
+        {
+            return unexpected(query_error::invalid_pool);
+        }
+
+        return {};
     }
 
     auto device::get_timestamp_period_ns() const noexcept -> float
@@ -2240,41 +2286,56 @@ namespace tempest::rhi::vk
 
         if (!_calibrator.is_calibrated() && _graphics_execution_port)
         {
-            const auto cal_pool = create_query_pool(query_pool_desc{
+            const auto cal_pool_res = create_query_pool(query_pool_desc{
                 .type = query_type::timestamp,
                 .query_count = 1,
                 .pipeline_statistics = pipeline_statistic_flags::none,
                 .name = "Device Calibration Pool",
             });
-            const auto cal_sem = create_timeline_semaphore();
-            auto& cal_cmd = _graphics_execution_port->acquire_command_list(0, command_list_lifetime::transient);
-            cal_cmd.begin();
-            cal_cmd.reset_query_pool(cal_pool, 0, 1);
-            cal_cmd.write_timestamp(cal_pool, 0, pipeline_stage::bottom_of_pipe);
-            cal_cmd.end();
-
-            const auto cpu_start_ns = timeline_calibrator::query_cpu_timestamp_ns();
-            const auto* cmd_ptr = &cal_cmd;
-            const auto sync = device_sync_point{
-                .semaphore = cal_sem,
-                .value = 1,
-                .stages = pipeline_stage::bottom_of_pipe,
-            };
-            const auto submit_res = _graphics_execution_port->submit(span<const rhi::command_list*>{&cmd_ptr, 1}, {},
-                                                                     span<const device_sync_point>{&sync, 1});
-            if (submit_res.has_value())
+            const auto cal_sem_res = create_timeline_semaphore();
+            if (cal_pool_res.has_value() && cal_sem_res.has_value())
             {
-                const auto cpu_submitted_ns = timeline_calibrator::query_cpu_timestamp_ns();
-                wait_for_sync(host_sync_point{.semaphore = cal_sem, .value = 1});
-                const auto cpu_completed_ns = timeline_calibrator::query_cpu_timestamp_ns();
-                auto gpu_ticks = uint64_t{0};
-                if (get_query_pool_results(cal_pool, 0, 1, span<uint64_t>{&gpu_ticks, 1}, true))
+                const auto cal_pool = *cal_pool_res;
+                const auto cal_sem = *cal_sem_res;
+                auto& cal_cmd = _graphics_execution_port->acquire_command_list(0, command_list_lifetime::transient);
+                cal_cmd.begin();
+                cal_cmd.reset_query_pool(cal_pool, 0, 1);
+                cal_cmd.write_timestamp(cal_pool, 0, pipeline_stage::bottom_of_pipe);
+                cal_cmd.end();
+
+                const auto* cmd_ptr = &cal_cmd;
+                const auto sync = device_sync_point{
+                    .semaphore = cal_sem,
+                    .value = 1,
+                    .stages = pipeline_stage::bottom_of_pipe,
+                };
+                const auto submit_res = _graphics_execution_port->submit(span<const rhi::command_list*>{&cmd_ptr, 1}, {},
+                                                                         span<const device_sync_point>{&sync, 1});
+                if (submit_res.has_value())
                 {
-                    _calibrator.calibrate_fallback(cpu_submitted_ns, cpu_completed_ns, gpu_ticks);
+                    const auto cpu_submitted_ns = timeline_calibrator::query_cpu_timestamp_ns();
+                    wait_for_sync(host_sync_point{.semaphore = cal_sem, .value = 1});
+                    const auto cpu_completed_ns = timeline_calibrator::query_cpu_timestamp_ns();
+                    auto gpu_ticks = uint64_t{0};
+                    if (get_query_pool_results(cal_pool, 0, 1, span<uint64_t>{&gpu_ticks, 1}, true).has_value())
+                    {
+                        _calibrator.calibrate_fallback(cpu_submitted_ns, cpu_completed_ns, gpu_ticks);
+                    }
+                }
+                destroy_semaphore(cal_sem);
+                destroy_query_pool(cal_pool);
+            }
+            else
+            {
+                if (cal_sem_res.has_value())
+                {
+                    destroy_semaphore(*cal_sem_res);
+                }
+                if (cal_pool_res.has_value())
+                {
+                    destroy_query_pool(*cal_pool_res);
                 }
             }
-            destroy_semaphore(cal_sem);
-            destroy_query_pool(cal_pool);
         }
 
         // Query descriptor buffer properties
@@ -2495,7 +2556,8 @@ namespace tempest::rhi::vk
         }
     }
 
-    auto device::allocate_descriptor(descriptor_type type) -> descriptor_handle
+    auto device::allocate_descriptor(descriptor_type type)
+        -> expected<descriptor_handle, descriptor_allocation_error>
     {
         process_deferred_descriptor_retirements(/*force_flush=*/false);
 
@@ -2504,7 +2566,7 @@ namespace tempest::rhi::vk
         case descriptor_type::sampler: {
             if (_sampler_free_list.empty())
             {
-                return {};
+                return unexpected(descriptor_allocation_error::pool_exhausted);
             }
             const auto index = _sampler_free_list.back();
             _sampler_free_list.pop_back();
@@ -2515,7 +2577,7 @@ namespace tempest::rhi::vk
         case descriptor_type::sampled_image: {
             if (_sampled_image_free_list.empty())
             {
-                return {};
+                return unexpected(descriptor_allocation_error::pool_exhausted);
             }
             const auto index = _sampled_image_free_list.back();
             _sampled_image_free_list.pop_back();
@@ -2526,7 +2588,7 @@ namespace tempest::rhi::vk
         case descriptor_type::storage_image: {
             if (_storage_image_free_list.empty())
             {
-                return {};
+                return unexpected(descriptor_allocation_error::pool_exhausted);
             }
             const auto index = _storage_image_free_list.back();
             _storage_image_free_list.pop_back();
@@ -2535,7 +2597,7 @@ namespace tempest::rhi::vk
             return descriptor_handle{.index = index, .generation = _storage_image_slots[index].generation};
         }
         }
-        return {};
+        return unexpected(descriptor_allocation_error::invalid_type);
     }
 
     auto device::free_descriptor(descriptor_type type, descriptor_handle descriptor) -> void

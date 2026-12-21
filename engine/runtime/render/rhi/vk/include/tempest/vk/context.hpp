@@ -30,7 +30,8 @@ namespace tempest::rhi::vk
         context& operator=(context&&) noexcept = delete; // NOLINT(modernize-use-trailing-return-type)
 
         [[nodiscard]] auto enumerate_devices() -> span<const device_desc> override;
-        [[nodiscard]] auto create_device(guid device_uuid) -> unique_ptr<rhi::device> override;
+        [[nodiscard]] auto create_device(guid device_uuid)
+            -> expected<unique_ptr<rhi::device>, device_creation_error> override;
 
       private:
         context(native_instance instance, vector<device_desc> devices, vector<physical_device_info> physical_devices);

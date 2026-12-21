@@ -2,17 +2,25 @@
 
 namespace tempest::render_graph
 {
-    flight_texture::flight_texture(rhi::device& dev, const flight_texture_desc& desc, uint32_t surface_width,
-                                   uint32_t surface_height)
+    auto flight_texture::create(rhi::device& dev, const flight_texture_desc& desc, uint32_t surface_width,
+                                uint32_t surface_height)
+        -> expected<unique_ptr<flight_texture>, rhi::resource_creation_error>
     {
-        _init(dev, desc, surface_width, surface_height);
+        auto instance = unique_ptr<flight_texture>{new flight_texture{}};
+        const auto init_res = instance->_init(dev, desc, surface_width, surface_height);
+        if (!init_res.has_value()) [[unlikely]]
+        {
+            instance->release(dev);
+            return unexpected(init_res.error());
+        }
+        return instance;
     }
 
     auto flight_texture::on_resize(rhi::device& dev, uint32_t surface_width, uint32_t surface_height) -> void
     {
         if (_desc.desc.size.mode == size_mode::surface_relative)
         {
-            _init(dev, _desc, surface_width, surface_height);
+            [[maybe_unused]] const auto init_res = _init(dev, _desc, surface_width, surface_height);
         }
     }
 
@@ -37,7 +45,7 @@ namespace tempest::render_graph
     }
 
     auto flight_texture::_init(rhi::device& dev, const flight_texture_desc& desc, uint32_t surface_width,
-                               uint32_t surface_height) -> bool
+                               uint32_t surface_height) -> expected<void, rhi::resource_creation_error>
     {
         release(dev);
 
@@ -70,25 +78,45 @@ namespace tempest::render_graph
 
         for (uint32_t slot_idx = 0; slot_idx < total_slots; ++slot_idx)
         {
-            const auto tex = dev.create_texture(req_desc);
-            const auto view = dev.create_texture_view(tex, rhi::texture_view_desc{
-                                                               .override_format = nullopt,
-                                                               .base_mip_level = 0,
-                                                               .mip_level_count = req_desc.mip_levels,
-                                                               .base_array_layer = 0,
-                                                               .array_layer_count = req_desc.array_layers,
-                                                           });
+            const auto tex_res = dev.create_texture(req_desc);
+            if (!tex_res.has_value()) [[unlikely]]
+            {
+                return unexpected(tex_res.error());
+            }
+            const auto tex = *tex_res;
+            const auto view_res = dev.create_texture_view(tex, rhi::texture_view_desc{
+                                                                   .override_format = nullopt,
+                                                                   .base_mip_level = 0,
+                                                                   .mip_level_count = req_desc.mip_levels,
+                                                                   .base_array_layer = 0,
+                                                                   .array_layer_count = req_desc.array_layers,
+                                                               });
+            if (!view_res.has_value()) [[unlikely]]
+            {
+                dev.destroy_texture(tex);
+                return unexpected(view_res.error());
+            }
+            const auto view = *view_res;
             _textures.push_back(tex);
             _views.push_back(view);
 
             if (allocate_sampled)
             {
-                const auto sampled_desc = dev.allocate_descriptor(rhi::descriptor_type::sampled_image);
+                const auto sampled_desc_res = dev.allocate_descriptor(rhi::descriptor_type::sampled_image);
+                if (!sampled_desc_res.has_value()) [[unlikely]]
+                {
+                    return unexpected(rhi::resource_creation_error::out_of_memory);
+                }
+                const auto sampled_desc = *sampled_desc_res;
                 dev.write_sampled_image_descriptor(sampled_desc, view, rhi::image_layout::general);
                 _sampled_descriptors.push_back(sampled_desc);
             }
         }
 
-        return !_textures.empty();
+        if (_textures.empty())
+        {
+            return unexpected(rhi::resource_creation_error::creation_failed);
+        }
+        return {};
     }
 } // namespace tempest::render_graph

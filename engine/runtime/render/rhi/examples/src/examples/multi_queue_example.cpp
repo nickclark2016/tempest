@@ -93,7 +93,12 @@ namespace tempest::rhi::examples
             .usage = buffer_usage::transfer_src,
             .name = "mq_staging_buffer",
         };
-        _staging_buffer = dev.create_buffer(staging_desc);
+        const auto staging_res = dev.create_buffer(staging_desc);
+        if (!staging_res.has_value())
+        {
+            return false;
+        }
+        _staging_buffer = *staging_res;
         if (_staging_buffer.handle == 0)
         {
             return false;
@@ -107,7 +112,12 @@ namespace tempest::rhi::examples
             .usage = buffer_usage::storage_buffer | buffer_usage::device_address | buffer_usage::transfer_dst,
             .name = "mq_base_positions_buffer",
         };
-        _base_positions_buffer = dev.create_buffer(base_pos_desc);
+        const auto base_pos_res = dev.create_buffer(base_pos_desc);
+        if (!base_pos_res.has_value())
+        {
+            return false;
+        }
+        _base_positions_buffer = *base_pos_res;
         if (_base_positions_buffer.handle == 0 || _base_positions_buffer.gpu_address == 0)
         {
             return false;
@@ -120,7 +130,12 @@ namespace tempest::rhi::examples
             .usage = buffer_usage::storage_buffer | buffer_usage::device_address,
             .name = "mq_dynamic_positions_buffer",
         };
-        _dynamic_positions_buffer = dev.create_buffer(dyn_pos_desc);
+        const auto dyn_pos_res = dev.create_buffer(dyn_pos_desc);
+        if (!dyn_pos_res.has_value())
+        {
+            return false;
+        }
+        _dynamic_positions_buffer = *dyn_pos_res;
         if (_dynamic_positions_buffer.handle == 0 || _dynamic_positions_buffer.gpu_address == 0)
         {
             return false;
@@ -133,7 +148,12 @@ namespace tempest::rhi::examples
             .usage = buffer_usage::storage_buffer | buffer_usage::device_address,
             .name = "mq_dynamic_colors_buffer",
         };
-        _dynamic_colors_buffer = dev.create_buffer(dyn_col_desc);
+        const auto dyn_col_res = dev.create_buffer(dyn_col_desc);
+        if (!dyn_col_res.has_value())
+        {
+            return false;
+        }
+        _dynamic_colors_buffer = *dyn_col_res;
         if (_dynamic_colors_buffer.handle == 0 || _dynamic_colors_buffer.gpu_address == 0)
         {
             return false;
@@ -146,7 +166,12 @@ namespace tempest::rhi::examples
             .usage = buffer_usage::index_buffer,
             .name = "mq_index_buffer",
         };
-        _index_buffer = dev.create_buffer(index_desc);
+        const auto index_res = dev.create_buffer(index_desc);
+        if (!index_res.has_value())
+        {
+            return false;
+        }
+        _index_buffer = *index_res;
         if (_index_buffer.handle == 0)
         {
             return false;
@@ -205,7 +230,12 @@ namespace tempest::rhi::examples
                 },
         };
 
-        _graphics_pipeline = dev.create_graphics_pipeline(pipe_desc);
+        const auto graphics_pipeline_res = dev.create_graphics_pipeline(pipe_desc);
+        if (!graphics_pipeline_res.has_value())
+        {
+            return false;
+        }
+        _graphics_pipeline = *graphics_pipeline_res;
         return _graphics_pipeline.handle != 0;
     }
 
@@ -228,7 +258,12 @@ namespace tempest::rhi::examples
             .shader_module = cs_desc,
         };
 
-        _compute_pipeline = dev.create_compute_pipeline(pipe_desc);
+        const auto compute_pipeline_res = dev.create_compute_pipeline(pipe_desc);
+        if (!compute_pipeline_res.has_value())
+        {
+            return false;
+        }
+        _compute_pipeline = *compute_pipeline_res;
         return _compute_pipeline.handle != 0;
     }
 

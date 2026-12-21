@@ -54,10 +54,15 @@ namespace
             return {};
         }
 
-        auto dev = context->create_device(devices[0].device_uuid);
+        auto dev_res = context->create_device(devices[0].device_uuid);
+        if (!dev_res.has_value())
+        {
+            return {};
+        }
+
         return test_env{
             .context = tempest::move(context),
-            .dev = tempest::move(dev),
+            .dev = tempest::move(dev_res).value(),
         };
     }
 } // namespace
@@ -109,12 +114,16 @@ TEST(swapchain_test, create_and_acquire)
         .preferred_image_count = caps.min_image_count + 1,
     };
 
-    auto surf = dev->create_render_surface(surf_desc);
+    auto surf_res = dev->create_render_surface(surf_desc);
+    ASSERT_TRUE(surf_res.has_value());
+    auto surf = tempest::move(surf_res).value();
     ASSERT_NE(surf, nullptr);
     EXPECT_EQ(surf->get_width(), 640);
     EXPECT_EQ(surf->get_height(), 480);
 
-    auto acquire_sem = dev->create_binary_semaphore();
+    auto acquire_sem_res = dev->create_binary_semaphore();
+    ASSERT_TRUE(acquire_sem_res.has_value());
+    const auto acquire_sem = *acquire_sem_res;
     ASSERT_NE(acquire_sem.handle, 0ULL);
 
     auto acquire_res = surf->acquire_next_image(device_sync_point{
@@ -178,11 +187,17 @@ TEST(swapchain_test, acquire_render_and_present)
         .preferred_image_count = caps.min_image_count + 1,
     };
 
-    auto surf = dev->create_render_surface(surf_desc);
+    auto surf_res = dev->create_render_surface(surf_desc);
+    ASSERT_TRUE(surf_res.has_value());
+    auto surf = tempest::move(surf_res).value();
     ASSERT_NE(surf, nullptr);
 
-    auto acquire_sem = dev->create_binary_semaphore();
-    auto render_sem = dev->create_binary_semaphore();
+    auto acquire_sem_res = dev->create_binary_semaphore();
+    ASSERT_TRUE(acquire_sem_res.has_value());
+    const auto acquire_sem = *acquire_sem_res;
+    auto render_sem_res = dev->create_binary_semaphore();
+    ASSERT_TRUE(render_sem_res.has_value());
+    const auto render_sem = *render_sem_res;
 
     // Acquire swapchain image
     auto acquire_res = surf->acquire_next_image(device_sync_point{
@@ -327,7 +342,9 @@ TEST(swapchain_test, swapchain_recreation_handover)
         .min_image_count = caps.min_image_count,
         .preferred_image_count = caps.min_image_count + 1,
     };
-    auto surf_a = dev->create_render_surface(surf_desc_a);
+    auto surf_a_res = dev->create_render_surface(surf_desc_a);
+    ASSERT_TRUE(surf_a_res.has_value());
+    auto surf_a = tempest::move(surf_a_res).value();
     ASSERT_NE(surf_a, nullptr);
 
     // Resize window and create Surface B (800x600) handing over Surface A as old_surface
@@ -353,7 +370,9 @@ TEST(swapchain_test, swapchain_recreation_handover)
         .preferred_image_count = caps_b.min_image_count + 1,
         .old_surface = surf_a.get(),
     };
-    auto surf_b = dev->create_render_surface(surf_desc_b);
+    auto surf_b_res = dev->create_render_surface(surf_desc_b);
+    ASSERT_TRUE(surf_b_res.has_value());
+    auto surf_b = tempest::move(surf_b_res).value();
     ASSERT_NE(surf_b, nullptr);
     EXPECT_EQ(surf_b->get_width(), fb_width);
     EXPECT_EQ(surf_b->get_height(), fb_height);
@@ -362,8 +381,12 @@ TEST(swapchain_test, swapchain_recreation_handover)
     dev->destroy_render_surface(tempest::move(surf_a));
 
     // Acquire, render, and present with Surface B
-    auto acquire_sem = dev->create_binary_semaphore();
-    auto render_sem = dev->create_binary_semaphore();
+    auto acquire_sem_res = dev->create_binary_semaphore();
+    ASSERT_TRUE(acquire_sem_res.has_value());
+    const auto acquire_sem = *acquire_sem_res;
+    auto render_sem_res = dev->create_binary_semaphore();
+    ASSERT_TRUE(render_sem_res.has_value());
+    const auto render_sem = *render_sem_res;
 
     auto acquire_res = surf_b->acquire_next_image(device_sync_point{
         .semaphore = acquire_sem,
@@ -509,7 +532,9 @@ TEST(swapchain_test, swapchain_rapid_repeated_resize_retirement_stress)
         .min_image_count = caps.min_image_count,
         .preferred_image_count = caps.min_image_count + 1,
     };
-    auto current_surf = dev->create_render_surface(current_desc);
+    auto current_surf_res = dev->create_render_surface(current_desc);
+    ASSERT_TRUE(current_surf_res.has_value());
+    auto current_surf = tempest::move(current_surf_res).value();
     ASSERT_NE(current_surf, nullptr);
 
     // Act: Rapidly recreate surface 5 times in succession across changing dimensions
@@ -534,7 +559,9 @@ TEST(swapchain_test, swapchain_rapid_repeated_resize_retirement_stress)
             .old_surface = current_surf.get(),
         };
 
-        auto next_surf = dev->create_render_surface(new_desc);
+        auto next_surf_res = dev->create_render_surface(new_desc);
+        ASSERT_TRUE(next_surf_res.has_value());
+        auto next_surf = tempest::move(next_surf_res).value();
         ASSERT_NE(next_surf, nullptr);
 
         retired_surfaces.push_back(tempest::move(current_surf));
@@ -553,7 +580,9 @@ TEST(swapchain_test, swapchain_rapid_repeated_resize_retirement_stress)
     retired_surfaces.clear();
 
     // Verify final surface functions properly by acquiring an image
-    auto acquire_sem = dev->create_binary_semaphore();
+    auto acquire_sem_res = dev->create_binary_semaphore();
+    ASSERT_TRUE(acquire_sem_res.has_value());
+    const auto acquire_sem = *acquire_sem_res;
     auto acquire_res = current_surf->acquire_next_image(device_sync_point{
         .semaphore = acquire_sem,
         .value = 0,
@@ -614,7 +643,9 @@ TEST(swapchain_test, concurrent_submit_and_present_stress)
         .preferred_image_count = caps.min_image_count + 1,
     };
 
-    auto surf = dev->create_render_surface(surf_desc);
+    auto surf_res = dev->create_render_surface(surf_desc);
+    ASSERT_TRUE(surf_res.has_value());
+    auto surf = tempest::move(surf_res).value();
     ASSERT_NE(surf, nullptr);
 
     auto& graphics_port = dev->get_graphics_execution_port();
@@ -643,8 +674,12 @@ TEST(swapchain_test, concurrent_submit_and_present_stress)
     constexpr size_t frame_count = 8;
     for (size_t frame_idx = 0; frame_idx < frame_count; ++frame_idx)
     {
-        auto acquire_sem = dev->create_binary_semaphore();
-        auto render_sem = dev->create_binary_semaphore();
+        auto acquire_sem_res = dev->create_binary_semaphore();
+        ASSERT_TRUE(acquire_sem_res.has_value());
+        const auto acquire_sem = *acquire_sem_res;
+        auto render_sem_res = dev->create_binary_semaphore();
+        ASSERT_TRUE(render_sem_res.has_value());
+        const auto render_sem = *render_sem_res;
 
         auto acquire_res = surf->acquire_next_image(device_sync_point{
             .semaphore = acquire_sem,
@@ -792,7 +827,9 @@ TEST(swapchain_test, swapchain_destruction_strictly_precedes_surface_destruction
         .preferred_image_count = caps.min_image_count + 1,
     };
 
-    auto surf = dev->create_render_surface(surf_desc);
+    auto surf_res = dev->create_render_surface(surf_desc);
+    ASSERT_TRUE(surf_res.has_value());
+    auto surf = tempest::move(surf_res).value();
     ASSERT_NE(surf, nullptr);
 
     // Act: Ensure GPU is idle, then tear down swapchain first, followed by surface, then window
@@ -854,7 +891,9 @@ TEST(swapchain_test, render_surface_release_swapchain_idempotent)
         .preferred_image_count = caps.min_image_count + 1,
     };
 
-    auto surf = dev->create_render_surface(surf_desc);
+    auto surf_res = dev->create_render_surface(surf_desc);
+    ASSERT_TRUE(surf_res.has_value());
+    auto surf = tempest::move(surf_res).value();
     ASSERT_NE(surf, nullptr);
 
     // Act: Explicitly call release_swapchain ahead of destruction
@@ -940,7 +979,9 @@ TEST(swapchain_test, swapchain_rapid_lifecycle_stress)
         ASSERT_TRUE(pre_info.has_value());
         EXPECT_EQ(pre_info->active_swapchain_count, 0u);
 
-        auto test_surface = dev->create_render_surface(surf_desc);
+        auto test_surface_res = dev->create_render_surface(surf_desc);
+        ASSERT_TRUE(test_surface_res.has_value());
+        auto test_surface = tempest::move(test_surface_res).value();
         ASSERT_NE(test_surface, nullptr);
 
         const auto active_info = vk_dev->get_raw_surface(raw_surf);
@@ -1028,7 +1069,7 @@ TEST(swapchain_test, swapchain_multi_surface_out_of_order_destruction_stress)
     const auto caps_beta = dev->get_surface_capabilities(raw_beta);
     const auto caps_gamma = dev->get_surface_capabilities(raw_gamma);
 
-    auto surf_alpha = dev->create_render_surface(render_surface_desc{
+    auto surf_alpha_res = dev->create_render_surface(render_surface_desc{
         .raw_surface = raw_alpha,
         .present_mode = caps_alpha.supported_present_modes[0],
         .format = caps_alpha.supported_formats[0],
@@ -1037,7 +1078,7 @@ TEST(swapchain_test, swapchain_multi_surface_out_of_order_destruction_stress)
         .min_image_count = caps_alpha.min_image_count,
         .preferred_image_count = caps_alpha.min_image_count + 1,
     });
-    auto surf_beta = dev->create_render_surface(render_surface_desc{
+    auto surf_beta_res = dev->create_render_surface(render_surface_desc{
         .raw_surface = raw_beta,
         .present_mode = caps_beta.supported_present_modes[0],
         .format = caps_beta.supported_formats[0],
@@ -1046,7 +1087,7 @@ TEST(swapchain_test, swapchain_multi_surface_out_of_order_destruction_stress)
         .min_image_count = caps_beta.min_image_count,
         .preferred_image_count = caps_beta.min_image_count + 1,
     });
-    auto surf_gamma = dev->create_render_surface(render_surface_desc{
+    auto surf_gamma_res = dev->create_render_surface(render_surface_desc{
         .raw_surface = raw_gamma,
         .present_mode = caps_gamma.supported_present_modes[0],
         .format = caps_gamma.supported_formats[0],
@@ -1056,6 +1097,12 @@ TEST(swapchain_test, swapchain_multi_surface_out_of_order_destruction_stress)
         .preferred_image_count = caps_gamma.min_image_count + 1,
     });
 
+    ASSERT_TRUE(surf_alpha_res.has_value());
+    ASSERT_TRUE(surf_beta_res.has_value());
+    ASSERT_TRUE(surf_gamma_res.has_value());
+    auto surf_alpha = tempest::move(surf_alpha_res).value();
+    auto surf_beta = tempest::move(surf_beta_res).value();
+    auto surf_gamma = tempest::move(surf_gamma_res).value();
     ASSERT_NE(surf_alpha, nullptr);
     ASSERT_NE(surf_beta, nullptr);
     ASSERT_NE(surf_gamma, nullptr);

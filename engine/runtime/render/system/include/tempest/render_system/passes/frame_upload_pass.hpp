@@ -2,7 +2,10 @@
 #define tempest_render_system_frame_upload_pass_hpp
 
 #include <tempest/api.hpp>
+#include <tempest/checked.hpp>
+#include <tempest/expected.hpp>
 #include <tempest/render_graph/render_graph.hpp>
+#include <tempest/render_system/passes/pass_error.hpp>
 #include <tempest/render_system/resource_pool.hpp>
 
 namespace tempest::render_system
@@ -16,7 +19,7 @@ namespace tempest::render_system
     };
 
     TEMPEST_API auto add_frame_upload_pass(render_graph::render_graph& graph, resource_pool& pool)
-        -> const frame_upload_pass_data&;
+        -> expected<const frame_upload_pass_data&, pass_setup_error>;
 } // namespace tempest::render_system
 
 #endif // tempest_render_system_frame_upload_pass_hpp

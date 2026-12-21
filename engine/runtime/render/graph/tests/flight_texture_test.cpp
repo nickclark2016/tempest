@@ -288,9 +288,9 @@ namespace tempest::render_graph
             }
 
             [[nodiscard]] auto create_render_surface([[maybe_unused]] const rhi::render_surface_desc& desc)
-                -> unique_ptr<rhi::render_surface> override
+                -> expected<unique_ptr<rhi::render_surface>, rhi::swapchain_error> override
             {
-                return nullptr;
+                return tempest::unexpected(rhi::swapchain_error::unspecified);
             }
 
             auto destroy_render_surface([[maybe_unused]] unique_ptr<rhi::render_surface> surface) -> void override
@@ -334,53 +334,55 @@ namespace tempest::render_graph
             }
 
             [[nodiscard]] auto create_buffer([[maybe_unused]] const rhi::buffer_desc& desc)
-                -> rhi::buffer_handle override
+                -> expected<rhi::buffer_handle, rhi::resource_creation_error> override
             {
                 return rhi::buffer_handle{.handle = next_h++};
             }
 
             [[nodiscard]] auto create_texture([[maybe_unused]] const rhi::texture_desc& desc)
-                -> rhi::texture_handle override
+                -> expected<rhi::texture_handle, rhi::resource_creation_error> override
             {
                 return rhi::texture_handle{.handle = next_h++};
             }
 
             [[nodiscard]] auto create_texture_view([[maybe_unused]] rhi::texture_handle texture,
                                                    [[maybe_unused]] const rhi::texture_view_desc& desc)
-                -> rhi::texture_view_handle override
+                -> expected<rhi::texture_view_handle, rhi::resource_creation_error> override
             {
                 return rhi::texture_view_handle{.handle = next_h++};
             }
 
             [[nodiscard]] auto create_sampler([[maybe_unused]] const rhi::sampler_desc& desc)
-                -> rhi::sampler_handle override
+                -> expected<rhi::sampler_handle, rhi::resource_creation_error> override
             {
                 return rhi::sampler_handle{.handle = next_h++};
             }
 
             [[nodiscard]] auto create_graphics_pipeline([[maybe_unused]] const rhi::graphics_pipeline_desc& desc)
-                -> rhi::graphics_pipeline_handle override
+                -> expected<rhi::graphics_pipeline_handle, rhi::pipeline_creation_error> override
             {
                 return rhi::graphics_pipeline_handle{.handle = next_h++};
             }
 
             [[nodiscard]] auto create_compute_pipeline([[maybe_unused]] const rhi::compute_pipeline_desc& desc)
-                -> rhi::compute_pipeline_handle override
+                -> expected<rhi::compute_pipeline_handle, rhi::pipeline_creation_error> override
             {
                 return rhi::compute_pipeline_handle{.handle = next_h++};
             }
 
-            [[nodiscard]] auto create_event() -> rhi::event_handle override
+            [[nodiscard]] auto create_event() -> expected<rhi::event_handle, rhi::resource_creation_error> override
             {
                 return rhi::event_handle{.handle = next_h++};
             }
 
-            [[nodiscard]] auto create_timeline_semaphore() -> rhi::semaphore_handle override
+            [[nodiscard]] auto create_timeline_semaphore()
+                -> expected<rhi::semaphore_handle, rhi::resource_creation_error> override
             {
                 return rhi::semaphore_handle{.handle = next_h++};
             }
 
-            [[nodiscard]] auto create_binary_semaphore() -> rhi::semaphore_handle override
+            [[nodiscard]] auto create_binary_semaphore()
+                -> expected<rhi::semaphore_handle, rhi::resource_creation_error> override
             {
                 return rhi::semaphore_handle{.handle = next_h++};
             }
@@ -416,7 +418,7 @@ namespace tempest::render_graph
             }
 
             [[nodiscard]] auto allocate_descriptor([[maybe_unused]] rhi::descriptor_type type)
-                -> rhi::descriptor_handle override
+                -> expected<rhi::descriptor_handle, rhi::descriptor_allocation_error> override
             {
                 return rhi::descriptor_handle{.index = next_desc++, .generation = 1};
             }
@@ -464,7 +466,9 @@ namespace tempest::render_graph
             .flight_slots = 3,
         };
 
-        auto tex = flight_texture{dev, desc, 2048, 2048};
+        auto tex_res = flight_texture::create(dev, desc, 2048, 2048);
+        ASSERT_TRUE(tex_res.has_value());
+        auto& tex = **tex_res;
 
         // Assert: Verify allocations and slot mapping
         EXPECT_TRUE(tex.is_allocated());
@@ -474,26 +478,38 @@ namespace tempest::render_graph
         const auto tex1 = tex.get_texture(1);
         const auto tex2 = tex.get_texture(2);
 
-        EXPECT_NE(tex0.handle, 0ULL);
-        EXPECT_NE(tex1.handle, 0ULL);
-        EXPECT_NE(tex2.handle, 0ULL);
+        ASSERT_TRUE(tex0.has_value());
+        ASSERT_TRUE(tex1.has_value());
+        ASSERT_TRUE(tex2.has_value());
 
-        EXPECT_NE(tex0.handle, tex1.handle);
-        EXPECT_NE(tex1.handle, tex2.handle);
-        EXPECT_NE(tex0.handle, tex2.handle);
+        EXPECT_NE(tex0->handle, 0ULL);
+        EXPECT_NE(tex1->handle, 0ULL);
+        EXPECT_NE(tex2->handle, 0ULL);
+
+        EXPECT_NE(tex0->handle, tex1->handle);
+        EXPECT_NE(tex1->handle, tex2->handle);
+        EXPECT_NE(tex0->handle, tex2->handle);
 
         // Modulo wrapping: slot 3 wraps to slot 0, slot 4 wraps to slot 1
-        EXPECT_EQ(tex.get_texture(3).handle, tex0.handle);
-        EXPECT_EQ(tex.get_texture(4).handle, tex1.handle);
+        const auto tex3 = tex.get_texture(3);
+        const auto tex4 = tex.get_texture(4);
+        ASSERT_TRUE(tex3.has_value());
+        ASSERT_TRUE(tex4.has_value());
+        EXPECT_EQ(tex3->handle, tex0->handle);
+        EXPECT_EQ(tex4->handle, tex1->handle);
 
         const auto desc0 = tex.get_sampled_descriptor(0);
         const auto desc1 = tex.get_sampled_descriptor(1);
         const auto desc2 = tex.get_sampled_descriptor(2);
 
-        EXPECT_NE(desc0.index, ~0U);
-        EXPECT_NE(desc1.index, ~0U);
-        EXPECT_NE(desc2.index, ~0U);
-        EXPECT_NE(desc0.index, desc1.index);
+        ASSERT_TRUE(desc0.has_value());
+        ASSERT_TRUE(desc1.has_value());
+        ASSERT_TRUE(desc2.has_value());
+
+        EXPECT_NE(desc0->index, ~0U);
+        EXPECT_NE(desc1->index, ~0U);
+        EXPECT_NE(desc2->index, ~0U);
+        EXPECT_NE(desc0->index, desc1->index);
     }
 
     /// @brief Verifies that extracting resources leaves the container unallocated and transfers
@@ -513,11 +529,15 @@ namespace tempest::render_graph
             .flight_slots = 2,
         };
 
-        auto tex = flight_texture{dev, desc, 1024, 1024};
+        auto tex_res = flight_texture::create(dev, desc, 1024, 1024);
+        ASSERT_TRUE(tex_res.has_value());
+        auto& tex = **tex_res;
 
         ASSERT_TRUE(tex.is_allocated());
         const auto saved_t0 = tex.get_texture(0);
         const auto saved_t1 = tex.get_texture(1);
+        ASSERT_TRUE(saved_t0.has_value());
+        ASSERT_TRUE(saved_t1.has_value());
 
         // Act: Extract resources
         auto extracted = tex.extract_resources();
@@ -529,8 +549,8 @@ namespace tempest::render_graph
         EXPECT_EQ(extracted.views.size(), 2U);
         EXPECT_EQ(extracted.sampled_descriptors.size(), 2U);
 
-        EXPECT_EQ(extracted.textures[0].handle, saved_t0.handle);
-        EXPECT_EQ(extracted.textures[1].handle, saved_t1.handle);
+        EXPECT_EQ(extracted.textures[0].handle, saved_t0->handle);
+        EXPECT_EQ(extracted.textures[1].handle, saved_t1->handle);
     }
 
     // =========================================================================
@@ -556,7 +576,9 @@ namespace tempest::render_graph
             .flight_slots = 2,
         };
 
-        auto tex = flight_texture{dev, desc, 2048, 2048};
+        auto tex_res = flight_texture::create(dev, desc, 2048, 2048);
+        ASSERT_TRUE(tex_res.has_value());
+        auto& tex = **tex_res;
 
         auto graph = render_graph{ctx.jobs, 2048, 2048};
 
@@ -629,7 +651,9 @@ namespace tempest::render_graph
             .flight_slots = 2,
         };
 
-        auto tex = flight_texture{dev, desc, 1920, 1080};
+        auto tex_res = flight_texture::create(dev, desc, 1920, 1080);
+        ASSERT_TRUE(tex_res.has_value());
+        auto& tex = **tex_res;
 
         auto graph = render_graph{ctx.jobs, 1920, 1080};
 

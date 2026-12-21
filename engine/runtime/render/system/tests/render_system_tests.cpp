@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <tempest/archetype.hpp>
+#include <tempest/assert.hpp>
 #include <tempest/asset_database.hpp>
 #include <tempest/default_importers.hpp>
 #include <tempest/filesystem.hpp>
@@ -107,7 +108,12 @@ namespace tempest::render_system::tests
                 return test_fixture{};
             }
 
-            auto dev = ctx->create_device(devices[0].device_uuid);
+            auto dev_res = ctx->create_device(devices[0].device_uuid);
+            if (!dev_res.has_value())
+            {
+                return test_fixture{};
+            }
+            auto dev = tempest::move(dev_res).value();
             auto asset_db = create_test_asset_database();
             return test_fixture{
                 .ctx = tempest::move(ctx),
@@ -165,10 +171,11 @@ namespace tempest::render_system::tests
             auto mesh_id = meshes.register_mesh(create_test_mesh());
 
             auto graph = render_graph::render_graph{1920, 1080};
-            pool.load_meshes(span<const guid>{&mesh_id, 1}, meshes, graph);
+            ASSERT_TRUE(pool.load_meshes(span<const guid>{&mesh_id, 1}, meshes, graph).has_value());
 
-            auto mesh_addr = pool.get_mesh_address(mesh_id);
-            EXPECT_GE(mesh_addr, pool.get_mesh_table_address());
+            const auto mesh_addr_res = pool.get_mesh_address(mesh_id);
+            ASSERT_TRUE(mesh_addr_res.has_value());
+            EXPECT_GE(*mesh_addr_res, pool.get_mesh_table_address());
 
             auto layout_opt = pool.get_mesh_layout(mesh_id);
             ASSERT_TRUE(layout_opt.has_value());
@@ -310,7 +317,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             // Setup Camera Entity
@@ -346,7 +355,7 @@ namespace tempest::render_system::tests
             registry.assign(geom_ent, ecs::transform_component{});
 
             // Prepare Frame
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
 
             // Render execution
             auto render_res = rend->render();
@@ -355,16 +364,18 @@ namespace tempest::render_system::tests
             dev->wait_idle();
 
             // Readback the rendered frame
-            auto readback_buf = dev->create_buffer(rhi::buffer_desc{
+            auto readback_buf_res = dev->create_buffer(rhi::buffer_desc{
                 .size = 1280 * 720 * 4,
                 .memory_usage = rhi::memory_usage::readback,
                 .usage = rhi::buffer_usage::transfer_dst,
                 .name = "FrameReadbackBuffer",
             });
+            ASSERT_TRUE(readback_buf_res.has_value());
+            auto readback_buf = *readback_buf_res;
 
-            const auto* alloc = rend->get_render_graph().get_physical_texture(rend->get_tonemapped_color_texture().id);
-            ASSERT_NE(alloc, nullptr);
-            if (alloc != nullptr)
+            const auto alloc = rend->get_render_graph().get_physical_texture(rend->get_tonemapped_color_texture().id);
+            ASSERT_TRUE(alloc.has_value());
+            if (alloc.has_value())
             {
                 auto& port = dev->get_graphics_execution_port();
                 auto& cmd = port.acquire_command_list();
@@ -446,7 +457,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             // Setup Camera
@@ -493,7 +506,7 @@ namespace tempest::render_system::tests
                 registry.assign(ent, ecs::transform_component{});
             }
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
 
             auto res = rend->render();
             EXPECT_TRUE(res.has_value());
@@ -610,7 +623,7 @@ namespace tempest::render_system::tests
             },
         };
 
-        pool.write_lights(span<const light_payload>{test_lights.data(), test_lights.size()});
+        ASSERT_TRUE(pool.write_lights(span<const light_payload>{test_lights.data(), test_lights.size()}).has_value());
 
         auto scene = scene_constants{
             .projection = cam.proj,
@@ -624,7 +637,7 @@ namespace tempest::render_system::tests
             .cluster_counts_tile_size = compute_cluster_grid_dimensions(1280, 720),
             .cluster_depth_params = {0.1F, 100.0F, 0.0F, 0.0F},
         };
-        pool.write_scene_constants(scene);
+        ASSERT_TRUE(pool.write_scene_constants(scene).has_value());
 
         const auto total_clusters = 16U * 9U * 24U;
         auto cluster_bounds_buf = graph.create_buffer(render_graph::rg_buffer_desc{
@@ -636,10 +649,14 @@ namespace tempest::render_system::tests
 
         auto lights_buf = graph.import_buffer(pool.get_lights_buffer());
 
-        const auto& cluster_data = add_light_clustering_pass(graph, pool, shaders, cluster_bounds_buf, cam, 1280, 720);
-        const auto& culling_data =
+        const auto cluster_res = add_light_clustering_pass(graph, pool, shaders, cluster_bounds_buf, cam, 1280, 720);
+        ASSERT_TRUE(cluster_res.has_value());
+        const auto& cluster_data = *cluster_res;
+        const auto culling_res =
             add_light_culling_pass(graph, pool, shaders, cluster_data.cluster_bounds_buffer, lights_buf,
                                    cluster_data.create_info, static_cast<uint32_t>(test_lights.size()));
+        ASSERT_TRUE(culling_res.has_value());
+        const auto& culling_data = *culling_res;
 
         struct sink_pass_data
         {
@@ -661,16 +678,18 @@ namespace tempest::render_system::tests
         dev->wait_idle();
 
         // Readback cluster bounds buffer
-        auto cluster_readback = dev->create_buffer(rhi::buffer_desc{
+        auto cluster_readback_res = dev->create_buffer(rhi::buffer_desc{
             .size = total_clusters * sizeof(cluster_bounds),
             .memory_usage = rhi::memory_usage::readback,
             .usage = rhi::buffer_usage::transfer_dst,
             .name = "ClusterReadbackBuffer",
         });
+        ASSERT_TRUE(cluster_readback_res.has_value());
+        auto cluster_readback = *cluster_readback_res;
 
-        const auto* cluster_alloc = graph.get_physical_buffer(cluster_bounds_buf.id);
-        ASSERT_NE(cluster_alloc, nullptr);
-        if (cluster_alloc != nullptr)
+        const auto cluster_alloc = graph.get_physical_buffer(cluster_bounds_buf.id);
+        ASSERT_TRUE(cluster_alloc.has_value());
+        if (cluster_alloc.has_value())
         {
             auto& port = dev->get_graphics_execution_port();
             auto& cmd = port.acquire_command_list();
@@ -702,16 +721,18 @@ namespace tempest::render_system::tests
         dev->destroy_buffer(cluster_readback);
 
         // Readback bitmask buffer
-        auto readback_buf = dev->create_buffer(rhi::buffer_desc{
+        auto readback_buf_res = dev->create_buffer(rhi::buffer_desc{
             .size = total_clusters * sizeof(uint32_t),
             .memory_usage = rhi::memory_usage::readback,
             .usage = rhi::buffer_usage::transfer_dst,
             .name = "BitmaskReadbackBuffer",
         });
+        ASSERT_TRUE(readback_buf_res.has_value());
+        auto readback_buf = *readback_buf_res;
 
-        const auto* bitmask_alloc = graph.get_physical_buffer(culling_data.light_bitmask_buffer.id);
-        ASSERT_NE(bitmask_alloc, nullptr);
-        if (bitmask_alloc != nullptr)
+        const auto bitmask_alloc = graph.get_physical_buffer(culling_data.light_bitmask_buffer.id);
+        ASSERT_TRUE(bitmask_alloc.has_value());
+        if (bitmask_alloc.has_value())
         {
             auto& port = dev->get_graphics_execution_port();
             auto& cmd = port.acquire_command_list();
@@ -812,8 +833,10 @@ namespace tempest::render_system::tests
         });
 
         // Act: add clustering pass with explicit near and far planes
-        const auto& cluster_data = add_light_clustering_pass(graph, pool, shaders, cluster_bounds_buf, cam,
+        const auto cluster_data_res = add_light_clustering_pass(graph, pool, shaders, cluster_bounds_buf, cam,
                                                              screen_width, screen_height, test_near, test_far);
+        ASSERT_TRUE(cluster_data_res.has_value());
+        const auto& cluster_data = *cluster_data_res;
 
         struct dummy_sink_data
         {
@@ -834,16 +857,18 @@ namespace tempest::render_system::tests
         dev->wait_idle();
 
         // Assert: read back cluster bounds and verify depth range and quadrant symmetry
-        auto cluster_readback = dev->create_buffer(rhi::buffer_desc{
+        auto cluster_readback_res = dev->create_buffer(rhi::buffer_desc{
             .size = total_clusters * sizeof(cluster_bounds),
             .memory_usage = rhi::memory_usage::readback,
             .usage = rhi::buffer_usage::transfer_dst,
             .name = "ClusterReadbackBuffer_QuadrantsTest",
         });
+        ASSERT_TRUE(cluster_readback_res.has_value());
+        auto cluster_readback = *cluster_readback_res;
 
-        const auto* cluster_alloc = graph.get_physical_buffer(cluster_bounds_buf.id);
-        ASSERT_NE(cluster_alloc, nullptr);
-        if (cluster_alloc != nullptr)
+        const auto cluster_alloc = graph.get_physical_buffer(cluster_bounds_buf.id);
+        ASSERT_TRUE(cluster_alloc.has_value());
+        if (cluster_alloc.has_value())
         {
             auto& port = dev->get_graphics_execution_port();
             auto& cmd = port.acquire_command_list();
@@ -944,9 +969,11 @@ namespace tempest::render_system::tests
         });
 
         // Act: add clustering pass with custom grid dimensions
-        const auto& cluster_data =
+        const auto cluster_data_res =
             add_light_clustering_pass(graph, pool, shaders, cluster_bounds_buf, cam, screen_width, screen_height, 0.1F,
                                       100.0F, custom_cx, custom_cy, custom_cz);
+        ASSERT_TRUE(cluster_data_res.has_value());
+        const auto& cluster_data = *cluster_data_res;
 
         struct dummy_sink_data
         {
@@ -967,16 +994,18 @@ namespace tempest::render_system::tests
         dev->wait_idle();
 
         // Assert: read back all 105 cluster bounds and verify bounding box validity
-        auto cluster_readback = dev->create_buffer(rhi::buffer_desc{
+        auto cluster_readback_res = dev->create_buffer(rhi::buffer_desc{
             .size = total_clusters * sizeof(cluster_bounds),
             .memory_usage = rhi::memory_usage::readback,
             .usage = rhi::buffer_usage::transfer_dst,
             .name = "ClusterReadbackBuffer_NonMultiple64Test",
         });
+        ASSERT_TRUE(cluster_readback_res.has_value());
+        auto cluster_readback = *cluster_readback_res;
 
-        const auto* cluster_alloc = graph.get_physical_buffer(cluster_bounds_buf.id);
-        ASSERT_NE(cluster_alloc, nullptr);
-        if (cluster_alloc != nullptr)
+        const auto cluster_alloc = graph.get_physical_buffer(cluster_bounds_buf.id);
+        ASSERT_TRUE(cluster_alloc.has_value());
+        if (cluster_alloc.has_value())
         {
             auto& port = dev->get_graphics_execution_port();
             auto& cmd = port.acquire_command_list();
@@ -1064,12 +1093,14 @@ namespace tempest::render_system::tests
             const auto total_threads = workgroup_count * 64U;
 
             // Allocate upload staging buffer pre-populated with sentinel bounds
-            auto staging_buf = dev->create_buffer(rhi::buffer_desc{
+            auto staging_buf_res = dev->create_buffer(rhi::buffer_desc{
                 .size = total_threads * sizeof(cluster_bounds),
                 .memory_usage = rhi::memory_usage::upload,
                 .usage = rhi::buffer_usage::transfer_src,
                 .name = "ClusterCanaryStagingBuffer",
             });
+            ASSERT_TRUE(staging_buf_res.has_value());
+            auto staging_buf = *staging_buf_res;
             auto* staging_ptr = static_cast<cluster_bounds*>(staging_buf.cpu_address);
             ASSERT_NE(staging_ptr, nullptr);
             for (auto thread_idx = 0U; thread_idx < total_threads; ++thread_idx)
@@ -1078,13 +1109,15 @@ namespace tempest::render_system::tests
             }
 
             // Allocate device buffer with capacity for all dispatched threads
-            auto dev_buf = dev->create_buffer(rhi::buffer_desc{
+            auto dev_buf_res = dev->create_buffer(rhi::buffer_desc{
                 .size = total_threads * sizeof(cluster_bounds),
                 .memory_usage = rhi::memory_usage::device_only,
                 .usage = rhi::buffer_usage::storage_buffer | rhi::buffer_usage::device_address |
                          rhi::buffer_usage::transfer_src | rhi::buffer_usage::transfer_dst,
                 .name = "ClusterCanaryDeviceBuffer",
             });
+            ASSERT_TRUE(dev_buf_res.has_value());
+            auto dev_buf = *dev_buf_res;
 
             // Populate device buffer with sentinel data
             auto& port = dev->get_graphics_execution_port();
@@ -1106,9 +1139,11 @@ namespace tempest::render_system::tests
             auto graph = render_graph::render_graph{screen_width, screen_height};
             auto imported_buf_id = graph.import_buffer(dev_buf);
 
-            const auto& cluster_data =
+            const auto cluster_data_res =
                 add_light_clustering_pass(graph, pool, shaders, imported_buf_id, cam, screen_width, screen_height, 0.1F,
                                           100.0F, config.cx, config.cy, config.cz);
+            ASSERT_TRUE(cluster_data_res.has_value());
+            const auto& cluster_data = *cluster_data_res;
 
             struct dummy_sink_data
             {
@@ -1130,12 +1165,14 @@ namespace tempest::render_system::tests
             dev->wait_idle();
 
             // Assert: Readback buffer and verify boundary safety
-            auto readback_buf = dev->create_buffer(rhi::buffer_desc{
+            auto readback_buf_res = dev->create_buffer(rhi::buffer_desc{
                 .size = total_threads * sizeof(cluster_bounds),
                 .memory_usage = rhi::memory_usage::readback,
                 .usage = rhi::buffer_usage::transfer_dst,
                 .name = "ClusterCanaryReadbackBuffer",
             });
+            ASSERT_TRUE(readback_buf_res.has_value());
+            auto readback_buf = *readback_buf_res;
 
             auto& copy_cmd = port.acquire_command_list();
             copy_cmd.begin();
@@ -1229,8 +1266,10 @@ namespace tempest::render_system::tests
         });
 
         // Act: Add clustering pass with 21:9 ultrawide and extreme depth planes
-        const auto& cluster_data = add_light_clustering_pass(graph, pool, shaders, cluster_bounds_buf, cam,
+        const auto cluster_data_res = add_light_clustering_pass(graph, pool, shaders, cluster_bounds_buf, cam,
                                                              screen_width, screen_height, test_near, test_far);
+        ASSERT_TRUE(cluster_data_res.has_value());
+        const auto& cluster_data = *cluster_data_res;
 
         struct dummy_sink_data
         {
@@ -1251,16 +1290,18 @@ namespace tempest::render_system::tests
         dev->wait_idle();
 
         // Assert: Readback all 4536 clusters and verify depth continuity and bounds
-        auto readback_buf = dev->create_buffer(rhi::buffer_desc{
+        auto readback_buf_res = dev->create_buffer(rhi::buffer_desc{
             .size = total_clusters * sizeof(cluster_bounds),
             .memory_usage = rhi::memory_usage::readback,
             .usage = rhi::buffer_usage::transfer_dst,
             .name = "ClusterUltrawideReadbackBuffer",
         });
+        ASSERT_TRUE(readback_buf_res.has_value());
+        auto readback_buf = *readback_buf_res;
 
-        const auto* cluster_alloc = graph.get_physical_buffer(cluster_bounds_buf.id);
-        ASSERT_NE(cluster_alloc, nullptr);
-        if (cluster_alloc != nullptr)
+        const auto cluster_alloc = graph.get_physical_buffer(cluster_bounds_buf.id);
+        ASSERT_TRUE(cluster_alloc.has_value());
+        if (cluster_alloc.has_value())
         {
             auto& port = dev->get_graphics_execution_port();
             auto& cmd = port.acquire_command_list();
@@ -1408,9 +1449,12 @@ namespace tempest::render_system::tests
             .name = "LightsBuffer",
         });
 
-        const auto& cluster_data = add_light_clustering_pass(graph, pool, shaders, cluster_bounds_buf, cam, 1280, 720);
-        add_light_culling_pass(graph, pool, shaders, cluster_data.cluster_bounds_buffer, lights_buf,
-                               cluster_data.create_info, 0);
+        const auto cluster_res = add_light_clustering_pass(graph, pool, shaders, cluster_bounds_buf, cam, 1280, 720);
+        ASSERT_TRUE(cluster_res.has_value());
+        const auto& cluster_data = *cluster_res;
+        ASSERT_TRUE(add_light_culling_pass(graph, pool, shaders, cluster_data.cluster_bounds_buffer, lights_buf,
+                                           cluster_data.create_info, 0)
+                        .has_value());
 
         auto res = graph.execute_sync(*dev);
         EXPECT_TRUE(res.has_value());
@@ -1426,15 +1470,20 @@ namespace tempest::render_system::tests
 
         auto shaders = shader_manager{*dev, fixture.asset_db};
 
-        auto vs = shaders.register_shader_module("pbr_opaque.vert.spv", rhi::shader_stage::vertex, "VSMain");
-        auto fs = shaders.register_shader_module("pbr_opaque.frag.spv", rhi::shader_stage::fragment, "FSMain");
+        const auto vs_res = shaders.register_shader_module("pbr_opaque.vert.spv", rhi::shader_stage::vertex, "VSMain");
+        const auto fs_res = shaders.register_shader_module("pbr_opaque.frag.spv", rhi::shader_stage::fragment, "FSMain");
+        ASSERT_TRUE(vs_res.has_value());
+        ASSERT_TRUE(fs_res.has_value());
+        const auto vs = *vs_res;
+        const auto fs = *fs_res;
         EXPECT_GT(vs.id, 0U);
         EXPECT_GT(fs.id, 0U);
         EXPECT_NE(vs.id, fs.id);
 
         // Idempotent re-registration of same module returns identical handle
-        auto vs_dup = shaders.register_shader_module("pbr_opaque.vert.spv", rhi::shader_stage::vertex, "VSMain");
-        EXPECT_EQ(vs.id, vs_dup.id);
+        const auto vs_dup_res = shaders.register_shader_module("pbr_opaque.vert.spv", rhi::shader_stage::vertex, "VSMain");
+        ASSERT_TRUE(vs_dup_res.has_value());
+        EXPECT_EQ(vs.id, vs_dup_res->id);
 
         auto stages = array{vs, fs};
         auto color_formats = array{rhi::data_format::rgba16_float};
@@ -1445,12 +1494,15 @@ namespace tempest::render_system::tests
             .primitive_topology = rhi::primitive_topology::triangle_list,
         };
 
-        auto pipe_h = shaders.register_graphics_pipeline("test_pbr_pipeline", tmpl);
+        const auto pipe_h_res = shaders.register_graphics_pipeline("test_pbr_pipeline", tmpl);
+        ASSERT_TRUE(pipe_h_res.has_value());
+        const auto pipe_h = *pipe_h_res;
         EXPECT_GT(pipe_h.id, 0U);
 
         // Idempotent re-registration returns identical handle
-        auto pipe_dup = shaders.register_graphics_pipeline("test_pbr_pipeline", tmpl);
-        EXPECT_EQ(pipe_h.id, pipe_dup.id);
+        const auto pipe_dup_res = shaders.register_graphics_pipeline("test_pbr_pipeline", tmpl);
+        ASSERT_TRUE(pipe_dup_res.has_value());
+        EXPECT_EQ(pipe_h.id, pipe_dup_res->id);
 
         // Find by name returns the registered handle
         auto found_pipe = shaders.find_graphics_pipeline("test_pbr_pipeline");
@@ -1458,25 +1510,32 @@ namespace tempest::render_system::tests
         EXPECT_EQ(found_pipe->id, pipe_h.id);
 
         // O(1) slot lookup yields a valid RHI pipeline handle
-        auto rhi_pipe = shaders.get_rhi_pipeline(pipe_h);
-        EXPECT_NE(rhi_pipe.handle, 0ULL);
+        const auto rhi_pipe = shaders.get_rhi_pipeline(pipe_h);
+        ASSERT_TRUE(rhi_pipe.has_value());
+        EXPECT_NE(rhi_pipe->handle, 0ULL);
 
         // Compute pipeline registration and lookup
-        auto cs = shaders.register_shader_module("build_cluster_grid.comp.spv", rhi::shader_stage::compute, "CSMain");
+        const auto cs_res =
+            shaders.register_shader_module("build_cluster_grid.comp.spv", rhi::shader_stage::compute, "CSMain");
+        ASSERT_TRUE(cs_res.has_value());
+        const auto cs = *cs_res;
         EXPECT_GT(cs.id, 0U);
 
         auto comp_tmpl = compute_pipeline_template{
             .shader_module = cs,
         };
-        auto comp_pipe_h = shaders.register_compute_pipeline("test_comp_pipeline", comp_tmpl);
+        const auto comp_pipe_h_res = shaders.register_compute_pipeline("test_comp_pipeline", comp_tmpl);
+        ASSERT_TRUE(comp_pipe_h_res.has_value());
+        const auto comp_pipe_h = *comp_pipe_h_res;
         EXPECT_GT(comp_pipe_h.id, 0U);
 
         auto found_comp = shaders.find_compute_pipeline("test_comp_pipeline");
         ASSERT_TRUE(found_comp.has_value());
         EXPECT_EQ(found_comp->id, comp_pipe_h.id);
 
-        auto rhi_comp_pipe = shaders.get_rhi_pipeline(comp_pipe_h);
-        EXPECT_NE(rhi_comp_pipe.handle, 0ULL);
+        const auto rhi_comp_pipe = shaders.get_rhi_pipeline(comp_pipe_h);
+        ASSERT_TRUE(rhi_comp_pipe.has_value());
+        EXPECT_NE(rhi_comp_pipe->handle, 0ULL);
 
         dev->wait_idle();
     }
@@ -1490,8 +1549,12 @@ namespace tempest::render_system::tests
         auto shaders = shader_manager{*dev, fixture.asset_db};
 
         // Load bytecode into memory first
-        auto vs_bytes = shaders.load_shader_bytecode("skybox.vert.spv");
-        auto fs_bytes = shaders.load_shader_bytecode("skybox.frag.spv");
+        const auto vs_bytes_res = shaders.load_shader_bytecode("skybox.vert.spv");
+        const auto fs_bytes_res = shaders.load_shader_bytecode("skybox.frag.spv");
+        ASSERT_TRUE(vs_bytes_res.has_value());
+        ASSERT_TRUE(fs_bytes_res.has_value());
+        const auto& vs_bytes = *vs_bytes_res;
+        const auto& fs_bytes = *fs_bytes_res;
         ASSERT_FALSE(vs_bytes.empty());
         ASSERT_FALSE(fs_bytes.empty());
 
@@ -1509,8 +1572,12 @@ namespace tempest::render_system::tests
             .initial_bytes = span<const byte>{fs_bytes.data(), fs_bytes.size()},
         };
 
-        auto vs_h = shaders.register_shader_module(vs_info);
-        auto fs_h = shaders.register_shader_module(fs_info);
+        const auto vs_h_res = shaders.register_shader_module(vs_info);
+        const auto fs_h_res = shaders.register_shader_module(fs_info);
+        ASSERT_TRUE(vs_h_res.has_value());
+        ASSERT_TRUE(fs_h_res.has_value());
+        const auto vs_h = *vs_h_res;
+        const auto fs_h = *fs_h_res;
         EXPECT_GT(vs_h.id, 0U);
         EXPECT_GT(fs_h.id, 0U);
 
@@ -1522,11 +1589,14 @@ namespace tempest::render_system::tests
             .primitive_topology = rhi::primitive_topology::triangle_list,
         };
 
-        auto pipe_h = shaders.register_graphics_pipeline("blob_skybox_pipeline", tmpl);
+        const auto pipe_h_res = shaders.register_graphics_pipeline("blob_skybox_pipeline", tmpl);
+        ASSERT_TRUE(pipe_h_res.has_value());
+        const auto pipe_h = *pipe_h_res;
         EXPECT_GT(pipe_h.id, 0U);
 
-        auto rhi_pipe = shaders.get_rhi_pipeline(pipe_h);
-        EXPECT_NE(rhi_pipe.handle, 0ULL);
+        const auto rhi_pipe = shaders.get_rhi_pipeline(pipe_h);
+        ASSERT_TRUE(rhi_pipe.has_value());
+        EXPECT_NE(rhi_pipe->handle, 0ULL);
 
         dev->wait_idle();
     }
@@ -1539,8 +1609,12 @@ namespace tempest::render_system::tests
 
         auto shaders = shader_manager{*dev, fixture.asset_db};
 
-        auto vs = shaders.register_shader_module("pbr_opaque.vert.spv", rhi::shader_stage::vertex, "VSMain");
-        auto fs = shaders.register_shader_module("pbr_opaque.frag.spv", rhi::shader_stage::fragment, "FSMain");
+        const auto vs_res = shaders.register_shader_module("pbr_opaque.vert.spv", rhi::shader_stage::vertex, "VSMain");
+        const auto fs_res = shaders.register_shader_module("pbr_opaque.frag.spv", rhi::shader_stage::fragment, "FSMain");
+        ASSERT_TRUE(vs_res.has_value());
+        ASSERT_TRUE(fs_res.has_value());
+        const auto vs = *vs_res;
+        const auto fs = *fs_res;
 
         auto stages = array{vs, fs};
         auto color_formats = array{rhi::data_format::rgba16_float};
@@ -1550,32 +1624,40 @@ namespace tempest::render_system::tests
             .color_attachment_formats = span<const rhi::data_format>{color_formats.data(), color_formats.size()},
             .primitive_topology = rhi::primitive_topology::triangle_list,
         };
-        auto pipe1 = shaders.register_graphics_pipeline("pipe1", tmpl1);
+        const auto pipe1_res = shaders.register_graphics_pipeline("pipe1", tmpl1);
+        ASSERT_TRUE(pipe1_res.has_value());
+        const auto pipe1 = *pipe1_res;
 
         auto tmpl2 = graphics_pipeline_template{
             .shader_modules = span<const shader_module_handle>{stages.data(), stages.size()},
             .color_attachment_formats = span<const rhi::data_format>{color_formats.data(), color_formats.size()},
             .primitive_topology = rhi::primitive_topology::triangle_list,
         };
-        auto pipe2 = shaders.register_graphics_pipeline("pipe2", tmpl2);
+        const auto pipe2_res = shaders.register_graphics_pipeline("pipe2", tmpl2);
+        ASSERT_TRUE(pipe2_res.has_value());
+        const auto pipe2 = *pipe2_res;
 
-        auto initial_rhi1 = shaders.get_rhi_pipeline(pipe1);
-        auto initial_rhi2 = shaders.get_rhi_pipeline(pipe2);
-        EXPECT_NE(initial_rhi1.handle, 0ULL);
-        EXPECT_NE(initial_rhi2.handle, 0ULL);
+        const auto initial_rhi1 = shaders.get_rhi_pipeline(pipe1);
+        const auto initial_rhi2 = shaders.get_rhi_pipeline(pipe2);
+        ASSERT_TRUE(initial_rhi1.has_value());
+        ASSERT_TRUE(initial_rhi2.has_value());
+        EXPECT_NE(initial_rhi1->handle, 0ULL);
+        EXPECT_NE(initial_rhi2->handle, 0ULL);
 
         // Reload module from disk via reload_shader_module
-        auto reload_ok = shaders.reload_shader_module(fs);
-        EXPECT_TRUE(reload_ok);
+        const auto reload_ok = shaders.reload_shader_module(fs);
+        EXPECT_TRUE(reload_ok.has_value());
 
-        auto reloaded_rhi1 = shaders.get_rhi_pipeline(pipe1);
-        auto reloaded_rhi2 = shaders.get_rhi_pipeline(pipe2);
-        EXPECT_NE(reloaded_rhi1.handle, 0ULL);
-        EXPECT_NE(reloaded_rhi2.handle, 0ULL);
+        const auto reloaded_rhi1 = shaders.get_rhi_pipeline(pipe1);
+        const auto reloaded_rhi2 = shaders.get_rhi_pipeline(pipe2);
+        ASSERT_TRUE(reloaded_rhi1.has_value());
+        ASSERT_TRUE(reloaded_rhi2.has_value());
+        EXPECT_NE(reloaded_rhi1->handle, 0ULL);
+        EXPECT_NE(reloaded_rhi2->handle, 0ULL);
 
         // Notify file changed triggers surgical reload
-        auto notify_ok = shaders.notify_file_changed(tempest::filesystem::path("pbr_opaque.frag.spv"));
-        EXPECT_TRUE(notify_ok);
+        const auto notify_ok = shaders.notify_file_changed(tempest::filesystem::path("pbr_opaque.frag.spv"));
+        EXPECT_TRUE(notify_ok.has_value());
 
         // Drain retired pipelines
         shaders.process_deferred_retirements();
@@ -1591,8 +1673,12 @@ namespace tempest::render_system::tests
 
         auto shaders = shader_manager{*dev, fixture.asset_db};
 
-        auto vs = shaders.register_shader_module("pbr_opaque.vert.spv", rhi::shader_stage::vertex, "VSMain");
-        auto fs = shaders.register_shader_module("pbr_opaque.frag.spv", rhi::shader_stage::fragment, "FSMain");
+        const auto vs_res = shaders.register_shader_module("pbr_opaque.vert.spv", rhi::shader_stage::vertex, "VSMain");
+        const auto fs_res = shaders.register_shader_module("pbr_opaque.frag.spv", rhi::shader_stage::fragment, "FSMain");
+        ASSERT_TRUE(vs_res.has_value());
+        ASSERT_TRUE(fs_res.has_value());
+        const auto vs = *vs_res;
+        const auto fs = *fs_res;
 
         auto stages = array{vs, fs};
         auto color_formats = array{rhi::data_format::rgba16_float};
@@ -1601,21 +1687,25 @@ namespace tempest::render_system::tests
             .color_attachment_formats = span<const rhi::data_format>{color_formats.data(), color_formats.size()},
             .primitive_topology = rhi::primitive_topology::triangle_list,
         };
-        auto pipe = shaders.register_graphics_pipeline("fail_safe_pipe", tmpl);
+        const auto pipe_res = shaders.register_graphics_pipeline("fail_safe_pipe", tmpl);
+        ASSERT_TRUE(pipe_res.has_value());
+        const auto pipe = *pipe_res;
 
-        auto initial_rhi = shaders.get_rhi_pipeline(pipe);
-        EXPECT_NE(initial_rhi.handle, 0ULL);
+        const auto initial_rhi = shaders.get_rhi_pipeline(pipe);
+        ASSERT_TRUE(initial_rhi.has_value());
+        EXPECT_NE(initial_rhi->handle, 0ULL);
 
         // Corrupt / invalid bytecode update
         auto invalid_bytes = array<byte, 8>{byte{0x01}, byte{0x02}, byte{0x03}, byte{0x04},
                                             byte{0x05}, byte{0x06}, byte{0x07}, byte{0x08}};
         auto update_result =
             shaders.update_shader_module_bytes(fs, span<const byte>{invalid_bytes.data(), invalid_bytes.size()});
-        EXPECT_FALSE(update_result);
+        EXPECT_FALSE(update_result.has_value());
 
         // The pipeline MUST retain its last known good valid handle!
-        auto retained_rhi = shaders.get_rhi_pipeline(pipe);
-        EXPECT_EQ(retained_rhi.handle, initial_rhi.handle);
+        const auto retained_rhi = shaders.get_rhi_pipeline(pipe);
+        ASSERT_TRUE(retained_rhi.has_value());
+        EXPECT_EQ(retained_rhi->handle, initial_rhi->handle);
 
         dev->wait_idle();
     }
@@ -1650,7 +1740,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             auto mesh_id = meshes.register_mesh(create_test_mesh());
@@ -1712,7 +1804,7 @@ namespace tempest::render_system::tests
             registry.assign(ent4, core::material_component{.material_id = mat_opaque_2_id});
             registry.assign(ent4, ecs::transform_component{});
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
 
             // Assert draw counts:
             // 5 total active draws: 2 opaque (ent0, ent4), 1 alpha-masked (ent2), 2 transparent (ent1, ent3)
@@ -1778,7 +1870,7 @@ namespace tempest::render_system::tests
 
             // Slot 0
             auto obj_slot0 = object_payload{.self_id = 42};
-            pool.write_objects(span<const object_payload>{&obj_slot0, 1});
+            ASSERT_TRUE(pool.write_objects(span<const object_payload>{&obj_slot0, 1}).has_value());
 
             const auto obj_addr0 = pool.get_object_buffer_address();
             const auto inst_addr0 = pool.get_instance_buffer_address();
@@ -1791,7 +1883,7 @@ namespace tempest::render_system::tests
             EXPECT_EQ(pool.get_frame_slot(), 1U);
 
             auto obj_slot1 = object_payload{.self_id = 99};
-            pool.write_objects(span<const object_payload>{&obj_slot1, 1});
+            ASSERT_TRUE(pool.write_objects(span<const object_payload>{&obj_slot1, 1}).has_value());
 
             const auto obj_addr1 = pool.get_object_buffer_address();
             const auto inst_addr1 = pool.get_instance_buffer_address();
@@ -1869,13 +1961,19 @@ namespace tempest::render_system::tests
             const auto tex_id3 = registry.register_texture(tempest::move(tex3));
 
             // Load textures under different modes
-            pool.load_textures(span<const guid>{&tex_id1, 1}, registry, graph, mipmap_generation_mode::if_missing);
-            pool.load_textures(span<const guid>{&tex_id2, 1}, registry, graph, mipmap_generation_mode::none);
-            pool.load_textures(span<const guid>{&tex_id3, 1}, registry, graph, mipmap_generation_mode::force);
+            ASSERT_TRUE(pool.load_textures(span<const guid>{&tex_id1, 1}, registry, graph, mipmap_generation_mode::if_missing).has_value());
+            ASSERT_TRUE(pool.load_textures(span<const guid>{&tex_id2, 1}, registry, graph, mipmap_generation_mode::none).has_value());
+            ASSERT_TRUE(pool.load_textures(span<const guid>{&tex_id3, 1}, registry, graph, mipmap_generation_mode::force).has_value());
 
-            EXPECT_GE(pool.get_texture_descriptor_index(tex_id1), 0);
-            EXPECT_GE(pool.get_texture_descriptor_index(tex_id2), 0);
-            EXPECT_GE(pool.get_texture_descriptor_index(tex_id3), 0);
+            const auto tex_idx1 = pool.get_texture_descriptor_index(tex_id1);
+            const auto tex_idx2 = pool.get_texture_descriptor_index(tex_id2);
+            const auto tex_idx3 = pool.get_texture_descriptor_index(tex_id3);
+            ASSERT_TRUE(tex_idx1.has_value());
+            ASSERT_TRUE(tex_idx2.has_value());
+            ASSERT_TRUE(tex_idx3.has_value());
+            EXPECT_GE(*tex_idx1, 0);
+            EXPECT_GE(*tex_idx2, 0);
+            EXPECT_GE(*tex_idx3, 0);
 
             // Execute the texture upload and mip generation pass
             const auto exec_res = graph.execute_sync(*dev);
@@ -1916,7 +2014,7 @@ namespace tempest::render_system::tests
             shadow_data_f0.cascades[1].split_depth = 50.0F;
             shadow_data_f0.cascades[2].split_depth = 150.0F;
 
-            pool.write_directional_shadow_data(shadow_data_f0);
+            ASSERT_TRUE(pool.write_directional_shadow_data(shadow_data_f0).has_value());
 
             // Verify written data in slot 0
             const auto* read_f0 = static_cast<const directional_shadow_data*>(buf.cpu_address);
@@ -1941,7 +2039,7 @@ namespace tempest::render_system::tests
             shadow_data_f1.depth_bias = 0.005F;
             shadow_data_f1.cascades[0].split_depth = 20.0F;
 
-            pool.write_directional_shadow_data(shadow_data_f1);
+            ASSERT_TRUE(pool.write_directional_shadow_data(shadow_data_f1).has_value());
 
             const auto* read_f1 = static_cast<const directional_shadow_data*>(buf.cpu_address) + 1;
             EXPECT_EQ(read_f1->cascade_count, 4U);
@@ -2011,7 +2109,7 @@ namespace tempest::render_system::tests
         sun_tx.rotation({math::as_radians(45.0F), math::as_radians(30.0F), 0.0F});
         registry.assign(sun_ent, sun_tx);
 
-        const auto shadow_res = add_shadow_pass(shadow_pass_params{
+        const auto shadow_pass_res = add_shadow_pass(shadow_pass_params{
             .graph = graph,
             .pool = pool,
             .shaders = shaders,
@@ -2024,6 +2122,8 @@ namespace tempest::render_system::tests
             .alpha_masked_draw_count = 0,
             .alpha_masked_draw_offset = 0,
         });
+        ASSERT_TRUE(shadow_pass_res.has_value());
+        const auto& shadow_res = *shadow_pass_res;
         const auto& shadow_data = shadow_res.shadow_data;
 
         EXPECT_EQ(shadow_data.cascade_count, 4U);
@@ -2111,8 +2211,8 @@ namespace tempest::render_system::tests
         registry.assign(geom_ent, core::material_component{.material_id = mat_id});
         registry.assign(geom_ent, ecs::transform_component{});
 
-        pool.load_materials(span<const guid>{&mat_id, 1}, materials, graph);
-        pool.load_meshes(span<const guid>{&mesh_id, 1}, meshes, graph);
+        ASSERT_TRUE(pool.load_materials(span<const guid>{&mat_id, 1}, materials, graph).has_value());
+        ASSERT_TRUE(pool.load_meshes(span<const guid>{&mesh_id, 1}, meshes, graph).has_value());
 
         const auto sync_res = graph.execute_sync(*dev);
         EXPECT_TRUE(sync_res.has_value());
@@ -2132,11 +2232,15 @@ namespace tempest::render_system::tests
         const auto ml_opt = pool.get_mesh_layout(mesh_id);
         ASSERT_TRUE(ml_opt.has_value());
         const auto& ml = *ml_opt;
+        const auto mesh_addr_res = pool.get_mesh_address(mesh_id);
+        const auto mat_addr_res = pool.get_material_address(mat_id);
+        ASSERT_TRUE(mesh_addr_res.has_value());
+        ASSERT_TRUE(mat_addr_res.has_value());
         auto objects = array{object_payload{
             .model = math::mat4<float>{1.0F},
             .inv_transpose_model = math::mat4<float>{1.0F},
-            .mesh_gpu_address = pool.get_mesh_address(mesh_id),
-            .material_gpu_address = pool.get_material_address(mat_id),
+            .mesh_gpu_address = *mesh_addr_res,
+            .material_gpu_address = *mat_addr_res,
             .parent_gpu_address = 0,
             .self_id = static_cast<uint32_t>(geom_ent),
             .padding = 0,
@@ -2150,12 +2254,12 @@ namespace tempest::render_system::tests
             .first_instance = 0,
         }};
 
-        pool.write_objects(span<const object_payload>{objects.data(), objects.size()});
-        pool.write_instances(span<const uint32_t>{instances.data(), instances.size()});
-        pool.write_draw_commands(span<const indexed_indirect_command>{commands.data(), commands.size()});
+        ASSERT_TRUE(pool.write_objects(span<const object_payload>{objects.data(), objects.size()}).has_value());
+        ASSERT_TRUE(pool.write_instances(span<const uint32_t>{instances.data(), instances.size()}).has_value());
+        ASSERT_TRUE(pool.write_draw_commands(span<const indexed_indirect_command>{commands.data(), commands.size()}).has_value());
 
-        add_frame_upload_pass(graph, pool);
-        const auto shadow_res = add_shadow_pass(shadow_pass_params{
+        ASSERT_TRUE(add_frame_upload_pass(graph, pool).has_value());
+        const auto shadow_pass_res = add_shadow_pass(shadow_pass_params{
             .graph = graph,
             .pool = pool,
             .shaders = shaders,
@@ -2168,6 +2272,8 @@ namespace tempest::render_system::tests
             .alpha_masked_draw_count = 0,
             .alpha_masked_draw_offset = 0,
         });
+        ASSERT_TRUE(shadow_pass_res.has_value());
+        const auto& shadow_res = *shadow_pass_res;
 
         EXPECT_EQ(shadow_res.shadow_data.cascade_count, 4U);
         EXPECT_TRUE(shadow_res.shadow_atlas.is_valid());
@@ -2269,10 +2375,10 @@ namespace tempest::render_system::tests
             .name = "ShadowAtlasTarget",
         });
 
-        add_frame_upload_pass(graph, pool);
+        ASSERT_TRUE(add_frame_upload_pass(graph, pool).has_value());
 
         // Act: Add shadow pass (with 0 draw calls to verify scissor clears on 0-caster frames)
-        const auto shadow_res = add_shadow_pass(shadow_pass_params{
+        const auto shadow_pass_res = add_shadow_pass(shadow_pass_params{
             .graph = graph,
             .pool = pool,
             .shaders = shaders,
@@ -2285,6 +2391,8 @@ namespace tempest::render_system::tests
             .alpha_masked_draw_count = 0,
             .alpha_masked_draw_offset = 0,
         });
+        ASSERT_TRUE(shadow_pass_res.has_value());
+        const auto& shadow_res = *shadow_pass_res;
 
         // Assert: Verify depth attachment load op is dont_care
         EXPECT_EQ(shadow_res.shadow_data.cascade_count, 4U);
@@ -2390,7 +2498,7 @@ namespace tempest::render_system::tests
         auto allocator = shelf_allocator{4096, 4096, 4};
         auto graph = render_graph::render_graph{1280, 720};
 
-        pool.load_meshes(span<const guid>{&mesh_id, 1}, meshes, graph);
+        ASSERT_TRUE(pool.load_meshes(span<const guid>{&mesh_id, 1}, meshes, graph).has_value());
 
         auto shadow_atlas_tex = graph.create_texture(render_graph::rg_texture_desc{
             .size = render_graph::rg_texture_size::absolute(4096, 4096),
@@ -2404,11 +2512,13 @@ namespace tempest::render_system::tests
         const auto& ml = *mesh_layout_opt;
 
         // Create 2 objects: Object 0 (Opaque), Object 1 (Alpha-Masked)
+        const auto mesh_addr_res = pool.get_mesh_address(mesh_id);
+        ASSERT_TRUE(mesh_addr_res.has_value());
         auto objects = array<object_payload, 2>{
             object_payload{
                 .model = math::mat4<float>{1.0F},
                 .inv_transpose_model = math::mat4<float>{1.0F},
-                .mesh_gpu_address = pool.get_mesh_address(mesh_id),
+                .mesh_gpu_address = *mesh_addr_res,
                 .material_gpu_address = 0,
                 .parent_gpu_address = 0,
                 .self_id = 100,
@@ -2417,7 +2527,7 @@ namespace tempest::render_system::tests
             object_payload{
                 .model = math::mat4<float>{1.0F},
                 .inv_transpose_model = math::mat4<float>{1.0F},
-                .mesh_gpu_address = pool.get_mesh_address(mesh_id),
+                .mesh_gpu_address = *mesh_addr_res,
                 .material_gpu_address = 0,
                 .parent_gpu_address = 0,
                 .self_id = 101,
@@ -2443,13 +2553,13 @@ namespace tempest::render_system::tests
             },
         };
 
-        pool.write_objects(span<const object_payload>{objects.data(), objects.size()});
-        pool.write_instances(span<const uint32_t>{instances.data(), instances.size()});
-        pool.write_draw_commands(span<const indexed_indirect_command>{commands.data(), commands.size()});
+        ASSERT_TRUE(pool.write_objects(span<const object_payload>{objects.data(), objects.size()}).has_value());
+        ASSERT_TRUE(pool.write_instances(span<const uint32_t>{instances.data(), instances.size()}).has_value());
+        ASSERT_TRUE(pool.write_draw_commands(span<const indexed_indirect_command>{commands.data(), commands.size()}).has_value());
 
         // Act: Record Frame Upload and Dual-Pipeline Shadow Pass
-        add_frame_upload_pass(graph, pool);
-        const auto shadow_res = add_shadow_pass(shadow_pass_params{
+        ASSERT_TRUE(add_frame_upload_pass(graph, pool).has_value());
+        const auto shadow_pass_res = add_shadow_pass(shadow_pass_params{
             .graph = graph,
             .pool = pool,
             .shaders = shaders,
@@ -2462,6 +2572,8 @@ namespace tempest::render_system::tests
             .alpha_masked_draw_count = 1,
             .alpha_masked_draw_offset = 1,
         });
+        ASSERT_TRUE(shadow_pass_res.has_value());
+        const auto& shadow_res = *shadow_pass_res;
 
         // Assert: Verify Pipeline Registration and Render Graph Execution
         EXPECT_EQ(shadow_res.shadow_data.cascade_count, 2U);
@@ -2470,11 +2582,15 @@ namespace tempest::render_system::tests
         // Verify both specialized pipelines are registered in shader_manager
         const auto opaque_pipe_opt = shaders.find_graphics_pipeline("shadow_depth_opaque_pipeline");
         ASSERT_TRUE(opaque_pipe_opt.has_value());
-        EXPECT_NE(shaders.get_rhi_pipeline(*opaque_pipe_opt).handle, 0ULL);
+        const auto opaque_rhi = shaders.get_rhi_pipeline(*opaque_pipe_opt);
+        ASSERT_TRUE(opaque_rhi.has_value());
+        EXPECT_NE(opaque_rhi->handle, 0ULL);
 
         const auto masked_pipe_opt = shaders.find_graphics_pipeline("shadow_depth_masked_pipeline");
         ASSERT_TRUE(masked_pipe_opt.has_value());
-        EXPECT_NE(shaders.get_rhi_pipeline(*masked_pipe_opt).handle, 0ULL);
+        const auto masked_rhi = shaders.get_rhi_pipeline(*masked_pipe_opt);
+        ASSERT_TRUE(masked_rhi.has_value());
+        EXPECT_NE(masked_rhi->handle, 0ULL);
 
         // Execute render graph and verify clean completion
         auto exec_res = graph.execute_sync(*dev);
@@ -2507,7 +2623,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             auto cam_ent = registry.create();
@@ -2529,7 +2647,7 @@ namespace tempest::render_system::tests
                                      });
             registry.assign(sun_ent, ecs::transform_component{});
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
 
             EXPECT_TRUE(rend->get_directional_shadow_atlas_texture().is_valid());
             EXPECT_TRUE(rend->get_punctual_shadow_atlas_texture().is_valid());
@@ -2565,7 +2683,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             auto cam_ent = registry.create();
@@ -2587,7 +2707,7 @@ namespace tempest::render_system::tests
                                      });
             registry.assign(sun_ent, ecs::transform_component{});
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
 
             EXPECT_TRUE(rend->get_directional_shadow_atlas_texture().is_valid());
             EXPECT_TRUE(rend->get_punctual_shadow_atlas_texture().is_valid());
@@ -2595,12 +2715,14 @@ namespace tempest::render_system::tests
             auto res = rend->render();
             EXPECT_TRUE(res.has_value());
 
-            const auto* const alloc =
+            const auto alloc =
                 rend->get_render_graph().get_allocator().get_texture(rend->get_directional_shadow_atlas_texture().id);
-            ASSERT_NE(alloc, nullptr);
+            ASSERT_TRUE(alloc.has_value());
             const auto max_dim = tempest::min(dev->get_device_desc().limits.max_image_dimension_2d,
                                               rend->get_config().max_shadow_atlas_dimension);
-            const auto expected_plan = calculate_directional_shadow_atlas_plan(4096, 4, max_dim, 4);
+            const auto expected_plan_res = calculate_directional_shadow_atlas_plan(4096, 4, max_dim, 4);
+            ASSERT_TRUE(expected_plan_res.has_value());
+            const auto& expected_plan = *expected_plan_res;
             EXPECT_EQ(alloc->size.width, expected_plan.atlas_size.x);
             EXPECT_EQ(alloc->size.height, expected_plan.atlas_size.y);
 
@@ -2686,7 +2808,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto rend = builder.build(*dev, log);
+        auto rend_res = builder.build(*dev, log);
+        ASSERT_TRUE(rend_res.has_value());
+        auto rend = tempest::move(*rend_res);
         ASSERT_NE(rend, nullptr);
 
         EXPECT_FALSE(rend->has_valid_temporal_history());
@@ -2703,7 +2827,7 @@ namespace tempest::render_system::tests
         };
         const auto vp_a = cam_a.proj * cam_a.view;
 
-        rend->prepare_frame(1280, 720, nullopt, nullopt, cam_a);
+        ASSERT_TRUE(rend->prepare_frame(1280, 720, nullopt, nullopt, cam_a).has_value());
         EXPECT_TRUE(rend->has_valid_temporal_history());
         EXPECT_EQ(rend->get_prev_view_proj(), vp_a);
 
@@ -2712,7 +2836,7 @@ namespace tempest::render_system::tests
         EXPECT_FALSE(rend->has_valid_temporal_history());
 
         // Act: Frame 1 re-establishes history with cam_a, then Frame 2 switches to cam_b
-        rend->prepare_frame(1280, 720, nullopt, nullopt, cam_a);
+        ASSERT_TRUE(rend->prepare_frame(1280, 720, nullopt, nullopt, cam_a).has_value());
         EXPECT_TRUE(rend->has_valid_temporal_history());
         EXPECT_EQ(rend->get_prev_view_proj(), vp_a);
 
@@ -2726,7 +2850,7 @@ namespace tempest::render_system::tests
         };
         const auto vp_b = cam_b.proj * cam_b.view;
 
-        rend->prepare_frame(1280, 720, nullopt, nullopt, cam_b);
+        ASSERT_TRUE(rend->prepare_frame(1280, 720, nullopt, nullopt, cam_b).has_value());
         EXPECT_TRUE(rend->has_valid_temporal_history());
         EXPECT_EQ(rend->get_prev_view_proj(), vp_b);
 
@@ -2772,11 +2896,13 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto rend = builder.build(*dev, log);
+        auto rend_res = builder.build(*dev, log);
+        ASSERT_TRUE(rend_res.has_value());
+        auto rend = tempest::move(*rend_res);
         ASSERT_NE(rend, nullptr);
 
         // Act: Render 1 frame with SSIL off -> no temporal HDR allocated
-        rend->prepare_frame(320, 180);
+        ASSERT_TRUE(rend->prepare_frame(320, 180).has_value());
         rend->render();
         EXPECT_FALSE(rend->has_hdr_temporal_allocated());
         EXPECT_EQ(rend->get_hdr_temporal_mip_count(), 0U);
@@ -2785,14 +2911,14 @@ namespace tempest::render_system::tests
         rend->set_ssil_settings(low_ssil_settings);
         for (uint32_t frame_idx = 0; frame_idx < 3U; ++frame_idx)
         {
-            rend->prepare_frame(320, 180);
+            ASSERT_TRUE(rend->prepare_frame(320, 180).has_value());
             EXPECT_TRUE(rend->has_hdr_temporal_allocated());
             EXPECT_EQ(rend->get_hdr_temporal_mip_count(), 9U);
             rend->render();
         }
 
         // Act: Resize viewport to 640x360 -> retires old temporal HDR and reallocates 10 mips
-        rend->prepare_frame(640, 360);
+        ASSERT_TRUE(rend->prepare_frame(640, 360).has_value());
         EXPECT_TRUE(rend->has_hdr_temporal_allocated());
         EXPECT_EQ(rend->get_hdr_temporal_mip_count(), 10U);
         rend->render();
@@ -2802,7 +2928,7 @@ namespace tempest::render_system::tests
         EXPECT_FALSE(rend->has_hdr_temporal_allocated());
         EXPECT_EQ(rend->get_hdr_temporal_mip_count(), 0U);
 
-        rend->prepare_frame(640, 360);
+        ASSERT_TRUE(rend->prepare_frame(640, 360).has_value());
         rend->render();
         EXPECT_FALSE(rend->has_hdr_temporal_allocated());
     }
@@ -2829,18 +2955,20 @@ namespace tempest::render_system::tests
             scene.inv_projection = inv_proj;
             scene.screen_size = {4.0F, 4.0F};
             scene.inv_screen_size = {0.25F, 0.25F};
-            pool.write_scene_constants(scene);
+            ASSERT_TRUE(pool.write_scene_constants(scene).has_value());
 
             // Upload 4x4 depth32_float test pattern
-            auto staging = dev->create_buffer(rhi::buffer_desc{
+            auto staging_res = dev->create_buffer(rhi::buffer_desc{
                 .size = 16U * sizeof(float),
                 .memory_usage = rhi::memory_usage::upload,
                 .usage = rhi::buffer_usage::transfer_src,
                 .name = "LinearDepthTestUpload",
             });
+            ASSERT_TRUE(staging_res.has_value());
+            auto staging = *staging_res;
             tempest::memcpy(staging.cpu_address, input_depths.data(), 16U * sizeof(float));
 
-            auto depth_tex = dev->create_texture(rhi::texture_desc{
+            auto depth_tex_res = dev->create_texture(rhi::texture_desc{
                 .width = 4U,
                 .height = 4U,
                 .mip_levels = 1U,
@@ -2848,13 +2976,19 @@ namespace tempest::render_system::tests
                 .usage = rhi::texture_usage::transfer_dst | rhi::texture_usage::sampled,
                 .name = "LinearDepthTestInputDepth",
             });
-            auto depth_view = dev->create_texture_view(depth_tex, rhi::texture_view_desc{
-                .base_mip_level = 0U,
-                .mip_level_count = 1U,
-                .base_array_layer = 0U,
-                .array_layer_count = 1U,
-            });
-            auto depth_desc = dev->allocate_descriptor(rhi::descriptor_type::sampled_image);
+            ASSERT_TRUE(depth_tex_res.has_value());
+            auto depth_tex = *depth_tex_res;
+            auto depth_view_res = dev->create_texture_view(depth_tex, rhi::texture_view_desc{
+                                                                          .base_mip_level = 0U,
+                                                                          .mip_level_count = 1U,
+                                                                          .base_array_layer = 0U,
+                                                                          .array_layer_count = 1U,
+                                                                      });
+            ASSERT_TRUE(depth_view_res.has_value());
+            auto depth_view = *depth_view_res;
+            auto depth_desc_res = dev->allocate_descriptor(rhi::descriptor_type::sampled_image);
+            ASSERT_TRUE(depth_desc_res.has_value());
+            auto depth_desc = *depth_desc_res;
             dev->write_sampled_image_descriptor(depth_desc, depth_view, rhi::image_layout::general);
 
             {
@@ -2934,22 +3068,26 @@ namespace tempest::render_system::tests
                 .name = "LinearDepthTestOutput",
             });
 
-            const auto& pass_data =
+            const auto pass_data_res =
                 add_linear_depth_pass(graph, pool, shaders, imported_depth, linear_tex, nullptr);
+            ASSERT_TRUE(pass_data_res.has_value());
+            const auto& pass_data = *pass_data_res;
             graph.compile();
             [[maybe_unused]] auto exec_res = graph.execute(*dev);
             dev->wait_idle();
 
             // Assert: Read back mips 0, 1, and 2
-            const auto* out_alloc = graph.get_physical_texture(pass_data.linear_depth.id);
-            ASSERT_NE(out_alloc, nullptr);
+            const auto out_alloc = graph.get_physical_texture(pass_data.linear_depth.id);
+            ASSERT_TRUE(out_alloc.has_value());
 
-            auto readback = dev->create_buffer(rhi::buffer_desc{
+            auto readback_res = dev->create_buffer(rhi::buffer_desc{
                 .size = (16U + 4U + 1U) * sizeof(float),
                 .memory_usage = rhi::memory_usage::readback,
                 .usage = rhi::buffer_usage::transfer_dst,
                 .name = "LinearDepthReadback",
             });
+            ASSERT_TRUE(readback_res.has_value());
+            auto readback = *readback_res;
 
             {
                 auto& port = dev->get_graphics_execution_port();
@@ -3079,11 +3217,13 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto rend = builder.build(*dev, log);
+        auto rend_res = builder.build(*dev, log);
+        ASSERT_TRUE(rend_res.has_value());
+        auto rend = tempest::move(*rend_res);
         ASSERT_NE(rend, nullptr);
 
         // Act: Render 1 frame with AO off and SSIL off -> neither temporal nor transient linear depth allocated
-        rend->prepare_frame(320, 180);
+        ASSERT_TRUE(rend->prepare_frame(320, 180).has_value());
         rend->render();
         EXPECT_FALSE(rend->has_linear_depth_temporal_allocated());
         EXPECT_EQ(rend->get_linear_depth_temporal_mip_count(), 0U);
@@ -3093,7 +3233,7 @@ namespace tempest::render_system::tests
         rend->set_ssil_settings(low_ssil_settings);
         for (uint32_t frame_idx = 0U; frame_idx < 3U; ++frame_idx)
         {
-            rend->prepare_frame(320, 180);
+            ASSERT_TRUE(rend->prepare_frame(320, 180).has_value());
             EXPECT_TRUE(rend->has_linear_depth_temporal_allocated());
             EXPECT_EQ(rend->get_linear_depth_temporal_mip_count(), max_linear_depth_mips);
             EXPECT_TRUE(rend->get_linear_depth_texture().is_valid());
@@ -3101,7 +3241,7 @@ namespace tempest::render_system::tests
         }
 
         // Act: Resize viewport -> retires old temporal linear depth and reallocates cleanly
-        rend->prepare_frame(640, 360);
+        ASSERT_TRUE(rend->prepare_frame(640, 360).has_value());
         EXPECT_TRUE(rend->has_linear_depth_temporal_allocated());
         EXPECT_EQ(rend->get_linear_depth_temporal_mip_count(), max_linear_depth_mips);
         rend->render();
@@ -3111,7 +3251,7 @@ namespace tempest::render_system::tests
         EXPECT_FALSE(rend->has_linear_depth_temporal_allocated());
         EXPECT_EQ(rend->get_linear_depth_temporal_mip_count(), 0U);
 
-        rend->prepare_frame(640, 360);
+        ASSERT_TRUE(rend->prepare_frame(640, 360).has_value());
         rend->render();
         EXPECT_FALSE(rend->has_linear_depth_temporal_allocated());
         EXPECT_FALSE(rend->get_linear_depth_texture().is_valid());
@@ -3133,9 +3273,11 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto ao_rend = ao_builder.build(*dev, log);
+        auto ao_rend_res = ao_builder.build(*dev, log);
+        ASSERT_TRUE(ao_rend_res.has_value());
+        auto ao_rend = tempest::move(*ao_rend_res);
         ASSERT_NE(ao_rend, nullptr);
-        ao_rend->prepare_frame(320, 180);
+        ASSERT_TRUE(ao_rend->prepare_frame(320, 180).has_value());
         EXPECT_FALSE(ao_rend->has_linear_depth_temporal_allocated());
         EXPECT_TRUE(ao_rend->get_linear_depth_texture().is_valid());
         ao_rend->render();
@@ -3157,7 +3299,7 @@ namespace tempest::render_system::tests
         auto scene = scene_constants{};
         scene.screen_size = {320.0F, 180.0F};
         scene.inv_screen_size = {1.0F / 320.0F, 1.0F / 180.0F};
-        pool.write_scene_constants(scene);
+        ASSERT_TRUE(pool.write_scene_constants(scene).has_value());
 
         // Act: Compile and execute AO-only GtaoPass (1.0x, r16_float)
         {
@@ -3171,8 +3313,10 @@ namespace tempest::render_system::tests
                 .array_layers = 1U,
                 .name = "TestLinearDepthAO",
             });
-            const auto& gtao_data =
+            const auto gtao_data_res =
                 add_gtao_pass(graph, pool, shaders, lin_depth, 2U, 4U, 0.75F, 0.3F, 1.0F, gtao_ssil_params{});
+            ASSERT_TRUE(gtao_data_res.has_value());
+            const auto& gtao_data = *gtao_data_res;
 
             struct sink_data
             {
@@ -3191,8 +3335,8 @@ namespace tempest::render_system::tests
             [[maybe_unused]] auto exec_res = graph.execute(*dev);
             dev->wait_idle();
 
-            const auto* out_alloc = graph.get_physical_texture(gtao_data.gtao_raw.id);
-            ASSERT_NE(out_alloc, nullptr);
+            const auto out_alloc = graph.get_physical_texture(gtao_data.gtao_raw.id);
+            ASSERT_TRUE(out_alloc.has_value());
             EXPECT_EQ(out_alloc->format, rhi::data_format::r16_float);
             EXPECT_EQ(out_alloc->size.width, 320U);
             EXPECT_EQ(out_alloc->size.height, 180U);
@@ -3214,8 +3358,10 @@ namespace tempest::render_system::tests
                 .enabled = true,
                 .resolution_scale = 0.5F,
             };
-            const auto& gtao_data =
+            const auto gtao_data_res =
                 add_gtao_pass(graph, pool, shaders, lin_depth, 2U, 4U, 0.75F, 0.3F, 1.0F, ssil_params);
+            ASSERT_TRUE(gtao_data_res.has_value());
+            const auto& gtao_data = *gtao_data_res;
 
             struct sink_data
             {
@@ -3234,8 +3380,8 @@ namespace tempest::render_system::tests
             [[maybe_unused]] auto exec_res = graph.execute(*dev);
             dev->wait_idle();
 
-            const auto* out_alloc = graph.get_physical_texture(gtao_data.gtao_raw.id);
-            ASSERT_NE(out_alloc, nullptr);
+            const auto out_alloc = graph.get_physical_texture(gtao_data.gtao_raw.id);
+            ASSERT_TRUE(out_alloc.has_value());
             EXPECT_EQ(out_alloc->format, rhi::data_format::rgba16_float);
             EXPECT_EQ(out_alloc->size.width, 160U);
             EXPECT_EQ(out_alloc->size.height, 90U);
@@ -3279,11 +3425,13 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto rend = builder.build(*dev, log);
+        auto rend_res = builder.build(*dev, log);
+        ASSERT_TRUE(rend_res.has_value());
+        auto rend = tempest::move(*rend_res);
         ASSERT_NE(rend, nullptr);
 
         // Act: Frame 0 AO-only
-        rend->prepare_frame(320, 180);
+        ASSERT_TRUE(rend->prepare_frame(320, 180).has_value());
         rend->render();
         EXPECT_FALSE(rend->has_hdr_temporal_allocated());
         EXPECT_FALSE(rend->has_linear_depth_temporal_allocated());
@@ -3294,7 +3442,7 @@ namespace tempest::render_system::tests
             .ssil = low_ssil_settings,
             .far_field_mode = far_field_gi_mode::sky_ambient,
         });
-        rend->prepare_frame(320, 180);
+        ASSERT_TRUE(rend->prepare_frame(320, 180).has_value());
         rend->render();
         EXPECT_TRUE(rend->has_hdr_temporal_allocated());
         EXPECT_TRUE(rend->has_linear_depth_temporal_allocated());
@@ -3306,7 +3454,7 @@ namespace tempest::render_system::tests
             .ssil = high_ssil_settings,
             .far_field_mode = far_field_gi_mode::sky_ambient,
         });
-        rend->prepare_frame(320, 180);
+        ASSERT_TRUE(rend->prepare_frame(320, 180).has_value());
         rend->render();
         EXPECT_TRUE(rend->has_hdr_temporal_allocated());
         EXPECT_TRUE(rend->has_linear_depth_temporal_allocated());
@@ -3319,7 +3467,7 @@ namespace tempest::render_system::tests
         });
         EXPECT_FALSE(rend->has_hdr_temporal_allocated());
         EXPECT_FALSE(rend->has_linear_depth_temporal_allocated());
-        rend->prepare_frame(320, 180);
+        ASSERT_TRUE(rend->prepare_frame(320, 180).has_value());
         rend->render();
     }
 
@@ -3339,7 +3487,7 @@ namespace tempest::render_system::tests
         auto scene = scene_constants{};
         scene.screen_size = {320.0F, 180.0F};
         scene.inv_screen_size = {1.0F / 320.0F, 1.0F / 180.0F};
-        pool.write_scene_constants(scene);
+        ASSERT_TRUE(pool.write_scene_constants(scene).has_value());
 
         // Act: Compile and execute AO-only blur (1.0x, r16_float)
         {
@@ -3361,8 +3509,10 @@ namespace tempest::render_system::tests
                 .array_layers = 1U,
                 .name = "TestBlurRawAO",
             });
-            const auto& blur_data =
+            const auto blur_data_res =
                 add_gtao_blur_pass(graph, pool, shaders, gtao_raw, lin_depth, 0.05F, false, 1.0F);
+            ASSERT_TRUE(blur_data_res.has_value());
+            const auto& blur_data = *blur_data_res;
 
             struct sink_data
             {
@@ -3381,8 +3531,8 @@ namespace tempest::render_system::tests
             [[maybe_unused]] auto exec_res = graph.execute(*dev);
             dev->wait_idle();
 
-            const auto* out_alloc = graph.get_physical_texture(blur_data.gtao_blurred.id);
-            ASSERT_NE(out_alloc, nullptr);
+            const auto out_alloc = graph.get_physical_texture(blur_data.gtao_blurred.id);
+            ASSERT_TRUE(out_alloc.has_value());
             EXPECT_EQ(out_alloc->format, rhi::data_format::r16_float);
             EXPECT_EQ(out_alloc->size.width, 320U);
             EXPECT_EQ(out_alloc->size.height, 180U);
@@ -3408,10 +3558,14 @@ namespace tempest::render_system::tests
                 .array_layers = 1U,
                 .name = "TestBlurRawSSIL",
             });
-            const auto& blur_data =
+            const auto blur_data_res =
                 add_gtao_blur_pass(graph, pool, shaders, gtao_raw, lin_depth, 0.05F, true, 0.5F);
-            const auto& upsample_data =
+            ASSERT_TRUE(blur_data_res.has_value());
+            const auto& blur_data = *blur_data_res;
+            const auto upsample_data_res =
                 add_gtao_upsample_pass(graph, pool, shaders, blur_data.gtao_blurred, lin_depth, 0.05F);
+            ASSERT_TRUE(upsample_data_res.has_value());
+            const auto& upsample_data = *upsample_data_res;
 
             struct sink_data
             {
@@ -3430,14 +3584,14 @@ namespace tempest::render_system::tests
             [[maybe_unused]] auto exec_res = graph.execute(*dev);
             dev->wait_idle();
 
-            const auto* blur_alloc = graph.get_physical_texture(blur_data.gtao_blurred.id);
-            ASSERT_NE(blur_alloc, nullptr);
+            const auto blur_alloc = graph.get_physical_texture(blur_data.gtao_blurred.id);
+            ASSERT_TRUE(blur_alloc.has_value());
             EXPECT_EQ(blur_alloc->format, rhi::data_format::rgba16_float);
             EXPECT_EQ(blur_alloc->size.width, 160U);
             EXPECT_EQ(blur_alloc->size.height, 90U);
 
-            const auto* up_alloc = graph.get_physical_texture(upsample_data.gtao_upsampled.id);
-            ASSERT_NE(up_alloc, nullptr);
+            const auto up_alloc = graph.get_physical_texture(upsample_data.gtao_upsampled.id);
+            ASSERT_TRUE(up_alloc.has_value());
             EXPECT_EQ(up_alloc->format, rhi::data_format::rgba16_float);
             EXPECT_EQ(up_alloc->size.width, 320U);
             EXPECT_EQ(up_alloc->size.height, 180U);
@@ -3553,7 +3707,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto rend = builder.build(*dev, log);
+        auto rend_res = builder.build(*dev, log);
+        ASSERT_TRUE(rend_res.has_value());
+        auto rend = tempest::move(*rend_res);
         ASSERT_NE(rend, nullptr);
 
         // Setup: Camera looking down at the red-wall / neutral-floor corner
@@ -3570,19 +3726,19 @@ namespace tempest::render_system::tests
         };
 
         auto read_floor_patch_rgb = [&]() -> math::vec3<float> {
-            const auto* tm_alloc =
+            const auto tm_alloc =
                 rend->get_render_graph().get_physical_texture(rend->get_tonemapped_color_texture().id);
-            if (tm_alloc == nullptr)
+            if (!tm_alloc.has_value())
             {
                 return {};
             }
 
-            auto readback = dev->create_buffer(rhi::buffer_desc{
+            auto readback = tempest::unwrap(dev->create_buffer(rhi::buffer_desc{
                 .size = static_cast<size_t>(width) * height * 4U,
                 .memory_usage = rhi::memory_usage::readback,
                 .usage = rhi::buffer_usage::transfer_dst,
                 .name = "SsilBounceReadback",
-            });
+            }));
 
             {
                 auto& port = dev->get_graphics_execution_port();
@@ -3642,15 +3798,15 @@ namespace tempest::render_system::tests
         };
 
         // Act: Frame 0 -> prev_hdr_valid == 0, so SSIL contribution must be zero
-        rend->prepare_frame(width, height, nullopt, nullopt, cam_override);
+        ASSERT_TRUE(rend->prepare_frame(width, height, nullopt, nullopt, cam_override).has_value());
         rend->render();
         const auto frame0_rgb = read_floor_patch_rgb();
         const auto frame0_red_tint = frame0_rgb.x - frame0_rgb.z;
 
         // Act: Frames 1 & 2 -> temporal history valid, red wall bounces onto adjacent neutral floor
-        rend->prepare_frame(width, height, nullopt, nullopt, cam_override);
+        ASSERT_TRUE(rend->prepare_frame(width, height, nullopt, nullopt, cam_override).has_value());
         rend->render();
-        rend->prepare_frame(width, height, nullopt, nullopt, cam_override);
+        ASSERT_TRUE(rend->prepare_frame(width, height, nullopt, nullopt, cam_override).has_value());
         rend->render();
         const auto frame2_rgb = read_floor_patch_rgb();
         const auto frame2_red_tint = frame2_rgb.x - frame2_rgb.z;
@@ -3664,7 +3820,7 @@ namespace tempest::render_system::tests
 
         // Act: Invalidate temporal history -> next frame resets SSIL back to baseline
         rend->invalidate_temporal_history();
-        rend->prepare_frame(width, height, nullopt, nullopt, cam_override);
+        ASSERT_TRUE(rend->prepare_frame(width, height, nullopt, nullopt, cam_override).has_value());
         rend->render();
         const auto post_inv_rgb = read_floor_patch_rgb();
         const auto post_inv_red_tint = post_inv_rgb.x - post_inv_rgb.z;
@@ -3766,7 +3922,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto rend = builder.build(*dev, log);
+        auto rend_res = builder.build(*dev, log);
+        ASSERT_TRUE(rend_res.has_value());
+        auto rend = tempest::move(*rend_res);
         ASSERT_NE(rend, nullptr);
 
         const auto eye = math::vec3<float>{0.0F, 0.7F, 1.4F};
@@ -3784,7 +3942,7 @@ namespace tempest::render_system::tests
         // Act: Render several static frames with SSIL temporal accumulation enabled
         for (uint32_t frame_idx = 0U; frame_idx < 6U; ++frame_idx)
         {
-            rend->prepare_frame(width, height, nullopt, nullopt, cam_override);
+            ASSERT_TRUE(rend->prepare_frame(width, height, nullopt, nullopt, cam_override).has_value());
             EXPECT_TRUE(rend->get_tonemapped_color_texture().is_valid());
             rend->render();
         }
@@ -3803,14 +3961,14 @@ namespace tempest::render_system::tests
                 .inv_view = math::inverse(moved_view),
                 .eye_position = {moved_eye.x, moved_eye.y, moved_eye.z, 1.0F},
             };
-            rend->prepare_frame(width, height, nullopt, nullopt, moved_cam);
+            ASSERT_TRUE(rend->prepare_frame(width, height, nullopt, nullopt, moved_cam).has_value());
             EXPECT_TRUE(rend->get_tonemapped_color_texture().is_valid());
             rend->render();
         }
 
         // Act: Disable SSIL and verify temporal resources retire cleanly without validation errors
         rend->set_ssil_settings(ssil_off{});
-        rend->prepare_frame(width, height, nullopt, nullopt, cam_override);
+        ASSERT_TRUE(rend->prepare_frame(width, height, nullopt, nullopt, cam_override).has_value());
         rend->render();
     }
 
@@ -3923,7 +4081,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto rend = builder.build(*dev, log);
+        auto rend_res = builder.build(*dev, log);
+        ASSERT_TRUE(rend_res.has_value());
+        auto rend = tempest::move(*rend_res);
         ASSERT_NE(rend, nullptr);
 
         const auto eye_pos = math::vec3<float>{0.0F, 0.85F, 1.6F};
@@ -3942,7 +4102,7 @@ namespace tempest::render_system::tests
         // Act: Render multiple frames at odd dimensions (321x181) to verify consistent half-res allocation and zero VVL errors
         for (uint32_t frame_idx = 0U; frame_idx < 3U; ++frame_idx)
         {
-            rend->prepare_frame(odd_width, odd_height, nullopt, nullopt, cam_override);
+            ASSERT_TRUE(rend->prepare_frame(odd_width, odd_height, nullopt, nullopt, cam_override).has_value());
             EXPECT_TRUE(rend->get_tonemapped_color_texture().is_valid());
             EXPECT_TRUE(rend->get_linear_depth_texture().is_valid());
             const auto render_res = rend->render();
@@ -3955,19 +4115,21 @@ namespace tempest::render_system::tests
         EXPECT_EQ(expected_low_size.width, 160U);
         EXPECT_EQ(expected_low_size.height, 90U);
 
-        const auto* tm_alloc =
+        const auto tm_alloc =
             rend->get_render_graph().get_physical_texture(rend->get_tonemapped_color_texture().id);
-        ASSERT_NE(tm_alloc, nullptr);
+        ASSERT_TRUE(tm_alloc.has_value());
         EXPECT_EQ(tm_alloc->size.width, odd_width);
         EXPECT_EQ(tm_alloc->size.height, odd_height);
 
         // Act: Read back tonemapped output and verify smooth floor-to-crevice luminance gradient
-        auto readback_buf = dev->create_buffer(rhi::buffer_desc{
+        auto readback_buf_res = dev->create_buffer(rhi::buffer_desc{
             .size = static_cast<size_t>(odd_width) * odd_height * 4U,
             .memory_usage = rhi::memory_usage::readback,
             .usage = rhi::buffer_usage::transfer_dst,
             .name = "GtaoOddViewportReadback",
         });
+        ASSERT_TRUE(readback_buf_res.has_value());
+        auto readback_buf = *readback_buf_res;
 
         {
             auto& gfx_port = dev->get_graphics_execution_port();
@@ -4059,7 +4221,7 @@ namespace tempest::render_system::tests
 
         // Act: Load material into resource_pool
         const auto ids = array{mat_id};
-        pool.load_materials(span<const guid>{ids.data(), ids.size()}, materials, graph);
+        ASSERT_TRUE(pool.load_materials(span<const guid>{ids.data(), ids.size()}, materials, graph).has_value());
 
         // Assert: material_payload.emissive_factor reflects the vec3 values
         const auto payload_opt = pool.get_material(mat_id);
@@ -4173,7 +4335,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
             EXPECT_EQ(rend->get_shadow_debug_mode(), shadow_debug_mode::cascades);
 
@@ -4221,23 +4385,25 @@ namespace tempest::render_system::tests
             registry.assign(geom_ent, ecs::transform_component{});
 
             // Prepare Frame with Cascades debug mode
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
 
             auto render_res = rend->render();
             EXPECT_TRUE(render_res.has_value());
             dev->wait_idle();
 
             // Readback and verify Cascade 0 color (Red dominant: float3(1.0, 0.25, 0.25))
-            auto readback_buf = dev->create_buffer(rhi::buffer_desc{
+            auto readback_buf_res = dev->create_buffer(rhi::buffer_desc{
                 .size = 1280 * 720 * 4,
                 .memory_usage = rhi::memory_usage::readback,
                 .usage = rhi::buffer_usage::transfer_dst,
                 .name = "CascadeDebugReadbackBuffer",
             });
+            ASSERT_TRUE(readback_buf_res.has_value());
+            auto readback_buf = *readback_buf_res;
 
-            const auto* alloc = rend->get_render_graph().get_physical_texture(rend->get_tonemapped_color_texture().id);
-            ASSERT_NE(alloc, nullptr);
-            if (alloc != nullptr)
+            const auto alloc = rend->get_render_graph().get_physical_texture(rend->get_tonemapped_color_texture().id);
+            ASSERT_TRUE(alloc.has_value());
+            if (alloc.has_value())
             {
                 auto& port = dev->get_graphics_execution_port();
                 auto& cmd = port.acquire_command_list();
@@ -4285,14 +4451,14 @@ namespace tempest::render_system::tests
             rend->set_shadow_debug_mode(shadow_debug_mode::shadow_factor);
             EXPECT_EQ(rend->get_shadow_debug_mode(), shadow_debug_mode::shadow_factor);
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             auto render_res2 = rend->render();
             EXPECT_TRUE(render_res2.has_value());
             dev->wait_idle();
 
-            const auto* alloc2 = rend->get_render_graph().get_physical_texture(rend->get_tonemapped_color_texture().id);
-            ASSERT_NE(alloc2, nullptr);
-            if (alloc2 != nullptr)
+            const auto alloc2 = rend->get_render_graph().get_physical_texture(rend->get_tonemapped_color_texture().id);
+            ASSERT_TRUE(alloc2.has_value());
+            if (alloc2.has_value())
             {
                 auto& port = dev->get_graphics_execution_port();
                 auto& cmd = port.acquire_command_list();
@@ -4369,8 +4535,10 @@ namespace tempest::render_system::tests
             .name = "ZerothMomentTarget",
         });
 
-        const auto& pass_data =
+        const auto pass_data_res =
             add_transparency_clear_pass(graph, shaders, moments_tex, zeroth_moment_tex, width, height);
+        ASSERT_TRUE(pass_data_res.has_value());
+        const auto& pass_data = *pass_data_res;
         EXPECT_TRUE(pass_data.moments_texture.is_valid());
         EXPECT_TRUE(pass_data.zeroth_moment_texture.is_valid());
 
@@ -4379,25 +4547,29 @@ namespace tempest::render_system::tests
         dev->wait_idle();
 
         // Readback zeroth moment texture (64 * 64 * sizeof(float))
-        auto zeroth_readback_buf = dev->create_buffer(rhi::buffer_desc{
+        auto zeroth_readback_buf_res = dev->create_buffer(rhi::buffer_desc{
             .size = width * height * sizeof(float),
             .memory_usage = rhi::memory_usage::readback,
             .usage = rhi::buffer_usage::transfer_dst,
             .name = "ZerothMomentReadbackBuffer",
         });
+        ASSERT_TRUE(zeroth_readback_buf_res.has_value());
+        auto zeroth_readback_buf = *zeroth_readback_buf_res;
 
         // Readback moments array texture (2 layers * 64 * 64 * 4 * sizeof(uint16_t))
-        auto moments_readback_buf = dev->create_buffer(rhi::buffer_desc{
+        auto moments_readback_buf_res = dev->create_buffer(rhi::buffer_desc{
             .size = 2 * width * height * 4 * sizeof(uint16_t),
             .memory_usage = rhi::memory_usage::readback,
             .usage = rhi::buffer_usage::transfer_dst,
             .name = "MomentsReadbackBuffer",
         });
+        ASSERT_TRUE(moments_readback_buf_res.has_value());
+        auto moments_readback_buf = *moments_readback_buf_res;
 
-        const auto* zeroth_alloc = graph.get_physical_texture(pass_data.zeroth_moment_texture.id);
-        const auto* moments_alloc = graph.get_physical_texture(pass_data.moments_texture.id);
-        ASSERT_NE(zeroth_alloc, nullptr);
-        ASSERT_NE(moments_alloc, nullptr);
+        const auto zeroth_alloc = graph.get_physical_texture(pass_data.zeroth_moment_texture.id);
+        const auto moments_alloc = graph.get_physical_texture(pass_data.moments_texture.id);
+        ASSERT_TRUE(zeroth_alloc.has_value());
+        ASSERT_TRUE(moments_alloc.has_value());
 
         auto& port = dev->get_graphics_execution_port();
         auto& cmd = port.acquire_command_list();
@@ -4503,8 +4675,8 @@ namespace tempest::render_system::tests
         mat_blend.set_vec4(core::material::base_color_factor_name, {0.8F, 0.2F, 0.2F, 0.5F});
         auto mat_blend_id = materials.register_material(tempest::move(mat_blend));
 
-        pool.load_meshes(span<const guid>{&mesh_id, 1}, meshes, graph);
-        pool.load_materials(span<const guid>{&mat_blend_id, 1}, materials, graph);
+        ASSERT_TRUE(pool.load_meshes(span<const guid>{&mesh_id, 1}, meshes, graph).has_value());
+        ASSERT_TRUE(pool.load_materials(span<const guid>{&mat_blend_id, 1}, materials, graph).has_value());
 
         auto scene = scene_constants{
             .projection = math::perspective(1.0F, 1.0F, 0.1F, 100.0F),
@@ -4521,10 +4693,14 @@ namespace tempest::render_system::tests
             .screen_size = {static_cast<float>(width), static_cast<float>(height)},
             .inv_screen_size = {1.0F / static_cast<float>(width), 1.0F / static_cast<float>(height)},
         };
-        pool.write_scene_constants(scene);
+        ASSERT_TRUE(pool.write_scene_constants(scene).has_value());
 
-        const auto mesh_gpu_addr = pool.get_mesh_address(mesh_id);
-        const auto mat_gpu_addr = pool.get_material_address(mat_blend_id);
+        const auto mesh_gpu_addr_res = pool.get_mesh_address(mesh_id);
+        const auto mat_gpu_addr_res = pool.get_material_address(mat_blend_id);
+        ASSERT_TRUE(mesh_gpu_addr_res.has_value());
+        ASSERT_TRUE(mat_gpu_addr_res.has_value());
+        const auto mesh_gpu_addr = *mesh_gpu_addr_res;
+        const auto mat_gpu_addr = *mat_gpu_addr_res;
         auto mesh_layout_opt = pool.get_mesh_layout(mesh_id);
         ASSERT_TRUE(mesh_layout_opt.has_value());
 
@@ -4553,9 +4729,9 @@ namespace tempest::render_system::tests
             .first_instance = 0,
         });
 
-        pool.write_objects(objects);
-        pool.write_instances(instances);
-        pool.write_draw_commands(commands);
+        ASSERT_TRUE(pool.write_objects(objects).has_value());
+        ASSERT_TRUE(pool.write_instances(instances).has_value());
+        ASSERT_TRUE(pool.write_draw_commands(commands).has_value());
 
         auto moments_tex = graph.create_texture(render_graph::rg_texture_desc{
             .size = render_graph::rg_texture_size::absolute(width, height),
@@ -4584,17 +4760,23 @@ namespace tempest::render_system::tests
             .name = "DepthTarget",
         });
 
-        add_frame_upload_pass(graph, pool);
-        const auto& depth_data = add_depth_prepass(graph, pool, shaders, depth_tex, 0);
-        const auto& clear_data =
+        ASSERT_TRUE(add_frame_upload_pass(graph, pool).has_value());
+        const auto depth_data_res = add_depth_prepass(graph, pool, shaders, depth_tex, 0);
+        ASSERT_TRUE(depth_data_res.has_value());
+        const auto& depth_data = *depth_data_res;
+        const auto clear_data_res =
             add_transparency_clear_pass(graph, shaders, moments_tex, zeroth_moment_tex, width, height);
-        const auto& gather_data =
+        ASSERT_TRUE(clear_data_res.has_value());
+        const auto& clear_data = *clear_data_res;
+        const auto gather_data_res =
             add_transparency_gather_pass(graph, pool, shaders,
                                          {.moments_texture = clear_data.moments_texture,
                                           .zeroth_moment_texture = clear_data.zeroth_moment_texture,
                                           .depth_texture = depth_data.depth_texture,
                                           .draw_count = 1,
                                           .draw_offset = 0});
+        ASSERT_TRUE(gather_data_res.has_value());
+        const auto& gather_data = *gather_data_res;
 
         EXPECT_TRUE(gather_data.moments_texture.is_valid());
         EXPECT_TRUE(gather_data.zeroth_moment_texture.is_valid());
@@ -4624,25 +4806,29 @@ namespace tempest::render_system::tests
         dev->wait_idle();
 
         // Readback zeroth moment texture
-        auto zeroth_readback_buf = dev->create_buffer(rhi::buffer_desc{
+        auto zeroth_readback_buf_res = dev->create_buffer(rhi::buffer_desc{
             .size = width * height * sizeof(float),
             .memory_usage = rhi::memory_usage::readback,
             .usage = rhi::buffer_usage::transfer_dst,
             .name = "ZerothMomentGatherReadbackBuffer",
         });
+        ASSERT_TRUE(zeroth_readback_buf_res.has_value());
+        auto zeroth_readback_buf = *zeroth_readback_buf_res;
 
         // Readback moments array texture (2 layers * 64 * 64 * 4 * sizeof(uint16_t))
-        auto moments_readback_buf = dev->create_buffer(rhi::buffer_desc{
+        auto moments_readback_buf_res = dev->create_buffer(rhi::buffer_desc{
             .size = 2 * width * height * 4 * sizeof(uint16_t),
             .memory_usage = rhi::memory_usage::readback,
             .usage = rhi::buffer_usage::transfer_dst,
             .name = "MomentsGatherReadbackBuffer",
         });
+        ASSERT_TRUE(moments_readback_buf_res.has_value());
+        auto moments_readback_buf = *moments_readback_buf_res;
 
-        const auto* zeroth_alloc = graph.get_physical_texture(gather_data.zeroth_moment_texture.id);
-        const auto* moments_alloc = graph.get_physical_texture(gather_data.moments_texture.id);
-        ASSERT_NE(zeroth_alloc, nullptr);
-        ASSERT_NE(moments_alloc, nullptr);
+        const auto zeroth_alloc = graph.get_physical_texture(gather_data.zeroth_moment_texture.id);
+        const auto moments_alloc = graph.get_physical_texture(gather_data.moments_texture.id);
+        ASSERT_TRUE(zeroth_alloc.has_value());
+        ASSERT_TRUE(moments_alloc.has_value());
 
         auto& port = dev->get_graphics_execution_port();
         auto& cmd = port.acquire_command_list();
@@ -4754,8 +4940,8 @@ namespace tempest::render_system::tests
         mat_trans.set_vec4(core::material::base_color_factor_name, {1.0F, 1.0F, 1.0F, 1.0F});
         auto mat_trans_id = materials.register_material(tempest::move(mat_trans));
 
-        pool.load_meshes(span<const guid>{&mesh_id, 1}, meshes, graph);
-        pool.load_materials(span<const guid>{&mat_trans_id, 1}, materials, graph);
+        ASSERT_TRUE(pool.load_meshes(span<const guid>{&mesh_id, 1}, meshes, graph).has_value());
+        ASSERT_TRUE(pool.load_materials(span<const guid>{&mat_trans_id, 1}, materials, graph).has_value());
 
         auto scene = scene_constants{
             .projection = math::perspective(1.0F, 1.0F, 0.1F, 100.0F),
@@ -4772,10 +4958,14 @@ namespace tempest::render_system::tests
             .screen_size = {static_cast<float>(width), static_cast<float>(height)},
             .inv_screen_size = {1.0F / static_cast<float>(width), 1.0F / static_cast<float>(height)},
         };
-        pool.write_scene_constants(scene);
+        ASSERT_TRUE(pool.write_scene_constants(scene).has_value());
 
-        const auto mesh_gpu_addr = pool.get_mesh_address(mesh_id);
-        const auto mat_gpu_addr = pool.get_material_address(mat_trans_id);
+        const auto mesh_gpu_addr_res = pool.get_mesh_address(mesh_id);
+        const auto mat_gpu_addr_res = pool.get_material_address(mat_trans_id);
+        ASSERT_TRUE(mesh_gpu_addr_res.has_value());
+        ASSERT_TRUE(mat_gpu_addr_res.has_value());
+        const auto mesh_gpu_addr = *mesh_gpu_addr_res;
+        const auto mat_gpu_addr = *mat_gpu_addr_res;
         auto mesh_layout_opt = pool.get_mesh_layout(mesh_id);
         ASSERT_TRUE(mesh_layout_opt.has_value());
 
@@ -4804,9 +4994,9 @@ namespace tempest::render_system::tests
             .first_instance = 0,
         });
 
-        pool.write_objects(objects);
-        pool.write_instances(instances);
-        pool.write_draw_commands(commands);
+        ASSERT_TRUE(pool.write_objects(objects).has_value());
+        ASSERT_TRUE(pool.write_instances(instances).has_value());
+        ASSERT_TRUE(pool.write_draw_commands(commands).has_value());
 
         auto moments_tex = graph.create_texture(render_graph::rg_texture_desc{
             .size = render_graph::rg_texture_size::absolute(width, height),
@@ -4835,11 +5025,15 @@ namespace tempest::render_system::tests
             .name = "DepthTarget",
         });
 
-        add_frame_upload_pass(graph, pool);
-        const auto& depth_data = add_depth_prepass(graph, pool, shaders, depth_tex, 0);
-        const auto& clear_data =
+        ASSERT_TRUE(add_frame_upload_pass(graph, pool).has_value());
+        const auto depth_data_res = add_depth_prepass(graph, pool, shaders, depth_tex, 0);
+        ASSERT_TRUE(depth_data_res.has_value());
+        const auto& depth_data = *depth_data_res;
+        const auto clear_data_res =
             add_transparency_clear_pass(graph, shaders, moments_tex, zeroth_moment_tex, width, height);
-        const auto& gather_data =
+        ASSERT_TRUE(clear_data_res.has_value());
+        const auto& clear_data = *clear_data_res;
+        const auto gather_data_res =
             add_transparency_gather_pass(graph, pool, shaders,
                                          {
                                              .moments_texture = clear_data.moments_texture,
@@ -4848,6 +5042,8 @@ namespace tempest::render_system::tests
                                              .draw_count = 1,
                                              .draw_offset = 0,
                                          });
+        ASSERT_TRUE(gather_data_res.has_value());
+        const auto& gather_data = *gather_data_res;
 
         struct gather_sink_data
         {
@@ -4873,15 +5069,17 @@ namespace tempest::render_system::tests
         dev->wait_idle();
 
         // Readback zeroth moment texture
-        auto zeroth_readback_buf = dev->create_buffer(rhi::buffer_desc{
+        auto zeroth_readback_buf_res = dev->create_buffer(rhi::buffer_desc{
             .size = width * height * sizeof(float),
             .memory_usage = rhi::memory_usage::readback,
             .usage = rhi::buffer_usage::transfer_dst,
             .name = "ZerothMomentTransmissiveReadbackBuffer",
         });
+        ASSERT_TRUE(zeroth_readback_buf_res.has_value());
+        auto zeroth_readback_buf = *zeroth_readback_buf_res;
 
-        const auto* zeroth_alloc = graph.get_physical_texture(gather_data.zeroth_moment_texture.id);
-        ASSERT_NE(zeroth_alloc, nullptr);
+        const auto zeroth_alloc = graph.get_physical_texture(gather_data.zeroth_moment_texture.id);
+        ASSERT_TRUE(zeroth_alloc.has_value());
 
         auto& port = dev->get_graphics_execution_port();
         auto& cmd = port.acquire_command_list();
@@ -4944,8 +5142,8 @@ namespace tempest::render_system::tests
         mat_blend.set_scalar(core::material::roughness_factor_name, 0.5F);
         auto mat_blend_id = materials.register_material(tempest::move(mat_blend));
 
-        pool.load_meshes(span<const guid>{&mesh_id, 1}, meshes, graph);
-        pool.load_materials(span<const guid>{&mat_blend_id, 1}, materials, graph);
+        ASSERT_TRUE(pool.load_meshes(span<const guid>{&mesh_id, 1}, meshes, graph).has_value());
+        ASSERT_TRUE(pool.load_materials(span<const guid>{&mat_blend_id, 1}, materials, graph).has_value());
 
         auto scene = scene_constants{
             .projection = math::perspective(1.0F, 1.0F, 0.1F, 100.0F),
@@ -4962,10 +5160,14 @@ namespace tempest::render_system::tests
             .screen_size = {static_cast<float>(width), static_cast<float>(height)},
             .inv_screen_size = {1.0F / static_cast<float>(width), 1.0F / static_cast<float>(height)},
         };
-        pool.write_scene_constants(scene);
+        ASSERT_TRUE(pool.write_scene_constants(scene).has_value());
 
-        const auto mesh_gpu_addr = pool.get_mesh_address(mesh_id);
-        const auto mat_gpu_addr = pool.get_material_address(mat_blend_id);
+        const auto mesh_gpu_addr_res = pool.get_mesh_address(mesh_id);
+        const auto mat_gpu_addr_res = pool.get_material_address(mat_blend_id);
+        ASSERT_TRUE(mesh_gpu_addr_res.has_value());
+        ASSERT_TRUE(mat_gpu_addr_res.has_value());
+        const auto mesh_gpu_addr = *mesh_gpu_addr_res;
+        const auto mat_gpu_addr = *mat_gpu_addr_res;
         auto mesh_layout_opt = pool.get_mesh_layout(mesh_id);
         ASSERT_TRUE(mesh_layout_opt.has_value());
 
@@ -4994,9 +5196,9 @@ namespace tempest::render_system::tests
             .first_instance = 0,
         });
 
-        pool.write_objects(objects);
-        pool.write_instances(instances);
-        pool.write_draw_commands(commands);
+        ASSERT_TRUE(pool.write_objects(objects).has_value());
+        ASSERT_TRUE(pool.write_instances(instances).has_value());
+        ASSERT_TRUE(pool.write_draw_commands(commands).has_value());
 
         auto accum_tex = graph.create_texture(render_graph::rg_texture_desc{
             .size = render_graph::rg_texture_size::absolute(width, height),
@@ -5035,11 +5237,15 @@ namespace tempest::render_system::tests
             .name = "DepthTarget",
         });
 
-        add_frame_upload_pass(graph, pool);
-        const auto& depth_data = add_depth_prepass(graph, pool, shaders, depth_tex, 0);
-        const auto& clear_data =
+        ASSERT_TRUE(add_frame_upload_pass(graph, pool).has_value());
+        const auto depth_data_res = add_depth_prepass(graph, pool, shaders, depth_tex, 0);
+        ASSERT_TRUE(depth_data_res.has_value());
+        const auto& depth_data = *depth_data_res;
+        const auto clear_data_res =
             add_transparency_clear_pass(graph, shaders, moments_tex, zeroth_moment_tex, width, height);
-        const auto& gather_data =
+        ASSERT_TRUE(clear_data_res.has_value());
+        const auto& clear_data = *clear_data_res;
+        const auto gather_data_res =
             add_transparency_gather_pass(graph, pool, shaders,
                                          {
                                              .moments_texture = clear_data.moments_texture,
@@ -5048,7 +5254,9 @@ namespace tempest::render_system::tests
                                              .draw_count = 1,
                                              .draw_offset = 0,
                                          });
-        const auto& resolve_data =
+        ASSERT_TRUE(gather_data_res.has_value());
+        const auto& gather_data = *gather_data_res;
+        const auto resolve_data_res =
             add_transparency_resolve_pass(graph, pool, shaders,
                                           {
                                               .accum_texture = accum_tex,
@@ -5058,6 +5266,8 @@ namespace tempest::render_system::tests
                                               .draw_count = 1,
                                               .draw_offset = 0,
                                           });
+        ASSERT_TRUE(resolve_data_res.has_value());
+        const auto& resolve_data = *resolve_data_res;
 
         EXPECT_TRUE(resolve_data.accum_texture.is_valid());
         EXPECT_TRUE(resolve_data.moments_texture.is_valid());
@@ -5084,15 +5294,17 @@ namespace tempest::render_system::tests
         dev->wait_idle();
 
         // Readback accumulator texture
-        auto accum_readback_buf = dev->create_buffer(rhi::buffer_desc{
+        auto accum_readback_buf_res = dev->create_buffer(rhi::buffer_desc{
             .size = width * height * 4 * sizeof(uint16_t),
             .memory_usage = rhi::memory_usage::readback,
             .usage = rhi::buffer_usage::transfer_dst,
             .name = "TransparencyAccumReadbackBuffer",
         });
+        ASSERT_TRUE(accum_readback_buf_res.has_value());
+        auto accum_readback_buf = *accum_readback_buf_res;
 
-        const auto* accum_alloc = graph.get_physical_texture(resolve_data.accum_texture.id);
-        ASSERT_NE(accum_alloc, nullptr);
+        const auto accum_alloc = graph.get_physical_texture(resolve_data.accum_texture.id);
+        ASSERT_TRUE(accum_alloc.has_value());
 
         auto& port = dev->get_graphics_execution_port();
         auto& cmd = port.acquire_command_list();
@@ -5163,8 +5375,8 @@ namespace tempest::render_system::tests
         mat_trans.set_vec4(core::material::base_color_factor_name, {0.2F, 0.4F, 0.9F, 1.0F});
         auto mat_trans_id = materials.register_material(tempest::move(mat_trans));
 
-        pool.load_meshes(span<const guid>{&mesh_id, 1}, meshes, graph);
-        pool.load_materials(span<const guid>{&mat_trans_id, 1}, materials, graph);
+        ASSERT_TRUE(pool.load_meshes(span<const guid>{&mesh_id, 1}, meshes, graph).has_value());
+        ASSERT_TRUE(pool.load_materials(span<const guid>{&mat_trans_id, 1}, materials, graph).has_value());
 
         auto scene = scene_constants{
             .projection = math::perspective(1.0F, 1.0F, 0.1F, 100.0F),
@@ -5181,10 +5393,14 @@ namespace tempest::render_system::tests
             .screen_size = {static_cast<float>(width), static_cast<float>(height)},
             .inv_screen_size = {1.0F / static_cast<float>(width), 1.0F / static_cast<float>(height)},
         };
-        pool.write_scene_constants(scene);
+        ASSERT_TRUE(pool.write_scene_constants(scene).has_value());
 
-        const auto mesh_gpu_addr = pool.get_mesh_address(mesh_id);
-        const auto mat_gpu_addr = pool.get_material_address(mat_trans_id);
+        const auto mesh_gpu_addr_res = pool.get_mesh_address(mesh_id);
+        const auto mat_gpu_addr_res = pool.get_material_address(mat_trans_id);
+        ASSERT_TRUE(mesh_gpu_addr_res.has_value());
+        ASSERT_TRUE(mat_gpu_addr_res.has_value());
+        const auto mesh_gpu_addr = *mesh_gpu_addr_res;
+        const auto mat_gpu_addr = *mat_gpu_addr_res;
         auto mesh_layout_opt = pool.get_mesh_layout(mesh_id);
         ASSERT_TRUE(mesh_layout_opt.has_value());
 
@@ -5213,9 +5429,9 @@ namespace tempest::render_system::tests
             .first_instance = 0,
         });
 
-        pool.write_objects(objects);
-        pool.write_instances(instances);
-        pool.write_draw_commands(commands);
+        ASSERT_TRUE(pool.write_objects(objects).has_value());
+        ASSERT_TRUE(pool.write_instances(instances).has_value());
+        ASSERT_TRUE(pool.write_draw_commands(commands).has_value());
 
         auto accum_tex = graph.create_texture(render_graph::rg_texture_desc{
             .size = render_graph::rg_texture_size::absolute(width, height),
@@ -5254,11 +5470,15 @@ namespace tempest::render_system::tests
             .name = "DepthTarget",
         });
 
-        add_frame_upload_pass(graph, pool);
-        const auto& depth_data = add_depth_prepass(graph, pool, shaders, depth_tex, 0);
-        const auto& clear_data =
+        ASSERT_TRUE(add_frame_upload_pass(graph, pool).has_value());
+        const auto depth_data_res = add_depth_prepass(graph, pool, shaders, depth_tex, 0);
+        ASSERT_TRUE(depth_data_res.has_value());
+        const auto& depth_data = *depth_data_res;
+        const auto clear_data_res =
             add_transparency_clear_pass(graph, shaders, moments_tex, zeroth_moment_tex, width, height);
-        const auto& gather_data =
+        ASSERT_TRUE(clear_data_res.has_value());
+        const auto& clear_data = *clear_data_res;
+        const auto gather_data_res =
             add_transparency_gather_pass(graph, pool, shaders,
                                          {
                                              .moments_texture = clear_data.moments_texture,
@@ -5267,7 +5487,9 @@ namespace tempest::render_system::tests
                                              .draw_count = 1,
                                              .draw_offset = 0,
                                          });
-        const auto& resolve_data =
+        ASSERT_TRUE(gather_data_res.has_value());
+        const auto& gather_data = *gather_data_res;
+        const auto resolve_data_res =
             add_transparency_resolve_pass(graph, pool, shaders,
                                           {
                                               .accum_texture = accum_tex,
@@ -5277,6 +5499,8 @@ namespace tempest::render_system::tests
                                               .draw_count = 1,
                                               .draw_offset = 0,
                                           });
+        ASSERT_TRUE(resolve_data_res.has_value());
+        const auto& resolve_data = *resolve_data_res;
 
         struct resolve_sink_data
         {
@@ -5298,15 +5522,17 @@ namespace tempest::render_system::tests
         dev->wait_idle();
 
         // Readback accumulator texture
-        auto accum_readback_buf = dev->create_buffer(rhi::buffer_desc{
+        auto accum_readback_buf_res = dev->create_buffer(rhi::buffer_desc{
             .size = width * height * 4 * sizeof(uint16_t),
             .memory_usage = rhi::memory_usage::readback,
             .usage = rhi::buffer_usage::transfer_dst,
             .name = "TransparencyTransmissiveAccumReadbackBuffer",
         });
+        ASSERT_TRUE(accum_readback_buf_res.has_value());
+        auto accum_readback_buf = *accum_readback_buf_res;
 
-        const auto* accum_alloc = graph.get_physical_texture(resolve_data.accum_texture.id);
-        ASSERT_NE(accum_alloc, nullptr);
+        const auto accum_alloc = graph.get_physical_texture(resolve_data.accum_texture.id);
+        ASSERT_TRUE(accum_alloc.has_value());
 
         auto& port = dev->get_graphics_execution_port();
         auto& cmd = port.acquire_command_list();
@@ -5375,8 +5601,8 @@ namespace tempest::render_system::tests
         auto mat_green_id = materials.register_material(tempest::move(mat_green));
 
         auto mat_ids = array{mat_red_id, mat_green_id};
-        pool.load_meshes(span<const guid>{&mesh_id, 1}, meshes, graph);
-        pool.load_materials(span<const guid>{mat_ids.data(), mat_ids.size()}, materials, graph);
+        ASSERT_TRUE(pool.load_meshes(span<const guid>{&mesh_id, 1}, meshes, graph).has_value());
+        ASSERT_TRUE(pool.load_materials(span<const guid>{mat_ids.data(), mat_ids.size()}, materials, graph).has_value());
 
         auto scene = scene_constants{
             .projection = math::perspective(1.0F, 1.0F, 0.1F, 100.0F),
@@ -5393,11 +5619,17 @@ namespace tempest::render_system::tests
             .screen_size = {static_cast<float>(width), static_cast<float>(height)},
             .inv_screen_size = {1.0F / static_cast<float>(width), 1.0F / static_cast<float>(height)},
         };
-        pool.write_scene_constants(scene);
+        ASSERT_TRUE(pool.write_scene_constants(scene).has_value());
 
-        const auto mesh_gpu_addr = pool.get_mesh_address(mesh_id);
-        const auto mat_red_gpu_addr = pool.get_material_address(mat_red_id);
-        const auto mat_green_gpu_addr = pool.get_material_address(mat_green_id);
+        const auto mesh_gpu_addr_res = pool.get_mesh_address(mesh_id);
+        const auto mat_red_gpu_addr_res = pool.get_material_address(mat_red_id);
+        const auto mat_green_gpu_addr_res = pool.get_material_address(mat_green_id);
+        ASSERT_TRUE(mesh_gpu_addr_res.has_value());
+        ASSERT_TRUE(mat_red_gpu_addr_res.has_value());
+        ASSERT_TRUE(mat_green_gpu_addr_res.has_value());
+        const auto mesh_gpu_addr = *mesh_gpu_addr_res;
+        const auto mat_red_gpu_addr = *mat_red_gpu_addr_res;
+        const auto mat_green_gpu_addr = *mat_green_gpu_addr_res;
         auto mesh_layout_opt = pool.get_mesh_layout(mesh_id);
         ASSERT_TRUE(mesh_layout_opt.has_value());
 
@@ -5445,9 +5677,9 @@ namespace tempest::render_system::tests
             .first_instance = 1,
         });
 
-        pool.write_objects(objects);
-        pool.write_instances(instances);
-        pool.write_draw_commands(commands);
+        ASSERT_TRUE(pool.write_objects(objects).has_value());
+        ASSERT_TRUE(pool.write_instances(instances).has_value());
+        ASSERT_TRUE(pool.write_draw_commands(commands).has_value());
 
         auto accum_tex = graph.create_texture(render_graph::rg_texture_desc{
             .size = render_graph::rg_texture_size::absolute(width, height),
@@ -5486,11 +5718,15 @@ namespace tempest::render_system::tests
             .name = "DepthTarget",
         });
 
-        add_frame_upload_pass(graph, pool);
-        const auto& depth_data = add_depth_prepass(graph, pool, shaders, depth_tex, 0);
-        const auto& clear_data =
+        ASSERT_TRUE(add_frame_upload_pass(graph, pool).has_value());
+        const auto depth_data_res = add_depth_prepass(graph, pool, shaders, depth_tex, 0);
+        ASSERT_TRUE(depth_data_res.has_value());
+        const auto& depth_data = *depth_data_res;
+        const auto clear_data_res =
             add_transparency_clear_pass(graph, shaders, moments_tex, zeroth_moment_tex, width, height);
-        const auto& gather_data =
+        ASSERT_TRUE(clear_data_res.has_value());
+        const auto& clear_data = *clear_data_res;
+        const auto gather_data_res =
             add_transparency_gather_pass(graph, pool, shaders,
                                          {
                                              .moments_texture = clear_data.moments_texture,
@@ -5499,7 +5735,9 @@ namespace tempest::render_system::tests
                                              .draw_count = 2,
 
                                          });
-        const auto& resolve_data =
+        ASSERT_TRUE(gather_data_res.has_value());
+        const auto& gather_data = *gather_data_res;
+        const auto resolve_data_res =
             add_transparency_resolve_pass(graph, pool, shaders,
                                           {
                                               .accum_texture = accum_tex,
@@ -5508,6 +5746,8 @@ namespace tempest::render_system::tests
                                               .depth_texture = depth_data.depth_texture,
                                               .draw_count = 2,
                                           });
+        ASSERT_TRUE(resolve_data_res.has_value());
+        const auto& resolve_data = *resolve_data_res;
 
         struct resolve_sink_data
         {
@@ -5529,15 +5769,17 @@ namespace tempest::render_system::tests
         dev->wait_idle();
 
         // Readback accumulator texture
-        auto accum_readback_buf = dev->create_buffer(rhi::buffer_desc{
+        auto accum_readback_buf_res = dev->create_buffer(rhi::buffer_desc{
             .size = width * height * 4 * sizeof(uint16_t),
             .memory_usage = rhi::memory_usage::readback,
             .usage = rhi::buffer_usage::transfer_dst,
             .name = "TransparencyMultiLayerAccumReadbackBuffer",
         });
+        ASSERT_TRUE(accum_readback_buf_res.has_value());
+        auto accum_readback_buf = *accum_readback_buf_res;
 
-        const auto* accum_alloc = graph.get_physical_texture(resolve_data.accum_texture.id);
-        ASSERT_NE(accum_alloc, nullptr);
+        const auto accum_alloc = graph.get_physical_texture(resolve_data.accum_texture.id);
+        ASSERT_TRUE(accum_alloc.has_value());
 
         auto& port = dev->get_graphics_execution_port();
         auto& cmd = port.acquire_command_list();
@@ -5636,28 +5878,36 @@ namespace tempest::render_system::tests
             .name = "ZerothMomentTarget",
         });
 
-        add_frame_upload_pass(graph, pool);
-        const auto& skybox_data = add_skybox_pass(graph, pool, shaders, hdr_color_tex);
-        const auto& clear_data =
+        ASSERT_TRUE(add_frame_upload_pass(graph, pool).has_value());
+        const auto skybox_data_res = add_skybox_pass(graph, pool, shaders, hdr_color_tex);
+        ASSERT_TRUE(skybox_data_res.has_value());
+        const auto& skybox_data = *skybox_data_res;
+        const auto clear_data_res =
             add_transparency_clear_pass(graph, shaders, moments_tex, zeroth_moment_tex, width, height);
+        ASSERT_TRUE(clear_data_res.has_value());
+        const auto& clear_data = *clear_data_res;
         // Blend directly after clear with no gather or resolve (b0 == 0 everywhere)
-        const auto& blend_data = add_transparency_blend_pass(graph, pool, shaders, skybox_data.hdr_color, accum_tex,
+        const auto blend_data_res = add_transparency_blend_pass(graph, pool, shaders, skybox_data.hdr_color, accum_tex,
                                                              clear_data.zeroth_moment_texture);
+        ASSERT_TRUE(blend_data_res.has_value());
+        const auto& blend_data = *blend_data_res;
 
         auto exec_res = graph.execute_sync(*dev);
         EXPECT_TRUE(exec_res.has_value());
         dev->wait_idle();
 
         // Readback HDR Color texture
-        auto hdr_readback_buf = dev->create_buffer(rhi::buffer_desc{
+        auto hdr_readback_buf_res = dev->create_buffer(rhi::buffer_desc{
             .size = width * height * 4 * sizeof(uint16_t),
             .memory_usage = rhi::memory_usage::readback,
             .usage = rhi::buffer_usage::transfer_dst,
             .name = "HDRColorReadbackBufferEmptyMoments",
         });
+        ASSERT_TRUE(hdr_readback_buf_res.has_value());
+        auto hdr_readback_buf = *hdr_readback_buf_res;
 
-        const auto* hdr_alloc = graph.get_physical_texture(blend_data.hdr_color.id);
-        ASSERT_NE(hdr_alloc, nullptr);
+        const auto hdr_alloc = graph.get_physical_texture(blend_data.hdr_color.id);
+        ASSERT_TRUE(hdr_alloc.has_value());
 
         auto& port = dev->get_graphics_execution_port();
         auto& cmd = port.acquire_command_list();
@@ -5721,8 +5971,8 @@ namespace tempest::render_system::tests
         mat_blend.set_scalar(core::material::roughness_factor_name, 0.5F);
         auto mat_blend_id = materials.register_material(tempest::move(mat_blend));
 
-        pool.load_meshes(span<const guid>{&mesh_id, 1}, meshes, graph);
-        pool.load_materials(span<const guid>{&mat_blend_id, 1}, materials, graph);
+        ASSERT_TRUE(pool.load_meshes(span<const guid>{&mesh_id, 1}, meshes, graph).has_value());
+        ASSERT_TRUE(pool.load_materials(span<const guid>{&mat_blend_id, 1}, materials, graph).has_value());
 
         auto scene = scene_constants{
             .projection = math::perspective(1.0F, 1.0F, 0.1F, 100.0F),
@@ -5739,10 +5989,14 @@ namespace tempest::render_system::tests
             .screen_size = {static_cast<float>(width), static_cast<float>(height)},
             .inv_screen_size = {1.0F / static_cast<float>(width), 1.0F / static_cast<float>(height)},
         };
-        pool.write_scene_constants(scene);
+        ASSERT_TRUE(pool.write_scene_constants(scene).has_value());
 
-        const auto mesh_gpu_addr = pool.get_mesh_address(mesh_id);
-        const auto mat_gpu_addr = pool.get_material_address(mat_blend_id);
+        const auto mesh_gpu_addr_res = pool.get_mesh_address(mesh_id);
+        const auto mat_gpu_addr_res = pool.get_material_address(mat_blend_id);
+        ASSERT_TRUE(mesh_gpu_addr_res.has_value());
+        ASSERT_TRUE(mat_gpu_addr_res.has_value());
+        const auto mesh_gpu_addr = *mesh_gpu_addr_res;
+        const auto mat_gpu_addr = *mat_gpu_addr_res;
         auto mesh_layout_opt = pool.get_mesh_layout(mesh_id);
         ASSERT_TRUE(mesh_layout_opt.has_value());
 
@@ -5771,9 +6025,9 @@ namespace tempest::render_system::tests
             .first_instance = 0,
         });
 
-        pool.write_objects(objects);
-        pool.write_instances(instances);
-        pool.write_draw_commands(commands);
+        ASSERT_TRUE(pool.write_objects(objects).has_value());
+        ASSERT_TRUE(pool.write_instances(instances).has_value());
+        ASSERT_TRUE(pool.write_draw_commands(commands).has_value());
 
         auto hdr_color_tex = graph.create_texture(render_graph::rg_texture_desc{
             .size = render_graph::rg_texture_size::absolute(width, height),
@@ -5822,12 +6076,18 @@ namespace tempest::render_system::tests
             .name = "DepthTarget",
         });
 
-        add_frame_upload_pass(graph, pool);
-        const auto& skybox_data = add_skybox_pass(graph, pool, shaders, hdr_color_tex);
-        const auto& depth_data = add_depth_prepass(graph, pool, shaders, depth_tex, 0);
-        const auto& clear_data =
+        ASSERT_TRUE(add_frame_upload_pass(graph, pool).has_value());
+        const auto skybox_data_res = add_skybox_pass(graph, pool, shaders, hdr_color_tex);
+        ASSERT_TRUE(skybox_data_res.has_value());
+        const auto& skybox_data = *skybox_data_res;
+        const auto depth_data_res = add_depth_prepass(graph, pool, shaders, depth_tex, 0);
+        ASSERT_TRUE(depth_data_res.has_value());
+        const auto& depth_data = *depth_data_res;
+        const auto clear_data_res =
             add_transparency_clear_pass(graph, shaders, moments_tex, zeroth_moment_tex, width, height);
-        const auto& gather_data =
+        ASSERT_TRUE(clear_data_res.has_value());
+        const auto& clear_data = *clear_data_res;
+        const auto gather_data_res =
             add_transparency_gather_pass(graph, pool, shaders,
                                          {
                                              .moments_texture = clear_data.moments_texture,
@@ -5836,7 +6096,9 @@ namespace tempest::render_system::tests
                                              .draw_count = 1,
 
                                          });
-        const auto& resolve_data =
+        ASSERT_TRUE(gather_data_res.has_value());
+        const auto& gather_data = *gather_data_res;
+        const auto resolve_data_res =
             add_transparency_resolve_pass(graph, pool, shaders,
                                           {
                                               .accum_texture = accum_tex,
@@ -5845,8 +6107,12 @@ namespace tempest::render_system::tests
                                               .depth_texture = depth_data.depth_texture,
                                               .draw_count = 1,
                                           });
-        const auto& blend_data = add_transparency_blend_pass(
+        ASSERT_TRUE(resolve_data_res.has_value());
+        const auto& resolve_data = *resolve_data_res;
+        const auto blend_data_res = add_transparency_blend_pass(
             graph, pool, shaders, skybox_data.hdr_color, resolve_data.accum_texture, gather_data.zeroth_moment_texture);
+        ASSERT_TRUE(blend_data_res.has_value());
+        const auto& blend_data = *blend_data_res;
 
         struct blend_sink_data
         {
@@ -5868,15 +6134,17 @@ namespace tempest::render_system::tests
         dev->wait_idle();
 
         // Readback HDR Color texture
-        auto hdr_readback_buf = dev->create_buffer(rhi::buffer_desc{
+        auto hdr_readback_buf_res = dev->create_buffer(rhi::buffer_desc{
             .size = width * height * 4 * sizeof(uint16_t),
             .memory_usage = rhi::memory_usage::readback,
             .usage = rhi::buffer_usage::transfer_dst,
             .name = "HDRColorReadbackBuffer",
         });
+        ASSERT_TRUE(hdr_readback_buf_res.has_value());
+        auto hdr_readback_buf = *hdr_readback_buf_res;
 
-        const auto* hdr_alloc = graph.get_physical_texture(blend_data.hdr_color.id);
-        ASSERT_NE(hdr_alloc, nullptr);
+        const auto hdr_alloc = graph.get_physical_texture(blend_data.hdr_color.id);
+        ASSERT_TRUE(hdr_alloc.has_value());
 
         auto& port = dev->get_graphics_execution_port();
         auto& cmd = port.acquire_command_list();
@@ -5952,7 +6220,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto rend = builder.build(*dev, log);
+        auto rend_res = builder.build(*dev, log);
+        ASSERT_TRUE(rend_res.has_value());
+        auto rend = tempest::move(*rend_res);
         ASSERT_NE(rend, nullptr);
 
         // Setup Camera Entity
@@ -6038,7 +6308,7 @@ namespace tempest::render_system::tests
         registry.assign(ent_blend, tx_blend);
 
         // Prepare Frame
-        rend->prepare_frame(width, height);
+        ASSERT_TRUE(rend->prepare_frame(width, height).has_value());
 
         EXPECT_TRUE(rend->get_moments_texture().is_valid());
         EXPECT_TRUE(rend->get_zeroth_moment_texture().is_valid());
@@ -6050,15 +6320,17 @@ namespace tempest::render_system::tests
         dev->wait_idle();
 
         // Readback Tonemapped Output Buffer
-        auto readback_buf = dev->create_buffer(rhi::buffer_desc{
+        auto readback_buf_res = dev->create_buffer(rhi::buffer_desc{
             .size = width * height * 4,
             .memory_usage = rhi::memory_usage::readback,
             .usage = rhi::buffer_usage::transfer_dst,
             .name = "MultiLayerTransparencyReadbackBuffer",
         });
+        ASSERT_TRUE(readback_buf_res.has_value());
+        auto readback_buf = *readback_buf_res;
 
-        const auto* alloc = rend->get_render_graph().get_physical_texture(rend->get_tonemapped_color_texture().id);
-        ASSERT_NE(alloc, nullptr);
+        const auto alloc = rend->get_render_graph().get_physical_texture(rend->get_tonemapped_color_texture().id);
+        ASSERT_TRUE(alloc.has_value());
 
         auto& port = dev->get_graphics_execution_port();
         auto& cmd = port.acquire_command_list();
@@ -6136,7 +6408,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto rend = builder.build(*dev, log);
+        auto rend_res = builder.build(*dev, log);
+        ASSERT_TRUE(rend_res.has_value());
+        auto rend = tempest::move(*rend_res);
         ASSERT_NE(rend, nullptr);
 
         // Setup Camera Entity pointing at Chessboard
@@ -6183,7 +6457,7 @@ namespace tempest::render_system::tests
         }
 
         // Prepare Frame
-        rend->prepare_frame(width, height);
+        ASSERT_TRUE(rend->prepare_frame(width, height).has_value());
 
         EXPECT_TRUE(rend->get_moments_texture().is_valid());
         EXPECT_TRUE(rend->get_zeroth_moment_texture().is_valid());
@@ -6195,15 +6469,17 @@ namespace tempest::render_system::tests
         dev->wait_idle();
 
         // Readback Tonemapped Output Buffer
-        auto readback_buf = dev->create_buffer(rhi::buffer_desc{
+        auto readback_buf_res = dev->create_buffer(rhi::buffer_desc{
             .size = width * height * 4,
             .memory_usage = rhi::memory_usage::readback,
             .usage = rhi::buffer_usage::transfer_dst,
             .name = "ABeautifulGameReadbackBuffer",
         });
+        ASSERT_TRUE(readback_buf_res.has_value());
+        auto readback_buf = *readback_buf_res;
 
-        const auto* alloc = rend->get_render_graph().get_physical_texture(rend->get_tonemapped_color_texture().id);
-        ASSERT_NE(alloc, nullptr);
+        const auto alloc = rend->get_render_graph().get_physical_texture(rend->get_tonemapped_color_texture().id);
+        ASSERT_TRUE(alloc.has_value());
 
         auto& port = dev->get_graphics_execution_port();
         auto& cmd = port.acquire_command_list();
@@ -6267,7 +6543,7 @@ namespace tempest::render_system::tests
                 .enabled = 1,
                 .padding = {0, 0},
             };
-            pool.write_lights(span<const light_payload>{&light0, 1});
+            ASSERT_TRUE(pool.write_lights(span<const light_payload>{&light0, 1}).has_value());
 
             const auto lights_addr0 = pool.get_lights_buffer_address();
 
@@ -6283,7 +6559,7 @@ namespace tempest::render_system::tests
                 .enabled = 1,
                 .padding = {0, 0},
             };
-            pool.write_lights(span<const light_payload>{&light1, 1});
+            ASSERT_TRUE(pool.write_lights(span<const light_payload>{&light1, 1}).has_value());
 
             const auto lights_addr1 = pool.get_lights_buffer_address();
 
@@ -6338,13 +6614,15 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             // Verify pre-existing light discovered
             EXPECT_EQ(rend->get_tracked_point_light_count(), 1U);
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             auto cached = rend->get_cached_lights();
             ASSERT_EQ(cached.size(), 1U);
             EXPECT_FLOAT_EQ(cached[0].color_intensity.x, 1.0F);
@@ -6371,7 +6649,7 @@ namespace tempest::render_system::tests
 
             EXPECT_EQ(rend->get_tracked_point_light_count(), 2U);
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             cached = rend->get_cached_lights();
             ASSERT_EQ(cached.size(), 2U);
             EXPECT_FLOAT_EQ(cached[1].color_intensity.y, 1.0F);
@@ -6381,7 +6659,7 @@ namespace tempest::render_system::tests
             tx2.position({15.0F, 25.0F, 35.0F});
             registry.replace(light2, tx2);
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             cached = rend->get_cached_lights();
             ASSERT_EQ(cached.size(), 2U);
             EXPECT_FLOAT_EQ(cached[1].position_falloff.x, 15.0F);
@@ -6395,7 +6673,7 @@ namespace tempest::render_system::tests
                                          .range = 30.0F,
                                      });
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             cached = rend->get_cached_lights();
             ASSERT_EQ(cached.size(), 2U);
             EXPECT_FLOAT_EQ(cached[1].color_intensity.z, 1.0F);
@@ -6406,7 +6684,7 @@ namespace tempest::render_system::tests
             registry.destroy(pre_light);
             EXPECT_EQ(rend->get_tracked_point_light_count(), 1U);
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             cached = rend->get_cached_lights();
             ASSERT_EQ(cached.size(), 1U);
             EXPECT_FLOAT_EQ(cached[0].color_intensity.z, 1.0F); // Remaining light is light2
@@ -6452,10 +6730,12 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             auto cached = rend->get_cached_lights();
             ASSERT_EQ(cached.size(), 1U);
             EXPECT_FLOAT_EQ(cached[0].color_intensity.x, 1.0F);
@@ -6471,7 +6751,7 @@ namespace tempest::render_system::tests
             pl_mutable->color = {0.3F, 0.6F, 0.9F};
 
             // Assert: prepare_frame detects the color change and updates cached lights
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             cached = rend->get_cached_lights();
             ASSERT_EQ(cached.size(), 1U);
             EXPECT_FLOAT_EQ(cached[0].color_intensity.x, 0.3F);
@@ -6482,7 +6762,7 @@ namespace tempest::render_system::tests
             pl_mutable->intensity = 42.0F;
 
             // Assert: prepare_frame detects intensity change
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             cached = rend->get_cached_lights();
             ASSERT_EQ(cached.size(), 1U);
             EXPECT_FLOAT_EQ(cached[0].color_intensity.w, 42.0F);
@@ -6491,7 +6771,7 @@ namespace tempest::render_system::tests
             pl_mutable->range = 77.0F;
 
             // Assert: prepare_frame detects range change
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             cached = rend->get_cached_lights();
             ASSERT_EQ(cached.size(), 1U);
             EXPECT_FLOAT_EQ(cached[0].position_falloff.w, 77.0F);
@@ -6527,10 +6807,12 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             EXPECT_EQ(rend->get_tracked_point_light_count(), 0U);
             EXPECT_TRUE(rend->get_cached_lights().empty());
 
@@ -6549,7 +6831,7 @@ namespace tempest::render_system::tests
             // Assert: Renderer discovers the light dynamically via component_added_event
             EXPECT_EQ(rend->get_tracked_point_light_count(), 1U);
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             auto cached = rend->get_cached_lights();
             ASSERT_EQ(cached.size(), 1U);
             EXPECT_FLOAT_EQ(cached[0].position_falloff.x, 2.0F);
@@ -6569,7 +6851,7 @@ namespace tempest::render_system::tests
                                                   });
 
             // Assert: Cached light updated in renderer
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             cached = rend->get_cached_lights();
             ASSERT_EQ(cached.size(), 1U);
             EXPECT_FLOAT_EQ(cached[0].color_intensity.x, 0.2F);
@@ -6583,7 +6865,7 @@ namespace tempest::render_system::tests
 
             // Assert: Renderer removes point light from tracking and cached lights
             EXPECT_EQ(rend->get_tracked_point_light_count(), 0U);
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             cached = rend->get_cached_lights();
             EXPECT_TRUE(cached.empty());
 
@@ -6596,7 +6878,7 @@ namespace tempest::render_system::tests
 
             // Assert: Point light restored and cached in renderer
             EXPECT_EQ(rend->get_tracked_point_light_count(), 1U);
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             cached = rend->get_cached_lights();
             ASSERT_EQ(cached.size(), 1U);
             EXPECT_FLOAT_EQ(cached[0].color_intensity.w, 25.0F);
@@ -6633,7 +6915,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             // Act: Add a point light to registry with publish_added detached so no event is fired
@@ -6658,7 +6942,7 @@ namespace tempest::render_system::tests
             EXPECT_EQ(rend->get_tracked_point_light_count(), 0U);
 
             // Assert: prepare_frame reconciles the light and updates cached lights
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             EXPECT_EQ(rend->get_tracked_point_light_count(), 1U);
             const auto cached = rend->get_cached_lights();
             ASSERT_EQ(cached.size(), 1U);
@@ -6705,7 +6989,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             // Setup Camera Entity at (0, 0, -5) looking towards +Z
@@ -6744,7 +7030,7 @@ namespace tempest::render_system::tests
             registry.assign(geom_ent, ecs::transform_component{});
 
             // Prepare Frame
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
 
             // Render execution
             auto render_res = rend->render();
@@ -6753,16 +7039,18 @@ namespace tempest::render_system::tests
             dev->wait_idle();
 
             // Readback the rendered frame
-            auto readback_buf = dev->create_buffer(rhi::buffer_desc{
+            auto readback_buf_res = dev->create_buffer(rhi::buffer_desc{
                 .size = 1280 * 720 * 4,
                 .memory_usage = rhi::memory_usage::readback,
                 .usage = rhi::buffer_usage::transfer_dst,
                 .name = "OpaquePointLightReadbackBuffer",
             });
+            ASSERT_TRUE(readback_buf_res.has_value());
+            auto readback_buf = *readback_buf_res;
 
-            const auto* alloc = rend->get_render_graph().get_physical_texture(rend->get_tonemapped_color_texture().id);
-            ASSERT_NE(alloc, nullptr);
-            if (alloc != nullptr)
+            const auto alloc = rend->get_render_graph().get_physical_texture(rend->get_tonemapped_color_texture().id);
+            ASSERT_TRUE(alloc.has_value());
+            if (alloc.has_value())
             {
                 auto& port = dev->get_graphics_execution_port();
                 auto& cmd = port.acquire_command_list();
@@ -6840,7 +7128,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             // Setup Camera Entity at (0, 0, -5) looking towards +Z
@@ -6880,7 +7170,7 @@ namespace tempest::render_system::tests
             registry.assign(geom_ent, ecs::transform_component{});
 
             // Prepare Frame
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
 
             // Render execution
             auto render_res = rend->render();
@@ -6889,16 +7179,18 @@ namespace tempest::render_system::tests
             dev->wait_idle();
 
             // Readback the rendered frame
-            auto readback_buf = dev->create_buffer(rhi::buffer_desc{
+            auto readback_buf_res = dev->create_buffer(rhi::buffer_desc{
                 .size = 1280 * 720 * 4,
                 .memory_usage = rhi::memory_usage::readback,
                 .usage = rhi::buffer_usage::transfer_dst,
                 .name = "TranspPointLightReadbackBuffer",
             });
+            ASSERT_TRUE(readback_buf_res.has_value());
+            auto readback_buf = *readback_buf_res;
 
-            const auto* alloc = rend->get_render_graph().get_physical_texture(rend->get_tonemapped_color_texture().id);
-            ASSERT_NE(alloc, nullptr);
-            if (alloc != nullptr)
+            const auto alloc = rend->get_render_graph().get_physical_texture(rend->get_tonemapped_color_texture().id);
+            ASSERT_TRUE(alloc.has_value());
+            if (alloc.has_value())
             {
                 auto& port = dev->get_graphics_execution_port();
                 auto& cmd = port.acquire_command_list();
@@ -6992,13 +7284,15 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             // Verify pre-existing entity is automatically discovered on startup
             EXPECT_EQ(rend->get_tracked_renderable_count(), 1U);
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             EXPECT_EQ(rend->get_active_draw_count(), 1U);
             EXPECT_EQ(rend->get_opaque_draw_count(), 1U);
             EXPECT_EQ(rend->get_transparent_draw_count(), 0U);
@@ -7011,7 +7305,7 @@ namespace tempest::render_system::tests
 
             EXPECT_EQ(rend->get_tracked_renderable_count(), 2U);
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             EXPECT_EQ(rend->get_active_draw_count(), 2U);
             EXPECT_EQ(rend->get_opaque_draw_count(), 1U);
             EXPECT_EQ(rend->get_transparent_draw_count(), 1U);
@@ -7019,7 +7313,7 @@ namespace tempest::render_system::tests
             // Mutate material on pre_ent from opaque to blend
             registry.replace(pre_ent, core::material_component{.material_id = mat_blend_id});
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             EXPECT_EQ(rend->get_active_draw_count(), 2U);
             EXPECT_EQ(rend->get_opaque_draw_count(), 0U);
             EXPECT_EQ(rend->get_transparent_draw_count(), 2U);
@@ -7028,7 +7322,7 @@ namespace tempest::render_system::tests
             registry.remove<core::mesh_component>(pre_ent);
             EXPECT_EQ(rend->get_tracked_renderable_count(), 1U);
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             EXPECT_EQ(rend->get_active_draw_count(), 1U);
             EXPECT_EQ(rend->get_transparent_draw_count(), 1U);
 
@@ -7036,7 +7330,7 @@ namespace tempest::render_system::tests
             registry.destroy(ent2);
             EXPECT_EQ(rend->get_tracked_renderable_count(), 0U);
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             EXPECT_EQ(rend->get_active_draw_count(), 0U);
         }
 
@@ -7083,7 +7377,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             // Verify assets are NOT loaded in pool before prepare_frame
@@ -7091,7 +7387,7 @@ namespace tempest::render_system::tests
             EXPECT_FALSE(rend->get_resource_pool().get_material(mat_id).has_value());
 
             // Calling prepare_frame should automatically detect and load missing assets
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
 
             EXPECT_TRUE(rend->get_resource_pool().get_mesh_layout(mesh_id).has_value());
             EXPECT_TRUE(rend->get_resource_pool().get_material(mat_id).has_value());
@@ -7140,7 +7436,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             // Setup Scene Geometry without ANY Camera Entity in Registry
@@ -7166,7 +7464,7 @@ namespace tempest::render_system::tests
             };
 
             // Prepare Frame with Camera Override
-            rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera).has_value());
 
             // Assert GPU Scene Constants Reflect Override Camera Matrices
             const auto slot = rend->get_resource_pool().get_frame_slot();
@@ -7217,7 +7515,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             // Setup Sun Light with 4 Shadow Cascades
@@ -7250,7 +7550,7 @@ namespace tempest::render_system::tests
             };
 
             // Prepare Frame
-            rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera).has_value());
 
             // Assert Shadow Data Contains 4 Computed Cascades
             const auto slot = rend->get_resource_pool().get_frame_slot();
@@ -7294,11 +7594,13 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             // Calling prepare_frame with NO camera entity and NO camera override
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
 
             // Assert Render Completes Cleanly
             auto render_res = rend->render();
@@ -7341,7 +7643,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             // Add ECS camera entity at Y = 100.0
@@ -7368,7 +7672,7 @@ namespace tempest::render_system::tests
                 .eye_position = {eye.x, eye.y, eye.z, 1.0F},
             };
 
-            rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera).has_value());
 
             auto slot = rend->get_resource_pool().get_frame_slot();
             const auto* scene = static_cast<const scene_constants*>(
@@ -7380,7 +7684,7 @@ namespace tempest::render_system::tests
             EXPECT_FLOAT_EQ(scene->camera_position.z, -20.0F);
 
             // Prepare next frame with nullopt override -> falls back to ECS camera
-            rend->prepare_frame(1280, 720, nullopt, nullopt, nullopt);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720, nullopt, nullopt, nullopt).has_value());
 
             slot = rend->get_resource_pool().get_frame_slot();
             scene = static_cast<const scene_constants*>(
@@ -7427,7 +7731,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             // Setup Sun Light with 4 Shadow Cascades
@@ -7460,7 +7766,7 @@ namespace tempest::render_system::tests
             };
 
             // Prepare Frame
-            rend->prepare_frame(800, 600, nullopt, nullopt, override_camera);
+            ASSERT_TRUE(rend->prepare_frame(800, 600, nullopt, nullopt, override_camera).has_value());
 
             // Assert Shadow Data Contains 4 Cascades Computed with Custom Frustum
             const auto slot = rend->get_resource_pool().get_frame_slot();
@@ -7518,7 +7824,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
             EXPECT_EQ(rend->get_pipeline_statistics(), stats_mask);
 
@@ -7577,11 +7885,13 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             // Act: Prepare and render frame with pipeline statistics active
-            rend->prepare_frame(800, 600);
+            ASSERT_TRUE(rend->prepare_frame(800, 600).has_value());
             auto render_res = rend->render();
 
             // Assert: Frame execution succeeded
@@ -7589,7 +7899,7 @@ namespace tempest::render_system::tests
 
             // Act: Disable statistics and render subsequent frame
             rend->set_pipeline_statistics(rhi::pipeline_statistic_flags::none);
-            rend->prepare_frame(800, 600);
+            ASSERT_TRUE(rend->prepare_frame(800, 600).has_value());
             auto disabled_res = rend->render();
 
             // Assert: Frame execution succeeded after disabling statistics
@@ -7630,10 +7940,12 @@ namespace tempest::render_system::tests
             .name = "DepthPrepassTarget",
         });
 
-        add_frame_upload_pass(graph, pool);
+        ASSERT_TRUE(add_frame_upload_pass(graph, pool).has_value());
 
         // Act: Add depth prepass with distinct opaque and alpha-masked draw counts and offsets
-        const auto& depth_data = add_depth_prepass(graph, pool, shaders, depth_tex, 2, 0, 1, 2);
+        const auto depth_data_res = add_depth_prepass(graph, pool, shaders, depth_tex, 2, 0, 1, 2);
+        ASSERT_TRUE(depth_data_res.has_value());
+        const auto& depth_data = *depth_data_res;
 
         // Assert: Verify depth texture validity and pipeline registration
         EXPECT_TRUE(depth_data.depth_texture.is_valid());
@@ -7647,13 +7959,17 @@ namespace tempest::render_system::tests
             tempest::format("zprepass_opaque_pipeline_d{}", static_cast<uint32_t>(rhi::data_format::depth32_float));
         const auto opaque_pipe_opt = shaders.find_graphics_pipeline(string_view{opaque_key.data(), opaque_key.size()});
         ASSERT_TRUE(opaque_pipe_opt.has_value());
-        EXPECT_NE(shaders.get_rhi_pipeline(*opaque_pipe_opt).handle, 0ULL);
+        const auto opaque_rhi = shaders.get_rhi_pipeline(*opaque_pipe_opt);
+        ASSERT_TRUE(opaque_rhi.has_value());
+        EXPECT_NE(opaque_rhi->handle, 0ULL);
 
         const auto masked_key =
             tempest::format("zprepass_masked_pipeline_d{}", static_cast<uint32_t>(rhi::data_format::depth32_float));
         const auto masked_pipe_opt = shaders.find_graphics_pipeline(string_view{masked_key.data(), masked_key.size()});
         ASSERT_TRUE(masked_pipe_opt.has_value());
-        EXPECT_NE(shaders.get_rhi_pipeline(*masked_pipe_opt).handle, 0ULL);
+        const auto masked_rhi = shaders.get_rhi_pipeline(*masked_pipe_opt);
+        ASSERT_TRUE(masked_rhi.has_value());
+        EXPECT_NE(masked_rhi->handle, 0ULL);
 
         // Mark sink on depth target so the pass is retained during compilation
         struct depth_sink_data
@@ -7728,10 +8044,10 @@ namespace tempest::render_system::tests
             .name = "TestOpaqueShadowAtlas",
         });
 
-        add_frame_upload_pass(graph, pool);
+        ASSERT_TRUE(add_frame_upload_pass(graph, pool).has_value());
 
         // Act: Add PBR opaque pass with draw commands
-        const auto& opaque_data = add_pbr_opaque_pass(graph, pool, shaders,
+        const auto opaque_data_res = add_pbr_opaque_pass(graph, pool, shaders,
                                                       {
                                                           .hdr_color_tex = hdr_tex,
                                                           .depth_tex = depth_tex,
@@ -7739,6 +8055,8 @@ namespace tempest::render_system::tests
                                                           .draw_count = 1,
                                                           .draw_offset = 0,
                                                       });
+        ASSERT_TRUE(opaque_data_res.has_value());
+        const auto& opaque_data = *opaque_data_res;
 
         // Assert: Output texture and draw parameters are valid
         EXPECT_TRUE(opaque_data.hdr_color.is_valid());
@@ -7752,7 +8070,9 @@ namespace tempest::render_system::tests
                             static_cast<uint32_t>(rhi::data_format::depth32_float));
         const auto opaque_pipe_opt = shaders.find_graphics_pipeline(string_view{opaque_key.data(), opaque_key.size()});
         ASSERT_TRUE(opaque_pipe_opt.has_value());
-        EXPECT_NE(shaders.get_rhi_pipeline(*opaque_pipe_opt).handle, 0ULL);
+        const auto opaque_rhi = shaders.get_rhi_pipeline(*opaque_pipe_opt);
+        ASSERT_TRUE(opaque_rhi.has_value());
+        EXPECT_NE(opaque_rhi->handle, 0ULL);
 
         // Mark sink on output color texture so pass is retained
         struct color_sink_data
@@ -7823,15 +8143,17 @@ namespace tempest::render_system::tests
             .name = "TestMaskedShadowAtlas",
         });
 
-        add_frame_upload_pass(graph, pool);
+        ASSERT_TRUE(add_frame_upload_pass(graph, pool).has_value());
 
         // Act: Add PBR masked pass with draw commands
-        const auto& masked_data = add_pbr_masked_pass(graph, pool, shaders,
+        const auto masked_data_res = add_pbr_masked_pass(graph, pool, shaders,
                                                       {.hdr_color_tex = hdr_tex,
                                                        .depth_tex = depth_tex,
                                                        .shadow_atlas = shadow_atlas,
                                                        .draw_count = 1,
                                                        .draw_offset = 0});
+        ASSERT_TRUE(masked_data_res.has_value());
+        const auto& masked_data = *masked_data_res;
 
         // Assert: Output texture and draw parameters are valid
         EXPECT_TRUE(masked_data.hdr_color.is_valid());
@@ -7845,7 +8167,9 @@ namespace tempest::render_system::tests
                             static_cast<uint32_t>(rhi::data_format::depth32_float));
         const auto masked_pipe_opt = shaders.find_graphics_pipeline(string_view{masked_key.data(), masked_key.size()});
         ASSERT_TRUE(masked_pipe_opt.has_value());
-        EXPECT_NE(shaders.get_rhi_pipeline(*masked_pipe_opt).handle, 0ULL);
+        const auto masked_rhi = shaders.get_rhi_pipeline(*masked_pipe_opt);
+        ASSERT_TRUE(masked_rhi.has_value());
+        EXPECT_NE(masked_rhi->handle, 0ULL);
 
         // Mark sink on output color texture so pass is retained
         struct color_sink_data
@@ -7905,7 +8229,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             // Create sun light entity
@@ -7945,7 +8271,8 @@ namespace tempest::render_system::tests
                 }
                 for (const auto pass_idx : compile_res.value().sorted_pass_indices)
                 {
-                    if (r.get_render_graph().get_compiler().get_pass(pass_idx).name == "ShadowPass")
+                    const auto pass_res = r.get_render_graph().get_compiler().get_pass(pass_idx);
+                    if (pass_res.has_value() && pass_res->name == "ShadowPass")
                     {
                         return true;
                     }
@@ -7954,7 +8281,7 @@ namespace tempest::render_system::tests
             };
 
             // Act: Prepare and render Frame 0 (Initial allocation)
-            rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera).has_value());
             const auto atlas_tex_0 = rend->get_directional_shadow_atlas_physical_texture();
             EXPECT_NE(atlas_tex_0.handle, 0ULL);
             EXPECT_NE(rend->get_directional_shadow_atlas_view().handle, 0ULL);
@@ -7965,7 +8292,7 @@ namespace tempest::render_system::tests
             EXPECT_TRUE(res0.has_value());
 
             // Act: Prepare and render Frame 1 (Single persistent texture must be retained, no double-buffering)
-            rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera).has_value());
             const auto atlas_tex_1 = rend->get_directional_shadow_atlas_physical_texture();
             EXPECT_EQ(atlas_tex_1.handle, atlas_tex_0.handle);
             EXPECT_TRUE(has_shadow_pass(*rend));
@@ -7974,7 +8301,7 @@ namespace tempest::render_system::tests
             EXPECT_TRUE(res1.has_value());
 
             // Act: Prepare and render Frame 2 (Texture handle continues to remain identical)
-            rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera).has_value());
             const auto atlas_tex_2 = rend->get_directional_shadow_atlas_physical_texture();
             EXPECT_EQ(atlas_tex_2.handle, atlas_tex_0.handle);
             EXPECT_TRUE(has_shadow_pass(*rend));
@@ -8023,7 +8350,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             // Create sun light entity with 1024 resolution
@@ -8055,7 +8384,7 @@ namespace tempest::render_system::tests
             };
 
             // Act: Prepare and render Frame 0 at 1024 resolution
-            rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera).has_value());
             const auto old_tex = rend->get_directional_shadow_atlas_physical_texture();
             EXPECT_NE(old_tex.handle, 0U);
             EXPECT_EQ(rend->get_retired_texture_count(), 0U);
@@ -8072,7 +8401,7 @@ namespace tempest::render_system::tests
                                       });
 
             // Prepare Frame 1: must detect dimension mismatch and enqueue old resources for retirement
-            rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera).has_value());
 
             // Assert: Old resources were extracted into _retired_textures rather than destroyed immediately
             EXPECT_EQ(rend->get_retired_texture_count(), 1U);
@@ -8084,11 +8413,11 @@ namespace tempest::render_system::tests
             EXPECT_TRUE(res1.has_value());
 
             // Act: Render subsequent frames allowing timeline semaphores to complete and drain retired textures
-            rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera).has_value());
             auto res2 = rend->render();
             EXPECT_TRUE(res2.has_value());
 
-            rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera).has_value());
             auto res3 = rend->render();
             EXPECT_TRUE(res3.has_value());
 
@@ -8132,7 +8461,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             auto sun_ent = registry.create();
@@ -8176,7 +8507,7 @@ namespace tempest::render_system::tests
                 const auto width = 800U + (frame_idx * 64U);
                 const auto height = 600U + (frame_idx * 36U);
 
-                rend->prepare_frame(width, height, nullopt, nullopt, override_camera);
+                ASSERT_TRUE(rend->prepare_frame(width, height, nullopt, nullopt, override_camera).has_value());
                 auto render_res = rend->render();
                 EXPECT_TRUE(render_res.has_value());
             }
@@ -8184,7 +8515,7 @@ namespace tempest::render_system::tests
             // Act: Execute 3 steady frames to drain retired queues via timeline completion
             for (auto i = 0U; i < 3U; ++i)
             {
-                rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera);
+                ASSERT_TRUE(rend->prepare_frame(1280, 720, nullopt, nullopt, override_camera).has_value());
                 auto drain_res = rend->render();
                 EXPECT_TRUE(drain_res.has_value());
             }
@@ -8233,7 +8564,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             // Setup camera and mesh entity
@@ -8267,7 +8600,7 @@ namespace tempest::render_system::tests
             registry.assign(geom_ent, ecs::transform_component{});
 
             // Act: Prepare frame and execute render() with custom pass dispatcher
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
 
             auto render_dispatched_count = size_t{0};
             auto render_mock = [&render_dispatched_count](span<const render_graph::pass_record_item> items) {
@@ -8345,7 +8678,9 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             struct test_target
@@ -8355,7 +8690,7 @@ namespace tempest::render_system::tests
             };
 
             auto make_target = [&](uint32_t w, uint32_t h) -> test_target {
-                auto tex = dev->create_texture(rhi::texture_desc{
+                auto tex = tempest::unwrap(dev->create_texture(rhi::texture_desc{
                     .width = w,
                     .height = h,
                     .depth = 1,
@@ -8364,14 +8699,14 @@ namespace tempest::render_system::tests
                     .format = rhi::data_format::rgba8_unorm,
                     .usage = rhi::texture_usage::color_attachment | rhi::texture_usage::sampled,
                     .name = "TestSwapchainTarget",
-                });
-                auto view = dev->create_texture_view(tex, rhi::texture_view_desc{
-                                                              .override_format = nullopt,
-                                                              .base_mip_level = 0,
-                                                              .mip_level_count = 1,
-                                                              .base_array_layer = 0,
-                                                              .array_layer_count = 1,
-                                                          });
+                }));
+                auto view = tempest::unwrap(dev->create_texture_view(tex, rhi::texture_view_desc{
+                                                                              .override_format = nullopt,
+                                                                              .base_mip_level = 0,
+                                                                              .mip_level_count = 1,
+                                                                              .base_array_layer = 0,
+                                                                              .array_layer_count = 1,
+                                                                          }));
                 return test_target{.tex = tex, .view = view};
             };
 
@@ -8389,7 +8724,7 @@ namespace tempest::render_system::tests
             };
 
             // Act: Render at initial 1920x1080
-            rend->prepare_frame(1920, 1080, target_1920x1080.tex, target_1920x1080.view, nullopt, ui_cb);
+            ASSERT_TRUE(rend->prepare_frame(1920, 1080, target_1920x1080.tex, target_1920x1080.view, nullopt, ui_cb).has_value());
             auto res = rend->render();
             EXPECT_TRUE(res.has_value());
             EXPECT_TRUE(ui_called);
@@ -8400,7 +8735,7 @@ namespace tempest::render_system::tests
 
             // Act: Resize up to ultrawide 5120x1417
             ui_called = false;
-            rend->prepare_frame(5120, 1417, target_5120x1417.tex, target_5120x1417.view, nullopt, ui_cb);
+            ASSERT_TRUE(rend->prepare_frame(5120, 1417, target_5120x1417.tex, target_5120x1417.view, nullopt, ui_cb).has_value());
             res = rend->render();
             EXPECT_TRUE(res.has_value());
             EXPECT_TRUE(ui_called);
@@ -8411,7 +8746,7 @@ namespace tempest::render_system::tests
 
             // Act: Resize down from 5120x1417 to 1920x1080 (shrink cycle)
             ui_called = false;
-            rend->prepare_frame(1920, 1080, target_shrink_1920.tex, target_shrink_1920.view, nullopt, ui_cb);
+            ASSERT_TRUE(rend->prepare_frame(1920, 1080, target_shrink_1920.tex, target_shrink_1920.view, nullopt, ui_cb).has_value());
             res = rend->render();
             EXPECT_TRUE(res.has_value());
             EXPECT_TRUE(ui_called);
@@ -8480,17 +8815,19 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             EXPECT_EQ(rend->get_tracked_renderable_count(), 1U);
             EXPECT_EQ(rend->get_active_draw_count(), 1U);
             EXPECT_EQ(rend->get_opaque_draw_count(), 1U);
 
             // Act: Clear material GUID to null GUID
             registry.replace(entity, core::material_component{.material_id = guid{}});
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
 
             // Assert: Draw counts are 0, but entity remains tracked in persistent registry
             EXPECT_EQ(rend->get_tracked_renderable_count(), 1U);
@@ -8545,16 +8882,18 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
             EXPECT_EQ(rend->get_tracked_renderable_count(), 1U);
             EXPECT_EQ(rend->get_active_draw_count(), 1U);
 
             // Act: Clear material GUID to null GUID
             registry.replace(entity, core::material_component{.material_id = guid{}});
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
 
             // Assert: Active draw count drops to 0, entity remains tracked
             EXPECT_EQ(rend->get_tracked_renderable_count(), 1U);
@@ -8562,7 +8901,7 @@ namespace tempest::render_system::tests
 
             // Act: Restore valid material GUID
             registry.replace(entity, core::material_component{.material_id = mat_opaque_id});
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
 
             // Assert: Active draw count is restored to 1
             EXPECT_EQ(rend->get_tracked_renderable_count(), 1U);
@@ -8613,11 +8952,13 @@ namespace tempest::render_system::tests
         });
 
         {
-            auto rend = builder.build(*dev, log);
+            auto rend_res = builder.build(*dev, log);
+            ASSERT_TRUE(rend_res.has_value());
+            auto rend = tempest::move(*rend_res);
             ASSERT_NE(rend, nullptr);
 
             // Act: Prepare frame
-            rend->prepare_frame(1280, 720);
+            ASSERT_TRUE(rend->prepare_frame(1280, 720).has_value());
 
             // Assert: Entity is tracked in persistent registry but zero draws are emitted
             EXPECT_EQ(rend->get_tracked_renderable_count(), 1U);
@@ -8666,7 +9007,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto original_rend = builder.build(*dev, log);
+        auto original_rend_res = builder.build(*dev, log);
+        ASSERT_TRUE(original_rend_res.has_value());
+        auto original_rend = tempest::move(*original_rend_res);
         ASSERT_NE(original_rend, nullptr);
 
         // Act: Move construct
@@ -8680,7 +9023,9 @@ namespace tempest::render_system::tests
         EXPECT_EQ(original_rend->get_frames_in_flight(), 0U);
 
         // Act: Move assign to a new renderer instance
-        auto second_rend = builder.build(*dev, log);
+        auto second_rend_res = builder.build(*dev, log);
+        ASSERT_TRUE(second_rend_res.has_value());
+        auto second_rend = tempest::move(*second_rend_res);
         ASSERT_NE(second_rend, nullptr);
 
         *second_rend = tempest::move(moved_rend);
@@ -8779,7 +9124,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto test_renderer = builder.build(*dev, log);
+        auto test_renderer_res = builder.build(*dev, log);
+        ASSERT_TRUE(test_renderer_res.has_value());
+        auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
         auto win_mgr = window_manager{};
@@ -8799,8 +9146,8 @@ namespace tempest::render_system::tests
         auto* const vk_dev = static_cast<rhi::vk::device*>(dev);
 
         // Act: Register surface, verify initial active swapchain
-        test_renderer->register_surface(test_win, raw_surf, 640, 480);
-        EXPECT_NE(test_renderer->get_render_surface(test_win), nullptr);
+        EXPECT_TRUE(test_renderer->register_surface(test_win, raw_surf, 640, 480).has_value());
+        EXPECT_TRUE(test_renderer->get_render_surface(test_win).has_value());
 
         const auto initial_raw_info = vk_dev->get_raw_surface(raw_surf);
         ASSERT_TRUE(initial_raw_info.has_value());
@@ -8820,7 +9167,7 @@ namespace tempest::render_system::tests
 
         // Act: Unregister surface, verifying synchronous active and retired swapchain destruction
         test_renderer->unregister_surface(test_win);
-        EXPECT_EQ(test_renderer->get_render_surface(test_win), nullptr);
+        EXPECT_FALSE(test_renderer->get_render_surface(test_win).has_value());
 
         // Assert: Both active and retired swapchains are completely drained (active count drops to 0)
         const auto drained_raw_info = vk_dev->get_raw_surface(raw_surf);
@@ -8867,7 +9214,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto test_renderer = builder.build(*dev, log);
+        auto test_renderer_res = builder.build(*dev, log);
+        ASSERT_TRUE(test_renderer_res.has_value());
+        auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
         auto win_mgr = window_manager{};
@@ -8896,8 +9245,8 @@ namespace tempest::render_system::tests
         auto* const vk_dev = static_cast<rhi::vk::device*>(dev);
 
         // Act: Register both surfaces
-        test_renderer->register_surface(win_primary, raw_primary, 640, 480);
-        test_renderer->register_surface(win_secondary, raw_secondary, 800, 600);
+        EXPECT_TRUE(test_renderer->register_surface(win_primary, raw_primary, 640, 480).has_value());
+        EXPECT_TRUE(test_renderer->register_surface(win_secondary, raw_secondary, 800, 600).has_value());
 
         EXPECT_EQ(vk_dev->get_raw_surface(raw_primary)->active_swapchain_count, 1u);
         EXPECT_EQ(vk_dev->get_raw_surface(raw_secondary)->active_swapchain_count, 1u);
@@ -8938,13 +9287,13 @@ namespace tempest::render_system::tests
 
         // Act: Unregister primary window
         test_renderer->unregister_surface(win_primary);
-        EXPECT_EQ(test_renderer->get_render_surface(win_primary), nullptr);
+        EXPECT_FALSE(test_renderer->get_render_surface(win_primary).has_value());
         EXPECT_EQ(vk_dev->get_raw_surface(raw_primary)->active_swapchain_count, 0u);
 
         // Assert: Primary raw surface can be destroyed cleanly while secondary remains alive and active
         dev->destroy_raw_surface(raw_primary);
         EXPECT_FALSE(vk_dev->get_raw_surface(raw_primary).has_value());
-        EXPECT_NE(test_renderer->get_render_surface(win_secondary), nullptr);
+        EXPECT_TRUE(test_renderer->get_render_surface(win_secondary).has_value());
         EXPECT_EQ(vk_dev->get_raw_surface(raw_secondary)->active_swapchain_count, 1u);
 
         // Act: Secondary surface can still render without issues
@@ -8953,7 +9302,7 @@ namespace tempest::render_system::tests
 
         // Act: Unregister secondary window
         test_renderer->unregister_surface(win_secondary);
-        EXPECT_EQ(test_renderer->get_render_surface(win_secondary), nullptr);
+        EXPECT_FALSE(test_renderer->get_render_surface(win_secondary).has_value());
         EXPECT_EQ(vk_dev->get_raw_surface(raw_secondary)->active_swapchain_count, 0u);
 
         // Assert: Secondary raw surface destroys cleanly
@@ -8997,7 +9346,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto test_renderer = builder.build(*dev, log);
+        auto test_renderer_res = builder.build(*dev, log);
+        ASSERT_TRUE(test_renderer_res.has_value());
+        auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
         auto win_mgr = window_manager{};
@@ -9018,23 +9369,23 @@ namespace tempest::render_system::tests
         constexpr auto cycle_count = 20u;
         for (auto iteration = 0u; iteration < cycle_count; ++iteration)
         {
-            test_renderer->register_surface(test_win, raw_surf, 640, 480);
-            EXPECT_NE(test_renderer->get_render_surface(test_win), nullptr);
+            EXPECT_TRUE(test_renderer->register_surface(test_win, raw_surf, 640, 480).has_value());
+            EXPECT_TRUE(test_renderer->get_render_surface(test_win).has_value());
 
             test_renderer->unregister_surface(test_win);
-            EXPECT_EQ(test_renderer->get_render_surface(test_win), nullptr);
+            EXPECT_FALSE(test_renderer->get_render_surface(test_win).has_value());
         }
 
         // Act: Execute consecutive re-registrations without intervening unregistration
         constexpr auto consecutive_count = 10u;
         for (auto iteration = 0u; iteration < consecutive_count; ++iteration)
         {
-            test_renderer->register_surface(test_win, raw_surf, 640, 480);
-            EXPECT_NE(test_renderer->get_render_surface(test_win), nullptr);
+            EXPECT_TRUE(test_renderer->register_surface(test_win, raw_surf, 640, 480).has_value());
+            EXPECT_TRUE(test_renderer->get_render_surface(test_win).has_value());
         }
 
         test_renderer->unregister_surface(test_win);
-        EXPECT_EQ(test_renderer->get_render_surface(test_win), nullptr);
+        EXPECT_FALSE(test_renderer->get_render_surface(test_win).has_value());
 
         // Assert: device::destroy_raw_surface strictly enforces active_swapchain_count == 0
         dev->destroy_raw_surface(raw_surf);
@@ -9078,7 +9429,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto test_renderer = builder.build(*dev, log);
+        auto test_renderer_res = builder.build(*dev, log);
+        ASSERT_TRUE(test_renderer_res.has_value());
+        auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
         auto win_mgr = window_manager{};
@@ -9117,13 +9470,13 @@ namespace tempest::render_system::tests
         auto* const vk_dev = static_cast<rhi::vk::device*>(dev);
 
         // Act: Register all 3 surfaces
-        test_renderer->register_surface(win_alpha, raw_alpha, 640, 480);
-        test_renderer->register_surface(win_beta, raw_beta, 640, 480);
-        test_renderer->register_surface(win_gamma, raw_gamma, 640, 480);
+        EXPECT_TRUE(test_renderer->register_surface(win_alpha, raw_alpha, 640, 480).has_value());
+        EXPECT_TRUE(test_renderer->register_surface(win_beta, raw_beta, 640, 480).has_value());
+        EXPECT_TRUE(test_renderer->register_surface(win_gamma, raw_gamma, 640, 480).has_value());
 
-        EXPECT_NE(test_renderer->get_render_surface(win_alpha), nullptr);
-        EXPECT_NE(test_renderer->get_render_surface(win_beta), nullptr);
-        EXPECT_NE(test_renderer->get_render_surface(win_gamma), nullptr);
+        EXPECT_TRUE(test_renderer->get_render_surface(win_alpha).has_value());
+        EXPECT_TRUE(test_renderer->get_render_surface(win_beta).has_value());
+        EXPECT_TRUE(test_renderer->get_render_surface(win_gamma).has_value());
 
         EXPECT_EQ(vk_dev->get_raw_surface(raw_alpha)->active_swapchain_count, 1u);
         EXPECT_EQ(vk_dev->get_raw_surface(raw_beta)->active_swapchain_count, 1u);
@@ -9153,9 +9506,9 @@ namespace tempest::render_system::tests
 
         // Act: Out-of-order unregistration: destroy middle window Beta first
         test_renderer->unregister_surface(win_beta);
-        EXPECT_EQ(test_renderer->get_render_surface(win_beta), nullptr);
-        EXPECT_NE(test_renderer->get_render_surface(win_alpha), nullptr);
-        EXPECT_NE(test_renderer->get_render_surface(win_gamma), nullptr);
+        EXPECT_FALSE(test_renderer->get_render_surface(win_beta).has_value());
+        EXPECT_TRUE(test_renderer->get_render_surface(win_alpha).has_value());
+        EXPECT_TRUE(test_renderer->get_render_surface(win_gamma).has_value());
         EXPECT_EQ(vk_dev->get_raw_surface(raw_beta)->active_swapchain_count, 0u);
         EXPECT_EQ(vk_dev->get_raw_surface(raw_alpha)->active_swapchain_count, 2u);
         EXPECT_EQ(vk_dev->get_raw_surface(raw_gamma)->active_swapchain_count, 2u);
@@ -9166,8 +9519,8 @@ namespace tempest::render_system::tests
 
         // Act: Out-of-order unregistration: destroy window Gamma second
         test_renderer->unregister_surface(win_gamma);
-        EXPECT_EQ(test_renderer->get_render_surface(win_gamma), nullptr);
-        EXPECT_NE(test_renderer->get_render_surface(win_alpha), nullptr);
+        EXPECT_FALSE(test_renderer->get_render_surface(win_gamma).has_value());
+        EXPECT_TRUE(test_renderer->get_render_surface(win_alpha).has_value());
         EXPECT_EQ(vk_dev->get_raw_surface(raw_gamma)->active_swapchain_count, 0u);
         EXPECT_EQ(vk_dev->get_raw_surface(raw_alpha)->active_swapchain_count, 2u);
 
@@ -9177,7 +9530,7 @@ namespace tempest::render_system::tests
 
         // Act: Out-of-order unregistration: destroy initial window Alpha last
         test_renderer->unregister_surface(win_alpha);
-        EXPECT_EQ(test_renderer->get_render_surface(win_alpha), nullptr);
+        EXPECT_FALSE(test_renderer->get_render_surface(win_alpha).has_value());
         EXPECT_EQ(vk_dev->get_raw_surface(raw_alpha)->active_swapchain_count, 0u);
 
         // Assert: Raw surface Alpha must destroy cleanly
@@ -9216,7 +9569,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto test_renderer = builder.build(*dev, log);
+        auto test_renderer_res = builder.build(*dev, log);
+        ASSERT_TRUE(test_renderer_res.has_value());
+        auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
         auto win_mgr = window_manager{};
@@ -9233,19 +9588,19 @@ namespace tempest::render_system::tests
         const auto raw_surf = raw_res.value();
 
         // Act: Register minimized (0x0) window
-        test_renderer->register_surface(test_win, raw_surf, 0, 0);
-        EXPECT_EQ(test_renderer->get_render_surface(test_win), nullptr);
+        EXPECT_TRUE(test_renderer->register_surface(test_win, raw_surf, 0, 0).has_value());
+        EXPECT_FALSE(test_renderer->get_render_surface(test_win).has_value());
 
         // Act: Unregister minimized window
         test_renderer->unregister_surface(test_win);
-        EXPECT_EQ(test_renderer->get_render_surface(test_win), nullptr);
+        EXPECT_FALSE(test_renderer->get_render_surface(test_win).has_value());
 
         // Act: Register normally then unregister multiple times redundantly
-        test_renderer->register_surface(test_win, raw_surf, 640, 480);
-        EXPECT_NE(test_renderer->get_render_surface(test_win), nullptr);
+        EXPECT_TRUE(test_renderer->register_surface(test_win, raw_surf, 640, 480).has_value());
+        EXPECT_TRUE(test_renderer->get_render_surface(test_win).has_value());
 
         test_renderer->unregister_surface(test_win);
-        EXPECT_EQ(test_renderer->get_render_surface(test_win), nullptr);
+        EXPECT_FALSE(test_renderer->get_render_surface(test_win).has_value());
 
         // Redundant unregistration calls must be safe no-ops
         test_renderer->unregister_surface(test_win);
@@ -9288,7 +9643,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto test_renderer = builder.build(*dev, log);
+        auto test_renderer_res = builder.build(*dev, log);
+        ASSERT_TRUE(test_renderer_res.has_value());
+        auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
         auto win_mgr = window_manager{};
@@ -9307,8 +9664,8 @@ namespace tempest::render_system::tests
         auto* const vk_dev = static_cast<rhi::vk::device*>(dev);
 
         // Act: Initial registration
-        test_renderer->register_surface(test_win, raw_surf, 640, 480);
-        EXPECT_NE(test_renderer->get_render_surface(test_win), nullptr);
+        EXPECT_TRUE(test_renderer->register_surface(test_win, raw_surf, 640, 480).has_value());
+        EXPECT_TRUE(test_renderer->get_render_surface(test_win).has_value());
 
         const auto initial_raw_info = vk_dev->get_raw_surface(raw_surf);
         ASSERT_TRUE(initial_raw_info.has_value());
@@ -9339,7 +9696,7 @@ namespace tempest::render_system::tests
 
         // Act: Abruptly unregister window while retired swapchains are still active in the retirement queue
         test_renderer->unregister_surface(test_win);
-        EXPECT_EQ(test_renderer->get_render_surface(test_win), nullptr);
+        EXPECT_FALSE(test_renderer->get_render_surface(test_win).has_value());
 
         // Assert: All retired swapchains and the active swapchain must be synchronously destroyed
         const auto post_drain_info = vk_dev->get_raw_surface(raw_surf);
@@ -9386,7 +9743,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto test_renderer = builder.build(*dev, log);
+        auto test_renderer_res = builder.build(*dev, log);
+        ASSERT_TRUE(test_renderer_res.has_value());
+        auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
         auto win_mgr = window_manager{};
@@ -9404,7 +9763,7 @@ namespace tempest::render_system::tests
 
         auto* const vk_dev = static_cast<rhi::vk::device*>(dev);
 
-        test_renderer->register_surface(test_win, raw_surf, 640, 480);
+        EXPECT_TRUE(test_renderer->register_surface(test_win, raw_surf, 640, 480).has_value());
         EXPECT_EQ(vk_dev->get_raw_surface(raw_surf)->active_swapchain_count, 1u);
 
         const auto dummy_ui = [](rhi::command_list&, uint32_t, uint32_t) {};
@@ -9427,7 +9786,7 @@ namespace tempest::render_system::tests
 
         // Act: Abruptly unregister window while frames have been submitted and semaphores signaled
         test_renderer->unregister_surface(test_win);
-        EXPECT_EQ(test_renderer->get_render_surface(test_win), nullptr);
+        EXPECT_FALSE(test_renderer->get_render_surface(test_win).has_value());
 
         // Assert: Active swapchain count must immediately reach 0
         const auto final_raw_info = vk_dev->get_raw_surface(raw_surf);
@@ -9478,7 +9837,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto test_renderer = builder.build(*dev, log);
+        auto test_renderer_res = builder.build(*dev, log);
+        ASSERT_TRUE(test_renderer_res.has_value());
+        auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
         // Assert default value matches renderer_config default
@@ -9535,7 +9896,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto test_renderer = builder.build(*dev, log);
+        auto test_renderer_res = builder.build(*dev, log);
+        ASSERT_TRUE(test_renderer_res.has_value());
+        auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
         // Assert default value matches renderer_config default
@@ -9587,7 +9950,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto test_renderer = builder.build(*dev, log);
+        auto test_renderer_res = builder.build(*dev, log);
+        ASSERT_TRUE(test_renderer_res.has_value());
+        auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
         // Assert default tonemap settings
@@ -9664,7 +10029,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto test_renderer = builder.build(*dev, log);
+        auto test_renderer_res = builder.build(*dev, log);
+        ASSERT_TRUE(test_renderer_res.has_value());
+        auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
         // Act & Assert: Render one offscreen frame for each tonemap operator with non-zero exposure
@@ -9721,7 +10088,9 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto test_renderer = builder.build(*dev, log);
+        auto test_renderer_res = builder.build(*dev, log);
+        ASSERT_TRUE(test_renderer_res.has_value());
+        auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
         auto win_mgr = window_manager{};
@@ -9737,7 +10106,7 @@ namespace tempest::render_system::tests
         ASSERT_TRUE(raw_res.has_value());
         const auto raw_surf = raw_res.value();
 
-        test_renderer->register_surface(test_win, raw_surf, swapchain_width, swapchain_height);
+        EXPECT_TRUE(test_renderer->register_surface(test_win, raw_surf, swapchain_width, swapchain_height).has_value());
 
         const auto dummy_ui = [](rhi::command_list&, uint32_t, uint32_t) -> void {};
 
@@ -9752,15 +10121,15 @@ namespace tempest::render_system::tests
         const auto expected_cluster_bytes = expected_cluster_count * sizeof(cluster_bounds);
 
         const auto cluster_buf_id = test_renderer->get_cluster_bounds_buffer();
-        const auto* const cluster_alloc =
+        const auto cluster_alloc =
             test_renderer->get_render_graph().get_allocator().get_buffer(cluster_buf_id.id);
-        ASSERT_NE(cluster_alloc, nullptr);
+        ASSERT_TRUE(cluster_alloc.has_value());
         EXPECT_EQ(cluster_alloc->size, expected_cluster_bytes);
 
         const auto tonemap_tex_id = test_renderer->get_tonemapped_color_texture();
-        const auto* const tonemap_alloc =
+        const auto tonemap_alloc =
             test_renderer->get_render_graph().get_allocator().get_texture(tonemap_tex_id.id);
-        ASSERT_NE(tonemap_alloc, nullptr);
+        ASSERT_TRUE(tonemap_alloc.has_value());
         EXPECT_EQ(tonemap_alloc->size.width, override_width);
         EXPECT_EQ(tonemap_alloc->size.height, override_height);
 
@@ -9836,11 +10205,13 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto test_renderer = builder.build(*dev, log);
+        auto test_renderer_res = builder.build(*dev, log);
+        ASSERT_TRUE(test_renderer_res.has_value());
+        auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
         // Act
-        test_renderer->prepare_frame(render_width, render_height);
+        ASSERT_TRUE(test_renderer->prepare_frame(render_width, render_height).has_value());
         const auto render_result = test_renderer->render();
         dev->wait_idle();
 
@@ -9885,9 +10256,9 @@ namespace tempest::render_system::tests
         EXPECT_TRUE(shaders.find_graphics_pipeline(string_view{tonemap_key.data(), tonemap_key.size()}).has_value());
 
         const auto tonemap_tex_id = test_renderer->get_tonemapped_color_texture();
-        const auto* const tonemap_alloc =
+        const auto tonemap_alloc =
             test_renderer->get_render_graph().get_allocator().get_texture(tonemap_tex_id.id);
-        ASSERT_NE(tonemap_alloc, nullptr);
+        ASSERT_TRUE(tonemap_alloc.has_value());
         EXPECT_EQ(tonemap_alloc->format, custom_tonemapped_format);
     }
 
@@ -9950,13 +10321,15 @@ namespace tempest::render_system::tests
             .asset_db = &fixture.asset_db,
         });
 
-        auto test_renderer = builder.build(*dev, log);
+        auto test_renderer_res = builder.build(*dev, log);
+        ASSERT_TRUE(test_renderer_res.has_value());
+        auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
         // Act: Render initial frames with default formats and active SSIL
         for (uint32_t frame_idx = 0; frame_idx < 2U; ++frame_idx)
         {
-            test_renderer->prepare_frame(render_width, render_height);
+            ASSERT_TRUE(test_renderer->prepare_frame(render_width, render_height).has_value());
             EXPECT_TRUE(test_renderer->has_hdr_temporal_allocated());
             EXPECT_EQ(test_renderer->get_hdr_temporal_mip_count(), expected_mip_count);
             const auto initial_result = test_renderer->render();
@@ -9965,8 +10338,9 @@ namespace tempest::render_system::tests
         EXPECT_TRUE(test_renderer->has_valid_temporal_history());
 
         // Act: Switch to rgba32_float HDR, depth32_float_stencil8 depth, rgba8_unorm tonemapped
-        test_renderer->set_formats(rhi::data_format::rgba32_float, rhi::data_format::depth32_float_stencil8,
-                                   rhi::data_format::rgba8_unorm);
+        EXPECT_TRUE(test_renderer->set_formats(rhi::data_format::rgba32_float, rhi::data_format::depth32_float_stencil8,
+                                               rhi::data_format::rgba8_unorm)
+                        .has_value());
 
         // Assert: HDR format change retired _hdr_color_temporal and invalidated temporal history
         EXPECT_EQ(test_renderer->get_hdr_color_format(), rhi::data_format::rgba32_float);
@@ -9978,40 +10352,42 @@ namespace tempest::render_system::tests
         // Act: Render frames with the new formats
         for (uint32_t frame_idx = 0; frame_idx < 2U; ++frame_idx)
         {
-            test_renderer->prepare_frame(render_width, render_height);
+            ASSERT_TRUE(test_renderer->prepare_frame(render_width, render_height).has_value());
             EXPECT_TRUE(test_renderer->has_hdr_temporal_allocated());
             const auto switched_result = test_renderer->render();
             ASSERT_TRUE(switched_result.has_value());
         }
 
         const auto first_tonemap_id = test_renderer->get_tonemapped_color_texture();
-        const auto* const first_tonemap_alloc =
+        const auto first_tonemap_alloc =
             test_renderer->get_render_graph().get_allocator().get_texture(first_tonemap_id.id);
-        ASSERT_NE(first_tonemap_alloc, nullptr);
+        ASSERT_TRUE(first_tonemap_alloc.has_value());
         EXPECT_EQ(first_tonemap_alloc->format, rhi::data_format::rgba8_unorm);
 
         // Act: Switch depth to depth24_unorm_stencil8 and tonemapped to rgba8_srgb without changing HDR
-        test_renderer->set_formats(rhi::data_format::rgba32_float, rhi::data_format::depth24_unorm_stencil8,
-                                   rhi::data_format::rgba8_srgb);
+        EXPECT_TRUE(test_renderer->set_formats(rhi::data_format::rgba32_float, rhi::data_format::depth24_unorm_stencil8,
+                                               rhi::data_format::rgba8_srgb)
+                        .has_value());
 
         // Assert: Temporal HDR remains allocated because HDR format did not change
         EXPECT_TRUE(test_renderer->has_hdr_temporal_allocated());
         EXPECT_EQ(test_renderer->get_depth_format(), rhi::data_format::depth24_unorm_stencil8);
         EXPECT_EQ(test_renderer->get_tonemapped_color_format(), rhi::data_format::rgba8_srgb);
 
-        test_renderer->prepare_frame(render_width, render_height);
+        ASSERT_TRUE(test_renderer->prepare_frame(render_width, render_height).has_value());
         const auto second_result = test_renderer->render();
         ASSERT_TRUE(second_result.has_value());
 
         const auto second_tonemap_id = test_renderer->get_tonemapped_color_texture();
-        const auto* const second_tonemap_alloc =
+        const auto second_tonemap_alloc =
             test_renderer->get_render_graph().get_allocator().get_texture(second_tonemap_id.id);
-        ASSERT_NE(second_tonemap_alloc, nullptr);
+        ASSERT_TRUE(second_tonemap_alloc.has_value());
         EXPECT_EQ(second_tonemap_alloc->format, rhi::data_format::rgba8_srgb);
 
         // Act: Pass invalid formats (unknown, depth-as-color, color-as-depth)
-        test_renderer->set_formats(rhi::data_format::unknown, rhi::data_format::rgba8_unorm,
-                                   rhi::data_format::depth32_float);
+        EXPECT_FALSE(test_renderer->set_formats(rhi::data_format::unknown, rhi::data_format::rgba8_unorm,
+                                                rhi::data_format::depth32_float)
+                         .has_value());
 
         // Assert: Invalid formats are ignored and existing valid formats remain unchanged
         EXPECT_EQ(test_renderer->get_hdr_color_format(), rhi::data_format::rgba32_float);

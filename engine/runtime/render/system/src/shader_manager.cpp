@@ -126,8 +126,14 @@ namespace tempest::render_system
         return {};
     }
 
-    auto shader_manager::register_shader_module(const shader_module_create_info& info) -> shader_module_handle
+    auto shader_manager::register_shader_module(const shader_module_create_info& info)
+        -> expected<shader_module_handle, shader_error>
     {
+        if (!info.disk_location.has_value() && info.initial_bytes.empty())
+        {
+            return unexpected(shader_error::empty_bytecode);
+        }
+
         auto canonical = optional<tempest::filesystem::path>{};
         if (info.disk_location.has_value())
         {
@@ -139,7 +145,8 @@ namespace tempest::render_system
                 const auto existing_handle = it->second;
                 if (!info.initial_bytes.empty())
                 {
-                    update_shader_module_bytes(existing_handle, info.initial_bytes);
+                    [[maybe_unused]] const auto update_res =
+                        update_shader_module_bytes(existing_handle, info.initial_bytes);
                 }
                 return existing_handle;
             }
@@ -153,7 +160,8 @@ namespace tempest::render_system
                     const auto existing_handle = it_can->second;
                     if (!info.initial_bytes.empty())
                     {
-                        update_shader_module_bytes(existing_handle, info.initial_bytes);
+                        [[maybe_unused]] const auto update_res =
+                            update_shader_module_bytes(existing_handle, info.initial_bytes);
                     }
                     return existing_handle;
                 }
@@ -193,7 +201,7 @@ namespace tempest::render_system
     }
 
     auto shader_manager::register_shader_module(string_view filename, rhi::shader_stage stage, string_view entry_point)
-        -> shader_module_handle
+        -> expected<shader_module_handle, shader_error>
     {
         return register_shader_module(shader_module_create_info{
             .stage = stage,
@@ -264,7 +272,8 @@ namespace tempest::render_system
                                                         rec.color_attachment_blend_states.size()},
         };
 
-        return _device->create_graphics_pipeline(desc);
+        auto gfx_res = _device->create_graphics_pipeline(desc);
+        return gfx_res.has_value() ? *gfx_res : rhi::graphics_pipeline_handle{};
     }
 
     auto shader_manager::compile_compute_pipeline(const compute_pipeline_record& rec, span<const byte> override_bytes)
@@ -303,11 +312,12 @@ namespace tempest::render_system
                 },
         };
 
-        return _device->create_compute_pipeline(desc);
+        auto cmp_res = _device->create_compute_pipeline(desc);
+        return cmp_res.has_value() ? *cmp_res : rhi::compute_pipeline_handle{};
     }
 
     auto shader_manager::register_graphics_pipeline(string_view name, const graphics_pipeline_template& tmpl)
-        -> graphics_pipeline_handle
+        -> expected<graphics_pipeline_handle, shader_error>
     {
         const auto name_str = string{name.data(), name.size()};
         auto it = _named_graphics_pipelines.find(name_str);
@@ -332,6 +342,10 @@ namespace tempest::render_system
         };
 
         auto rhi_h = compile_graphics_pipeline(rec);
+        if (rhi_h.handle == 0)
+        {
+            return unexpected(shader_error::pipeline_creation_failed);
+        }
         rec.rhi_pipeline = rhi_h;
 
         const auto handle_id = static_cast<uint32_t>(_graphics_pipelines.size());
@@ -349,7 +363,7 @@ namespace tempest::render_system
     }
 
     auto shader_manager::register_compute_pipeline(string_view name, const compute_pipeline_template& tmpl)
-        -> compute_pipeline_handle
+        -> expected<compute_pipeline_handle, shader_error>
     {
         const auto name_str = string{name.data(), name.size()};
         auto it = _named_compute_pipelines.find(name_str);
@@ -365,6 +379,10 @@ namespace tempest::render_system
         };
 
         auto rhi_h = compile_compute_pipeline(rec);
+        if (rhi_h.handle == 0)
+        {
+            return unexpected(shader_error::pipeline_creation_failed);
+        }
         rec.rhi_pipeline = rhi_h;
 
         const auto handle_id = static_cast<uint32_t>(_compute_pipelines.size());
@@ -379,25 +397,37 @@ namespace tempest::render_system
     }
 
     auto shader_manager::get_rhi_pipeline(graphics_pipeline_handle handle) const noexcept
-        -> rhi::graphics_pipeline_handle
+        -> expected<rhi::graphics_pipeline_handle, shader_error>
     {
         if (handle.id == 0 || handle.id >= _graphics_pipelines.size())
         {
-            return {};
+            return unexpected(shader_error::invalid_handle);
         }
-        return _graphics_pipelines[handle.id].rhi_pipeline;
+        const auto rhi_pipe = _graphics_pipelines[handle.id].rhi_pipeline;
+        if (rhi_pipe.handle == 0)
+        {
+            return unexpected(shader_error::pipeline_creation_failed);
+        }
+        return rhi_pipe;
     }
 
-    auto shader_manager::get_rhi_pipeline(compute_pipeline_handle handle) const noexcept -> rhi::compute_pipeline_handle
+    auto shader_manager::get_rhi_pipeline(compute_pipeline_handle handle) const noexcept
+        -> expected<rhi::compute_pipeline_handle, shader_error>
     {
         if (handle.id == 0 || handle.id >= _compute_pipelines.size())
         {
-            return {};
+            return unexpected(shader_error::invalid_handle);
         }
-        return _compute_pipelines[handle.id].rhi_pipeline;
+        const auto rhi_pipe = _compute_pipelines[handle.id].rhi_pipeline;
+        if (rhi_pipe.handle == 0)
+        {
+            return unexpected(shader_error::pipeline_creation_failed);
+        }
+        return rhi_pipe;
     }
 
-    auto shader_manager::find_graphics_pipeline(string_view name) const noexcept -> optional<graphics_pipeline_handle>
+    auto shader_manager::find_graphics_pipeline(string_view name) const noexcept
+        -> expected<graphics_pipeline_handle, shader_error>
     {
         const auto name_str = string{name.data(), name.size()};
         auto it = _named_graphics_pipelines.find(name_str);
@@ -405,10 +435,11 @@ namespace tempest::render_system
         {
             return it->second;
         }
-        return nullopt;
+        return unexpected(shader_error::not_found);
     }
 
-    auto shader_manager::find_compute_pipeline(string_view name) const noexcept -> optional<compute_pipeline_handle>
+    auto shader_manager::find_compute_pipeline(string_view name) const noexcept
+        -> expected<compute_pipeline_handle, shader_error>
     {
         const auto name_str = string{name.data(), name.size()};
         auto it = _named_compute_pipelines.find(name_str);
@@ -416,7 +447,7 @@ namespace tempest::render_system
         {
             return it->second;
         }
-        return nullopt;
+        return unexpected(shader_error::not_found);
     }
 
     void shader_manager::enqueue_pipeline_retirement(rhi::graphics_pipeline_handle gfx,
@@ -445,11 +476,16 @@ namespace tempest::render_system
         _retired_pipelines.push_back(tempest::move(entry));
     }
 
-    auto shader_manager::update_shader_module_bytes(shader_module_handle handle, span<const byte> new_bytes) -> bool
+    auto shader_manager::update_shader_module_bytes(shader_module_handle handle, span<const byte> new_bytes)
+        -> expected<void, shader_error>
     {
-        if (handle.id == 0 || handle.id >= _modules.size() || new_bytes.empty())
+        if (handle.id == 0 || handle.id >= _modules.size())
         {
-            return false;
+            return unexpected(shader_error::invalid_handle);
+        }
+        if (new_bytes.empty())
+        {
+            return unexpected(shader_error::empty_bytecode);
         }
 
         auto& mod = _modules[handle.id];
@@ -510,27 +546,31 @@ namespace tempest::render_system
             mod.memory_blob = vector<byte>{new_bytes.begin(), new_bytes.end()};
         }
 
-        return all_recompiled;
+        if (!all_recompiled)
+        {
+            return unexpected(shader_error::pipeline_creation_failed);
+        }
+        return {};
     }
 
-    auto shader_manager::reload_shader_module(shader_module_handle handle) -> bool
+    auto shader_manager::reload_shader_module(shader_module_handle handle) -> expected<void, shader_error>
     {
         if (handle.id == 0 || handle.id >= _modules.size())
         {
-            return false;
+            return unexpected(shader_error::invalid_handle);
         }
 
         const auto& mod = _modules[handle.id];
         auto bytes = read_module_bytes(mod);
         if (bytes.empty())
         {
-            return false;
+            return unexpected(shader_error::read_failed);
         }
 
         return update_shader_module_bytes(handle, span<const byte>{bytes.data(), bytes.size()});
     }
 
-    auto shader_manager::notify_file_changed(const tempest::filesystem::path& path) -> bool
+    auto shader_manager::notify_file_changed(const tempest::filesystem::path& path) -> expected<void, shader_error>
     {
         auto path_str = path.generic_string();
         if (_asset_db != nullptr)
@@ -544,6 +584,7 @@ namespace tempest::render_system
                                    : nullopt;
 
         bool any_reloaded = false;
+        auto last_error = shader_error::not_found;
         for (uint32_t i = 1; i < _modules.size(); ++i)
         {
             const auto& mod = _modules[i];
@@ -575,13 +616,22 @@ namespace tempest::render_system
 
             if (match)
             {
-                if (reload_shader_module(shader_module_handle{i}))
+                const auto reload_res = reload_shader_module(shader_module_handle{i});
+                if (reload_res.has_value())
                 {
                     any_reloaded = true;
                 }
+                else
+                {
+                    last_error = reload_res.error();
+                }
             }
         }
-        return any_reloaded;
+        if (!any_reloaded)
+        {
+            return unexpected(last_error);
+        }
+        return {};
     }
 
     void shader_manager::process_deferred_retirements()
@@ -675,7 +725,7 @@ namespace tempest::render_system
         _legacy_bytecode_cache.clear();
     }
 
-    auto shader_manager::load_shader_bytecode(string_view shader_filename) -> vector<byte>
+    auto shader_manager::load_shader_bytecode(string_view shader_filename) -> expected<vector<byte>, shader_error>
     {
         const auto key = string{shader_filename.data(), shader_filename.size()};
         auto it = _legacy_bytecode_cache.find(key);
@@ -702,36 +752,42 @@ namespace tempest::render_system
         }
 
         auto resolved = resolve_path(tempest::filesystem::path{shader_filename});
-        if (resolved.has_value())
+        if (!resolved.has_value()) [[unlikely]]
         {
-            auto bytes = read_file_to_vector(*resolved).value_or(vector<byte>{});
-            if (!bytes.empty())
-            {
-                _legacy_bytecode_cache[key] = bytes;
-                return bytes;
-            }
+            return unexpected(shader_error::file_not_found);
         }
-        return {};
+        auto bytes_res = read_file_to_vector(*resolved);
+        if (!bytes_res.has_value()) [[unlikely]]
+        {
+            return unexpected(shader_error::read_failed);
+        }
+        if (bytes_res->empty())
+        {
+            return unexpected(shader_error::empty_bytecode);
+        }
+        _legacy_bytecode_cache[key] = *bytes_res;
+        return *bytes_res;
     }
 
     auto shader_manager::create_shader_module_desc(string_view shader_filename, rhi::shader_stage stage,
-                                                   string_view entry_point) -> optional<rhi::shader_module_desc>
+                                                   string_view entry_point)
+        -> expected<rhi::shader_module_desc, shader_error>
     {
         const auto key = string{shader_filename.data(), shader_filename.size()};
         auto it = _legacy_bytecode_cache.find(key);
         if (it == _legacy_bytecode_cache.end())
         {
-            auto bytes = load_shader_bytecode(shader_filename);
-            if (bytes.empty())
+            auto bytes_res = load_shader_bytecode(shader_filename);
+            if (!bytes_res.has_value()) [[unlikely]]
             {
-                return nullopt;
+                return unexpected(bytes_res.error());
             }
             it = _legacy_bytecode_cache.find(key);
         }
 
         if (it == _legacy_bytecode_cache.end() || it->second.empty())
         {
-            return nullopt;
+            return unexpected(shader_error::empty_bytecode);
         }
 
         return rhi::shader_module_desc{
@@ -743,7 +799,7 @@ namespace tempest::render_system
     }
 
     auto shader_manager::get_or_create_graphics_pipeline(string_view key, const rhi::graphics_pipeline_desc& desc)
-        -> rhi::graphics_pipeline_handle
+        -> expected<rhi::graphics_pipeline_handle, shader_error>
     {
         const auto key_str = string{key.data(), key.size()};
         auto it = _named_graphics_pipelines.find(key_str);
@@ -754,25 +810,27 @@ namespace tempest::render_system
 
         if (_device == nullptr)
         {
-            return {};
+            return unexpected(shader_error::pipeline_creation_failed);
         }
 
-        auto handle = _device->create_graphics_pipeline(desc);
-        if (handle.handle != 0)
+        auto handle_res = _device->create_graphics_pipeline(desc);
+        if (!handle_res.has_value()) [[unlikely]]
         {
-            const auto handle_id = static_cast<uint32_t>(_graphics_pipelines.size());
-            auto rec = graphics_pipeline_record{
-                .name = key_str,
-                .rhi_pipeline = handle,
-            };
-            _graphics_pipelines.push_back(tempest::move(rec));
-            _named_graphics_pipelines[key_str] = graphics_pipeline_handle{handle_id};
+            return unexpected(shader_error::pipeline_creation_failed);
         }
+        auto handle = *handle_res;
+        const auto handle_id = static_cast<uint32_t>(_graphics_pipelines.size());
+        auto rec = graphics_pipeline_record{
+            .name = key_str,
+            .rhi_pipeline = handle,
+        };
+        _graphics_pipelines.push_back(tempest::move(rec));
+        _named_graphics_pipelines[key_str] = graphics_pipeline_handle{handle_id};
         return handle;
     }
 
     auto shader_manager::get_or_create_compute_pipeline(string_view key, const rhi::compute_pipeline_desc& desc)
-        -> rhi::compute_pipeline_handle
+        -> expected<rhi::compute_pipeline_handle, shader_error>
     {
         const auto key_str = string{key.data(), key.size()};
         auto it = _named_compute_pipelines.find(key_str);
@@ -783,20 +841,22 @@ namespace tempest::render_system
 
         if (_device == nullptr)
         {
-            return {};
+            return unexpected(shader_error::pipeline_creation_failed);
         }
 
-        auto handle = _device->create_compute_pipeline(desc);
-        if (handle.handle != 0)
+        auto handle_res = _device->create_compute_pipeline(desc);
+        if (!handle_res.has_value()) [[unlikely]]
         {
-            const auto handle_id = static_cast<uint32_t>(_compute_pipelines.size());
-            auto rec = compute_pipeline_record{
-                .name = key_str,
-                .rhi_pipeline = handle,
-            };
-            _compute_pipelines.push_back(tempest::move(rec));
-            _named_compute_pipelines[key_str] = compute_pipeline_handle{handle_id};
+            return unexpected(shader_error::pipeline_creation_failed);
         }
+        auto handle = *handle_res;
+        const auto handle_id = static_cast<uint32_t>(_compute_pipelines.size());
+        auto rec = compute_pipeline_record{
+            .name = key_str,
+            .rhi_pipeline = handle,
+        };
+        _compute_pipelines.push_back(tempest::move(rec));
+        _named_compute_pipelines[key_str] = compute_pipeline_handle{handle_id};
         return handle;
     }
 } // namespace tempest::render_system

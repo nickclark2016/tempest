@@ -1,4 +1,5 @@
 #include <tempest/array.hpp>
+#include <tempest/assert.hpp>
 #include <tempest/render_graph/types.hpp>
 #include <tempest/render_system/passes/gtao_upsample_pass.hpp>
 #include <tempest/rhi.hpp>
@@ -26,16 +27,30 @@ namespace tempest::render_system
     auto add_gtao_upsample_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
                                 render_graph::rg_texture_id low_res_tex,
                                 render_graph::rg_texture_id linear_depth_tex, float depth_discontinuity_threshold,
-                                enum_mask<rhi::pipeline_statistic_flags> statistics) -> const gtao_upsample_pass_data&
+                                enum_mask<rhi::pipeline_statistic_flags> statistics)
+        -> expected<const gtao_upsample_pass_data&, pass_setup_error>
     {
         auto pipeline_res = shaders.find_graphics_pipeline("gtao_upsample_pipeline");
-        if (!pipeline_res)
+        if (!pipeline_res.has_value()) [[unlikely]]
         {
-            auto vert_shader =
+            if (pipeline_res.error() != shader_error::not_found)
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
+
+            const auto vert_shader_res =
                 shaders.register_shader_module("gtao_upsample.vert.spv", rhi::shader_stage::vertex, "VSMain");
-            auto frag_shader =
+            if (!vert_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+            const auto frag_shader_res =
                 shaders.register_shader_module("gtao_upsample.frag.spv", rhi::shader_stage::fragment, "FSMain");
-            const auto stages = array{vert_shader, frag_shader};
+            if (!frag_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+            const auto stages = array{*vert_shader_res, *frag_shader_res};
             const auto color_formats = array{rhi::data_format::rgba16_float};
 
             const auto tmpl = graphics_pipeline_template{
@@ -56,12 +71,15 @@ namespace tempest::render_system
             };
 
             pipeline_res = shaders.register_graphics_pipeline("gtao_upsample_pipeline", tmpl);
+            if (!pipeline_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
         }
-        TEMPEST_ASSERT(pipeline_res.has_value() && "Failed to find or register GTAO upsample pipeline");
 
         const auto upsample_pipeline = *pipeline_res;
 
-        return graph.add_graphics_pass<gtao_upsample_pass_data>(
+        const auto& pass_data = graph.add_graphics_pass<gtao_upsample_pass_data>(
             "GtaoUpsamplePass",
             [low_res_tex, linear_depth_tex, statistics](render_graph::pass_builder& builder,
                                                         gtao_upsample_pass_data& data) -> void {
@@ -110,18 +128,25 @@ namespace tempest::render_system
              depth_discontinuity_threshold](const gtao_upsample_pass_data& data,
                                             render_graph::pass_execution_context& ctx,
                                             rhi::command_list& pass_cmd) -> void {
-                auto rhi_pipeline = shaders.get_rhi_pipeline(upsample_pipeline);
-                if (rhi_pipeline.handle == 0)
+                const auto rhi_pipeline = tempest::unwrap(shaders.get_rhi_pipeline(upsample_pipeline));
+
+                pass_cmd.bind_pipeline(rhi_pipeline);
+
+                const auto low_res_desc_res = ctx.get_texture_descriptor(data.low_res_tex);
+                const auto depth_desc_res = ctx.get_texture_descriptor(data.linear_depth_tex);
+                const auto low_res_size_res = ctx.get_resolved_size(data.low_res_tex);
+                const auto linear_depth_size_res = ctx.get_resolved_size(data.linear_depth_tex);
+
+                if (!low_res_desc_res.has_value() || !depth_desc_res.has_value() || !low_res_size_res.has_value() ||
+                    !linear_depth_size_res.has_value()) [[unlikely]]
                 {
                     return;
                 }
 
-                pass_cmd.bind_pipeline(rhi_pipeline);
-
-                const auto low_res_desc = ctx.get_texture_descriptor(data.low_res_tex);
-                const auto depth_desc = ctx.get_texture_descriptor(data.linear_depth_tex);
-                const auto low_res_size = ctx.get_resolved_size(data.low_res_tex);
-                const auto linear_depth_size = ctx.get_resolved_size(data.linear_depth_tex);
+                const auto low_res_desc = *low_res_desc_res;
+                const auto depth_desc = *depth_desc_res;
+                const auto low_res_size = *low_res_size_res;
+                const auto linear_depth_size = *linear_depth_size_res;
 
                 if (low_res_desc == ~0U || depth_desc == ~0U || low_res_size.width == 0U ||
                     low_res_size.height == 0U || linear_depth_size.width == 0U || linear_depth_size.height == 0U)
@@ -148,5 +173,7 @@ namespace tempest::render_system
                 pass_cmd.push_constants(rhi::shader_stage::fragment, 0, as_bytes(span(&constants, 1)));
                 pass_cmd.draw(3, 1, 0, 0);
             });
+
+        return pass_data;
     }
 } // namespace tempest::render_system

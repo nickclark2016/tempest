@@ -7,17 +7,17 @@
 namespace tempest::render_system
 {
     auto compute_max_cascades_for_resolution(uint32_t cascade_res, uint32_t max_atlas_dim, uint32_t padding) noexcept
-        -> uint32_t
+        -> expected<uint32_t, shadow_atlas_error>
     {
         if (cascade_res == 0 || max_atlas_dim == 0)
         {
-            return 0;
+            return unexpected(shadow_atlas_error::invalid_dimensions);
         }
 
         const auto total_pad = padding * 2;
         if (max_atlas_dim <= total_pad || cascade_res > max_atlas_dim - total_pad)
         {
-            return 0;
+            return unexpected(shadow_atlas_error::does_not_fit);
         }
 
         const auto padded_tile = cascade_res + total_pad;
@@ -26,11 +26,11 @@ namespace tempest::render_system
     }
 
     auto compute_max_cascade_resolution(uint32_t num_cascades, uint32_t max_atlas_dim, uint32_t padding) noexcept
-        -> uint32_t
+        -> expected<uint32_t, shadow_atlas_error>
     {
         if (num_cascades == 0 || max_atlas_dim == 0)
         {
-            return 0;
+            return unexpected(shadow_atlas_error::invalid_dimensions);
         }
 
         const auto cols = static_cast<uint32_t>(math::ceil(math::sqrt(static_cast<float>(num_cascades))));
@@ -43,29 +43,25 @@ namespace tempest::render_system
         const auto total_pad = padding * 2;
         if (max_tile <= total_pad)
         {
-            return 0;
+            return unexpected(shadow_atlas_error::does_not_fit);
         }
 
         const auto available_res = max_tile - total_pad;
         if (available_res == 0)
         {
-            return 0;
+            return unexpected(shadow_atlas_error::does_not_fit);
         }
 
         return available_res;
     }
 
     auto calculate_directional_shadow_atlas_plan(uint32_t cascade_res, uint32_t num_cascades, uint32_t max_atlas_dim,
-                                                 uint32_t padding) noexcept -> shadow_atlas_plan
+                                                 uint32_t padding) noexcept
+        -> expected<shadow_atlas_plan, shadow_atlas_error>
     {
         if (num_cascades == 0 || cascade_res == 0)
         {
-            const auto fallback_size = max_atlas_dim > 0 ? tempest::min(max_atlas_dim, 512U) : 512U;
-            return shadow_atlas_plan{
-                .atlas_size = {fallback_size, fallback_size},
-                .effective_cascade_resolution = 0,
-                .was_clamped = false,
-            };
+            return unexpected(shadow_atlas_error::invalid_dimensions);
         }
 
         const auto effective_max_dim = max_atlas_dim > 0 ? max_atlas_dim : 8192U;
@@ -83,11 +79,12 @@ namespace tempest::render_system
         if (req_w > effective_max_dim || req_h > effective_max_dim)
         {
             const auto max_supported_res = compute_max_cascade_resolution(num_cascades, effective_max_dim, padding);
-            if (max_supported_res > 0)
+            if (!max_supported_res.has_value()) [[unlikely]]
             {
-                effective_res = tempest::min(cascade_res, max_supported_res);
-                was_clamped = (effective_res != cascade_res);
+                return unexpected(max_supported_res.error());
             }
+            effective_res = tempest::min(cascade_res, *max_supported_res);
+            was_clamped = (effective_res != cascade_res);
         }
 
         const auto final_padded_tile = effective_res + total_pad;

@@ -50,7 +50,8 @@ namespace tempest::render_graph
                             rhi::image_layout initial_layout = rhi::image_layout::undefined) -> rg_texture_id;
         auto import_buffer(rhi::buffer_handle handle) -> rg_buffer_id;
 
-        [[nodiscard]] auto resolve_texture_size(rg_texture_id tex) const -> resolved_size;
+        [[nodiscard]] auto resolve_texture_size(rg_texture_id tex) const
+            -> expected<resolved_size, resource_lookup_error>;
 
         template <typename PassData, typename SetupFn, typename ExecuteFn>
         auto add_graphics_pass(string_view name, SetupFn&& setup, ExecuteFn&& execute) -> const PassData&
@@ -109,12 +110,14 @@ namespace tempest::render_graph
             return _allocator;
         }
 
-        [[nodiscard]] auto get_physical_texture(uint32_t id) const noexcept -> const physical_texture_allocation*
+        [[nodiscard]] auto get_physical_texture(uint32_t id) const noexcept
+            -> expected<const physical_texture_allocation&, resource_lookup_error>
         {
             return _allocator.get_texture(id);
         }
 
-        [[nodiscard]] auto get_physical_buffer(uint32_t id) const noexcept -> const physical_buffer_allocation*
+        [[nodiscard]] auto get_physical_buffer(uint32_t id) const noexcept
+            -> expected<const physical_buffer_allocation&, resource_lookup_error>
         {
             return _allocator.get_buffer(id);
         }

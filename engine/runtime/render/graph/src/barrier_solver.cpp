@@ -58,11 +58,12 @@ namespace tempest::render_graph
             // Texture Barriers
             for (const auto& access : pass.texture_accesses)
             {
-                const auto* alloc = allocator.get_texture(access.texture.id);
-                if (alloc == nullptr || alloc->handle.handle == 0)
+                const auto alloc_res = allocator.get_texture(access.texture.id);
+                if (!alloc_res.has_value() || alloc_res->handle.handle == 0) [[unlikely]]
                 {
                     continue;
                 }
+                const auto* alloc = &*alloc_res;
 
                 const auto handle_val = alloc->handle.handle;
                 const auto dst_stages = access.stages;
@@ -205,11 +206,12 @@ namespace tempest::render_graph
             // Buffer Barriers
             for (const auto& access : pass.buffer_accesses)
             {
-                const auto* alloc = allocator.get_buffer(access.buffer.id);
-                if (alloc == nullptr || alloc->handle.handle == 0)
+                const auto alloc_res = allocator.get_buffer(access.buffer.id);
+                if (!alloc_res.has_value() || alloc_res->handle.handle == 0) [[unlikely]]
                 {
                     continue;
                 }
+                const auto* alloc = &*alloc_res;
 
                 const auto handle_val = alloc->handle.handle;
                 const auto dst_stages = access.stages;

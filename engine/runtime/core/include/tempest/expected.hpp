@@ -2,6 +2,7 @@
 #define tempest_core_expected_hpp
 
 #include <tempest/api.hpp>
+#include <tempest/assert.hpp>
 #include <tempest/memory.hpp>
 #include <tempest/type_traits.hpp>
 
@@ -1550,6 +1551,420 @@ namespace tempest
     }
 
     template <typename T, typename E>
+    class expected<T&, E>
+    {
+      public:
+        using value_type = T;
+        using error_type = E;
+        using unexpected_type = unexpected<E>;
+
+        constexpr expected() = delete;
+
+        constexpr expected(const expected& other)
+            requires is_copy_constructible_v<E>
+            : _has_value{other._has_value}
+        {
+            if (_has_value)
+            {
+                _value = other._value;
+            }
+            else
+            {
+                [[maybe_unused]] const auto* constructed_err = tempest::construct_at(&_error, other._error);
+            }
+        }
+
+        constexpr expected(expected&& other) noexcept(is_nothrow_move_constructible_v<E>)
+            requires is_move_constructible_v<E>
+            : _has_value{other._has_value}
+        {
+            if (_has_value)
+            {
+                _value = other._value;
+            }
+            else
+            {
+                [[maybe_unused]] const auto* constructed_err =
+                    tempest::construct_at(&_error, tempest::move(other._error));
+            }
+        }
+
+        constexpr expected(T& value) noexcept : _value{tempest::addressof(value)}, _has_value{true}
+        {
+        }
+
+        template <typename U>
+            requires(!is_same_v<remove_cvref_t<U>, in_place_t> && !is_same_v<expected<T&, E>, remove_cvref_t<U>> &&
+                     !is_same_v<remove_cvref_t<U>, remove_cv_t<T>> && is_convertible_v<U*, T*>)
+        constexpr expected(U& value) noexcept : _value{tempest::addressof(value)}, _has_value{true}
+        {
+        }
+
+        constexpr expected(const remove_const_t<T>&&) = delete;
+
+        template <typename G>
+            requires is_constructible_v<E, const G&>
+        constexpr explicit(!is_convertible_v<const G&, E>) expected(const unexpected<G>& value)
+            : _error{value.value}, _has_value{false}
+        {
+        }
+
+        template <typename G>
+            requires is_constructible_v<E, G>
+        constexpr explicit(!is_convertible_v<G&&, E>) expected(unexpected<G>&& value)
+            : _error{tempest::move(value.value)}, _has_value{false}
+        {
+        }
+
+        constexpr explicit expected(in_place_t /*unused*/, T& value) noexcept
+            : _value{tempest::addressof(value)}, _has_value{true}
+        {
+        }
+
+        template <typename... Args>
+            requires is_constructible_v<E, Args...>
+        constexpr explicit expected(unexpect_t /*unused*/, Args&&... args)
+            : _error{tempest::forward<Args>(args)...}, _has_value{false}
+        {
+        }
+
+        constexpr ~expected()
+        {
+            if (!_has_value)
+            {
+                tempest::destroy_at(&_error);
+            }
+        }
+
+        constexpr auto operator=(const expected& other) -> expected&
+            requires is_copy_constructible_v<E> && is_copy_assignable_v<E>
+        {
+            if (this == tempest::addressof(other))
+            {
+                return *this;
+            }
+
+            if (_has_value && other._has_value)
+            {
+                _value = other._value;
+            }
+            else if (!_has_value && !other._has_value)
+            {
+                _error = other._error;
+            }
+            else if (_has_value && !other._has_value)
+            {
+                [[maybe_unused]] const auto* constructed_err = tempest::construct_at(&_error, other._error);
+            }
+            else
+            {
+                tempest::destroy_at(&_error);
+                _value = other._value;
+            }
+
+            _has_value = other._has_value;
+            return *this;
+        }
+
+        constexpr auto operator=(expected&& other) noexcept(is_nothrow_move_constructible_v<E> &&
+                                                            is_nothrow_move_assignable_v<E>) -> expected&
+            requires is_move_constructible_v<E> && is_move_assignable_v<E>
+        {
+            if (this == tempest::addressof(other))
+            {
+                return *this;
+            }
+
+            if (_has_value && other._has_value)
+            {
+                _value = other._value;
+            }
+            else if (!_has_value && !other._has_value)
+            {
+                _error = tempest::move(other._error);
+            }
+            else if (_has_value && !other._has_value)
+            {
+                [[maybe_unused]] const auto* constructed_err =
+                    tempest::construct_at(&_error, tempest::move(other._error));
+            }
+            else
+            {
+                tempest::destroy_at(&_error);
+                _value = other._value;
+            }
+
+            _has_value = other._has_value;
+            return *this;
+        }
+
+        template <typename G>
+            requires(is_constructible_v<E, const G&> && is_assignable_v<E&, const G&>)
+        constexpr auto operator=(const unexpected<G>& value) -> expected&
+        {
+            if (!_has_value)
+            {
+                _error = value.value;
+            }
+            else
+            {
+                [[maybe_unused]] const auto* constructed_err = tempest::construct_at(&_error, value.value);
+                _has_value = false;
+            }
+
+            return *this;
+        }
+
+        template <typename G>
+            requires(is_constructible_v<E, G> && is_assignable_v<E&, G>)
+        constexpr auto operator=(unexpected<G>&& value) -> expected&
+        {
+            if (!_has_value)
+            {
+                _error = tempest::move(value.value);
+            }
+            else
+            {
+                [[maybe_unused]] const auto* constructed_err =
+                    tempest::construct_at(&_error, tempest::move(value.value));
+                _has_value = false;
+            }
+
+            return *this;
+        }
+
+        constexpr auto operator->() const noexcept -> T*
+        {
+            return _value;
+        }
+
+        constexpr auto operator*() const noexcept -> T&
+        {
+            return *_value;
+        }
+
+        constexpr explicit operator bool() const noexcept
+        {
+            return has_value();
+        }
+
+        [[nodiscard]] constexpr auto has_value() const noexcept -> bool
+        {
+            return _has_value;
+        }
+
+        [[nodiscard]] constexpr auto value() const -> T&
+        {
+            return *_value;
+        }
+
+        [[nodiscard]] constexpr auto error() const& -> const E&
+        {
+            return _error;
+        }
+
+        constexpr auto error() & -> E&
+        {
+            return _error;
+        }
+
+        [[nodiscard]] constexpr auto error() const&& -> const E&&
+        {
+            return tempest::move(_error);
+        }
+
+        constexpr auto error() && -> E&&
+        {
+            return tempest::move(_error);
+        }
+
+        template <typename U>
+            requires is_copy_constructible_v<remove_cv_t<T>> && is_convertible_v<U, remove_cv_t<T>>
+        constexpr auto value_or(U&& default_value) const -> remove_cv_t<T>
+        {
+            return has_value() ? *_value : static_cast<remove_cv_t<T>>(tempest::forward<U>(default_value));
+        }
+
+        template <typename G = E>
+            requires is_copy_constructible_v<E> && is_convertible_v<G, E>
+        constexpr auto error_or(G&& default_error) const& -> E
+        {
+            return has_value() ? static_cast<E>(tempest::forward<G>(default_error)) : _error;
+        }
+
+        template <typename G = E>
+            requires is_move_constructible_v<E> && is_convertible_v<G, E>
+        constexpr auto error_or(G&& default_error) && -> E
+        {
+            return has_value() ? static_cast<E>(tempest::forward<G>(default_error)) : tempest::move(_error);
+        }
+
+        template <typename F>
+        constexpr auto and_then(F&& func) const&
+        {
+            using result_t = remove_cvref_t<invoke_result_t<F, T&>>;
+            if (has_value())
+            {
+                return invoke(tempest::forward<F>(func), *_value);
+            }
+
+            return result_t(unexpect, _error);
+        }
+
+        template <typename F>
+        constexpr auto and_then(F&& func) &&
+        {
+            using result_t = remove_cvref_t<invoke_result_t<F, T&>>;
+            if (has_value())
+            {
+                return invoke(tempest::forward<F>(func), *_value);
+            }
+
+            return result_t(unexpect, tempest::move(_error));
+        }
+
+        template <typename F>
+        constexpr auto transform(F&& func) const&
+        {
+            using result_value_t = remove_cv_t<invoke_result_t<F, T&>>;
+            if constexpr (is_void_v<result_value_t>)
+            {
+                if (has_value())
+                {
+                    invoke(tempest::forward<F>(func), *_value);
+                    return expected<void, E>();
+                }
+
+                return expected<void, E>(unexpect, _error);
+            }
+            else
+            {
+                if (has_value())
+                {
+                    return expected<result_value_t, E>(invoke(tempest::forward<F>(func), *_value));
+                }
+
+                return expected<result_value_t, E>(unexpect, _error);
+            }
+        }
+
+        template <typename F>
+        constexpr auto transform(F&& func) &&
+        {
+            using result_value_t = remove_cv_t<invoke_result_t<F, T&>>;
+            if constexpr (is_void_v<result_value_t>)
+            {
+                if (has_value())
+                {
+                    invoke(tempest::forward<F>(func), *_value);
+                    return expected<void, E>();
+                }
+
+                return expected<void, E>(unexpect, tempest::move(_error));
+            }
+            else
+            {
+                if (has_value())
+                {
+                    return expected<result_value_t, E>(invoke(tempest::forward<F>(func), *_value));
+                }
+
+                return expected<result_value_t, E>(unexpect, tempest::move(_error));
+            }
+        }
+
+        template <typename F>
+        constexpr auto or_else(F&& func) const&
+        {
+            using result_t = remove_cvref_t<invoke_result_t<F, const E&>>;
+            if (has_value())
+            {
+                return result_t(*_value);
+            }
+
+            return invoke(tempest::forward<F>(func), _error);
+        }
+
+        template <typename F>
+        constexpr auto or_else(F&& func) &&
+        {
+            using result_t = remove_cvref_t<invoke_result_t<F, E&&>>;
+            if (has_value())
+            {
+                return result_t(*_value);
+            }
+
+            return invoke(tempest::forward<F>(func), tempest::move(_error));
+        }
+
+        template <typename F>
+        constexpr auto transform_error(F&& func) const&
+        {
+            using err_t = remove_cvref_t<invoke_result_t<F, const E&>>;
+            if (has_value())
+            {
+                return expected<T&, err_t>(*_value);
+            }
+
+            return expected<T&, err_t>(unexpect, invoke(tempest::forward<F>(func), _error));
+        }
+
+        template <typename F>
+        constexpr auto transform_error(F&& func) &&
+        {
+            using err_t = remove_cvref_t<invoke_result_t<F, E&&>>;
+            if (has_value())
+            {
+                return expected<T&, err_t>(*_value);
+            }
+
+            return expected<T&, err_t>(unexpect, invoke(tempest::forward<F>(func), tempest::move(_error)));
+        }
+
+        constexpr void swap(expected& other) noexcept(is_nothrow_move_constructible_v<E> &&
+                                                      is_nothrow_swappable_v<E>)
+        {
+            if (_has_value && other._has_value)
+            {
+                tempest::swap(_value, other._value);
+            }
+            else if (!_has_value && !other._has_value)
+            {
+                tempest::swap(_error, other._error);
+            }
+            else if (_has_value && !other._has_value)
+            {
+                auto temp_ptr = _value;
+                auto temp_err = tempest::move(other._error);
+                tempest::destroy_at(&other._error);
+                other._value = temp_ptr;
+                other._has_value = true;
+                [[maybe_unused]] const auto* constructed_err = tempest::construct_at(&_error, tempest::move(temp_err));
+                _has_value = false;
+            }
+            else
+            {
+                auto temp_ptr = other._value;
+                auto temp_err = tempest::move(_error);
+                tempest::destroy_at(&_error);
+                _value = temp_ptr;
+                _has_value = true;
+                [[maybe_unused]] const auto* constructed_err =
+                    tempest::construct_at(&other._error, tempest::move(temp_err));
+                other._has_value = false;
+            }
+        }
+
+      private:
+        union {
+            T* _value;
+            E _error;
+        };
+
+        bool _has_value;
+    };
+
+    template <typename T, typename E>
     constexpr void swap(expected<T, E>& a, expected<T, E>& b) noexcept(noexcept(a.swap(b)))
     {
         a.swap(b);
@@ -1858,6 +2273,48 @@ namespace tempest
     {
         return detail::expected_visitor<const expected<T, E>&, Callable>()(tempest::move(exp),
                                                                            tempest::forward<Callable>(func));
+    }
+
+    template <typename T, typename E>
+        requires(!is_void_v<T> && !is_reference_v<T>)
+    [[nodiscard]] constexpr auto unwrap(const expected<T, E>& res) noexcept -> const T&
+    {
+        TEMPEST_ASSERT(res.has_value());
+        return *res;
+    }
+
+    template <typename T, typename E>
+        requires(!is_void_v<T> && !is_reference_v<T>)
+    [[nodiscard]] constexpr auto unwrap(expected<T, E>&& res) noexcept(is_nothrow_move_constructible_v<T>) -> T
+    {
+        TEMPEST_ASSERT(res.has_value());
+        return tempest::move(*res);
+    }
+
+    template <typename T, typename E>
+    [[nodiscard]] constexpr auto unwrap(const expected<T&, E>& res) noexcept -> T&
+    {
+        TEMPEST_ASSERT(res.has_value());
+        return *res;
+    }
+
+    template <typename T, typename E>
+    [[nodiscard]] constexpr auto unwrap(expected<T&, E>&& res) noexcept -> T&
+    {
+        TEMPEST_ASSERT(res.has_value());
+        return *res;
+    }
+
+    template <typename E>
+    constexpr void unwrap(const expected<void, E>& res) noexcept
+    {
+        TEMPEST_ASSERT(res.has_value());
+    }
+
+    template <typename E>
+    constexpr void unwrap(expected<void, E>&& res) noexcept
+    {
+        TEMPEST_ASSERT(res.has_value());
     }
 } // namespace tempest
 

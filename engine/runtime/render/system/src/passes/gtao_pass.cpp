@@ -1,5 +1,6 @@
 #include <tempest/algorithm.hpp>
 #include <tempest/array.hpp>
+#include <tempest/assert.hpp>
 #include <tempest/math.hpp>
 #include <tempest/render_graph/types.hpp>
 #include <tempest/render_system/passes/gtao_pass.hpp>
@@ -54,7 +55,8 @@ namespace tempest::render_system
     auto add_gtao_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
                        render_graph::rg_texture_id linear_depth_tex, uint32_t slice_count, uint32_t steps_per_slice,
                        float radius, float thickness, float power, const gtao_ssil_params& ssil_params,
-                       enum_mask<rhi::pipeline_statistic_flags> pipeline_stats) -> const gtao_pass_data&
+                       enum_mask<rhi::pipeline_statistic_flags> pipeline_stats)
+        -> expected<const gtao_pass_data&, pass_setup_error>
     {
         const auto ssil_enabled = ssil_params.enabled;
         const auto pipeline_name = ssil_enabled ? "gtao_ssil_pipeline" : "gtao_pipeline";
@@ -62,18 +64,32 @@ namespace tempest::render_system
         const auto resolution_scale = ssil_enabled ? tempest::clamp(ssil_params.resolution_scale, 0.25F, 1.0F) : 1.0F;
 
         auto gtao_pipeline_handle_res = shaders.find_graphics_pipeline(pipeline_name);
-        if (!gtao_pipeline_handle_res)
+        if (!gtao_pipeline_handle_res.has_value()) [[unlikely]]
         {
+            if (gtao_pipeline_handle_res.error() != shader_error::not_found)
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
+
             const auto vert_name = ssil_enabled ? "gtao_ssil.vert.spv" : "gtao.vert.spv";
             const auto frag_name = ssil_enabled ? "gtao_ssil.frag.spv" : "gtao.frag.spv";
-            auto vert_shader = shaders.register_shader_module(vert_name, rhi::shader_stage::vertex, "VSMain");
-            auto frag_shader = shaders.register_shader_module(frag_name, rhi::shader_stage::fragment, "FSMain");
-            auto stages = array{vert_shader, frag_shader};
-            auto color_formats = array{
+            const auto vert_shader_res = shaders.register_shader_module(vert_name, rhi::shader_stage::vertex, "VSMain");
+            if (!vert_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+            const auto frag_shader_res =
+                shaders.register_shader_module(frag_name, rhi::shader_stage::fragment, "FSMain");
+            if (!frag_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+            const auto stages = array{*vert_shader_res, *frag_shader_res};
+            const auto color_formats = array{
                 output_format,
             };
 
-            auto tmpl = graphics_pipeline_template{
+            const auto tmpl = graphics_pipeline_template{
                 .shader_modules = stages,
                 .color_attachment_formats = color_formats,
                 .primitive_topology = rhi::primitive_topology::triangle_list,
@@ -91,11 +107,15 @@ namespace tempest::render_system
             };
 
             gtao_pipeline_handle_res = shaders.register_graphics_pipeline(pipeline_name, tmpl);
+            if (!gtao_pipeline_handle_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
         }
 
         const auto gtao_pipeline_handle = *gtao_pipeline_handle_res;
 
-        return graph.add_graphics_pass<gtao_pass_data>(
+        const auto& pass_data = graph.add_graphics_pass<gtao_pass_data>(
             "GtaoPass",
             [linear_depth_tex, &pool, ssil_enabled, output_format, resolution_scale, ssil_params,
              pipeline_stats](render_graph::pass_builder& builder, gtao_pass_data& data) -> void {
@@ -176,18 +196,24 @@ namespace tempest::render_system
             [gtao_pipeline_handle, &shaders, &pool, slice_count, steps_per_slice, radius, thickness, power,
              ssil_params](const gtao_pass_data& data, render_graph::pass_execution_context& ctx,
                           rhi::command_list& pass_cmd) -> void {
-                auto rhi_pipeline = shaders.get_rhi_pipeline(gtao_pipeline_handle);
-                if (rhi_pipeline.handle == 0)
+                const auto rhi_pipeline = tempest::unwrap(shaders.get_rhi_pipeline(gtao_pipeline_handle));
+
+                pass_cmd.bind_pipeline(rhi_pipeline);
+
+                const auto linear_depth_desc_res = ctx.get_texture_descriptor(data.linear_depth_texture);
+                const auto scene_constants_bda = pool.get_scene_constants_address();
+                const auto linear_depth_size_res = ctx.get_resolved_size(data.linear_depth_texture);
+                const auto target_size_res = ctx.get_resolved_size(data.gtao_raw);
+
+                if (!linear_depth_desc_res.has_value() || !linear_depth_size_res.has_value() ||
+                    !target_size_res.has_value()) [[unlikely]]
                 {
                     return;
                 }
 
-                pass_cmd.bind_pipeline(rhi_pipeline);
-
-                const auto linear_depth_desc_idx = ctx.get_texture_descriptor(data.linear_depth_texture);
-                const auto scene_constants_bda = pool.get_scene_constants_address();
-                const auto linear_depth_size = ctx.get_resolved_size(data.linear_depth_texture);
-                const auto target_size = ctx.get_resolved_size(data.gtao_raw);
+                const auto linear_depth_desc_idx = *linear_depth_desc_res;
+                const auto linear_depth_size = *linear_depth_size_res;
+                const auto target_size = *target_size_res;
 
                 // Ensure that the linear depth texture descriptor and scene constants buffer are valid before proceeding.
                 if (linear_depth_desc_idx == ~0U || scene_constants_bda == 0 || linear_depth_size.width == 0U ||
@@ -205,12 +231,25 @@ namespace tempest::render_system
                 const auto max_hdr_mip =
                     (max_possible_mips > 1U) ? static_cast<float>(max_possible_mips - 1U) : 0.0F;
 
-                const auto prev_hdr_desc_idx =
-                    data.prev_hdr_texture.is_valid() ? ctx.get_texture_descriptor(data.prev_hdr_texture) : ~0U;
-                const auto prev_linear_depth_desc_idx =
-                    data.prev_linear_depth_texture.is_valid()
-                        ? ctx.get_texture_descriptor(data.prev_linear_depth_texture)
-                        : ~0U;
+                auto prev_hdr_desc_idx = ~0U;
+                if (data.prev_hdr_texture.is_valid())
+                {
+                    const auto prev_hdr_desc_res = ctx.get_texture_descriptor(data.prev_hdr_texture);
+                    if (prev_hdr_desc_res.has_value())
+                    {
+                        prev_hdr_desc_idx = *prev_hdr_desc_res;
+                    }
+                }
+
+                auto prev_linear_depth_desc_idx = ~0U;
+                if (data.prev_linear_depth_texture.is_valid())
+                {
+                    const auto prev_linear_depth_desc_res = ctx.get_texture_descriptor(data.prev_linear_depth_texture);
+                    if (prev_linear_depth_desc_res.has_value())
+                    {
+                        prev_linear_depth_desc_idx = *prev_linear_depth_desc_res;
+                    }
+                }
                 const auto clamped_scale = tempest::clamp(ssil_params.resolution_scale, 0.25F, 1.0F);
                 const auto depth_mip_level = (ssil_params.enabled && clamped_scale < 0.75F) ? 1.0F : 0.0F;
 
@@ -241,5 +280,7 @@ namespace tempest::render_system
                 pass_cmd.push_constants(rhi::shader_stage::fragment, 0, as_bytes(span(&constants, 1)));
                 pass_cmd.draw(3, 1, 0, 0);
             });
+
+        return pass_data;
     }
 } // namespace tempest::render_system

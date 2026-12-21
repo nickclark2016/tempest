@@ -39,7 +39,9 @@ namespace tempest::rhi::vk
         auto devices = context->enumerate_devices();
         ASSERT_FALSE(devices.empty());
 
-        auto device = context->create_device(devices[0].device_uuid);
+        auto device_res = context->create_device(devices[0].device_uuid);
+        ASSERT_TRUE(device_res.has_value());
+        auto device = tempest::move(device_res).value();
         ASSERT_TRUE(device != nullptr);
 
         // Create a GLFW window
@@ -91,7 +93,9 @@ namespace tempest::rhi::vk
         auto devices = context->enumerate_devices();
         ASSERT_FALSE(devices.empty());
 
-        auto device = context->create_device(devices[0].device_uuid);
+        auto device_res = context->create_device(devices[0].device_uuid);
+        ASSERT_TRUE(device_res.has_value());
+        auto device = tempest::move(device_res).value();
         ASSERT_TRUE(device != nullptr);
 
         // Create a GLFW window
@@ -150,7 +154,9 @@ namespace tempest::rhi::vk
         auto devices = context->enumerate_devices();
         ASSERT_FALSE(devices.empty());
 
-        auto device = context->create_device(devices[0].device_uuid);
+        auto device_res = context->create_device(devices[0].device_uuid);
+        ASSERT_TRUE(device_res.has_value());
+        auto device = tempest::move(device_res).value();
         ASSERT_TRUE(device != nullptr);
 
         // Create a GLFW window
@@ -204,11 +210,11 @@ namespace tempest::rhi::vk
             .preferred_image_count = capabilities.min_image_count + 1,
         };
 
-        auto render_surface = device->create_render_surface(render_surface_desc);
+        auto render_surface_res = device->create_render_surface(render_surface_desc);
         // Note: swapchain wrapper will be implemented in presentation phase
-        if (render_surface != nullptr)
+        if (render_surface_res.has_value() && *render_surface_res != nullptr)
         {
-            device->destroy_render_surface(tempest::move(render_surface));
+            device->destroy_render_surface(tempest::move(render_surface_res).value());
         }
 
         // Clean up
@@ -230,7 +236,9 @@ namespace tempest::rhi::vk
         auto devices = context->enumerate_devices();
         ASSERT_FALSE(devices.empty());
 
-        auto device = context->create_device(devices[0].device_uuid);
+        auto device_res = context->create_device(devices[0].device_uuid);
+        ASSERT_TRUE(device_res.has_value());
+        auto device = tempest::move(device_res).value();
         ASSERT_NE(device, nullptr);
 
         auto buf_desc = buffer_desc{
@@ -239,7 +247,9 @@ namespace tempest::rhi::vk
             .usage = buffer_usage::storage_buffer | buffer_usage::device_address,
         };
 
-        auto buf = device->create_buffer(buf_desc);
+        auto buf_res = device->create_buffer(buf_desc);
+        ASSERT_TRUE(buf_res.has_value());
+        const auto buf = *buf_res;
         EXPECT_NE(buf.handle, 0ULL);
         EXPECT_NE(buf.gpu_address, 0ULL);
         EXPECT_EQ(buf.cpu_address, nullptr);
@@ -260,7 +270,9 @@ namespace tempest::rhi::vk
         auto devices = context->enumerate_devices();
         ASSERT_FALSE(devices.empty());
 
-        auto device = context->create_device(devices[0].device_uuid);
+        auto device_res = context->create_device(devices[0].device_uuid);
+        ASSERT_TRUE(device_res.has_value());
+        auto device = tempest::move(device_res).value();
         ASSERT_NE(device, nullptr);
 
         auto buf_desc = buffer_desc{
@@ -269,7 +281,9 @@ namespace tempest::rhi::vk
             .usage = buffer_usage::storage_buffer | buffer_usage::device_address,
         };
 
-        auto buf = device->create_buffer(buf_desc);
+        auto buf_res = device->create_buffer(buf_desc);
+        ASSERT_TRUE(buf_res.has_value());
+        const auto buf = *buf_res;
         EXPECT_NE(buf.handle, 0ULL);
         EXPECT_NE(buf.gpu_address, 0ULL);
         EXPECT_NE(buf.cpu_address, nullptr);
@@ -303,7 +317,9 @@ namespace tempest::rhi::vk
         auto devices = context->enumerate_devices();
         ASSERT_FALSE(devices.empty());
 
-        auto device = context->create_device(devices[0].device_uuid);
+        auto device_res = context->create_device(devices[0].device_uuid);
+        ASSERT_TRUE(device_res.has_value());
+        auto device = tempest::move(device_res).value();
         ASSERT_NE(device, nullptr);
 
         auto buf_desc = buffer_desc{
@@ -312,7 +328,9 @@ namespace tempest::rhi::vk
             .usage = buffer_usage::transfer_dst,
         };
 
-        auto buf = device->create_buffer(buf_desc);
+        auto buf_res = device->create_buffer(buf_desc);
+        ASSERT_TRUE(buf_res.has_value());
+        const auto buf = *buf_res;
         EXPECT_NE(buf.handle, 0ULL);
         EXPECT_NE(buf.cpu_address, nullptr);
 
@@ -332,7 +350,9 @@ namespace tempest::rhi::vk
         auto devices = context->enumerate_devices();
         ASSERT_FALSE(devices.empty());
 
-        auto device = context->create_device(devices[0].device_uuid);
+        auto device_res = context->create_device(devices[0].device_uuid);
+        ASSERT_TRUE(device_res.has_value());
+        auto device = tempest::move(device_res).value();
         ASSERT_NE(device, nullptr);
 
         auto tex_desc = texture_desc{
@@ -346,7 +366,9 @@ namespace tempest::rhi::vk
             .usage = texture_usage::color_attachment | texture_usage::sampled,
         };
 
-        auto tex = device->create_texture(tex_desc);
+        auto tex_res = device->create_texture(tex_desc);
+        ASSERT_TRUE(tex_res.has_value());
+        const auto tex = *tex_res;
         EXPECT_NE(tex.handle, 0ULL);
 
         auto view_desc = texture_view_desc{
@@ -357,7 +379,9 @@ namespace tempest::rhi::vk
             .array_layer_count = 1,
         };
 
-        auto view = device->create_texture_view(tex, view_desc);
+        auto view_res = device->create_texture_view(tex, view_desc);
+        ASSERT_TRUE(view_res.has_value());
+        const auto view = *view_res;
         EXPECT_NE(view.handle, 0ULL);
 
         device->destroy_texture_view(view);
@@ -377,7 +401,9 @@ namespace tempest::rhi::vk
         auto devices = context->enumerate_devices();
         ASSERT_FALSE(devices.empty());
 
-        auto device = context->create_device(devices[0].device_uuid);
+        auto device_res = context->create_device(devices[0].device_uuid);
+        ASSERT_TRUE(device_res.has_value());
+        auto device = tempest::move(device_res).value();
         ASSERT_NE(device, nullptr);
 
         auto samp_desc = sampler_desc{
@@ -394,7 +420,9 @@ namespace tempest::rhi::vk
             .compare_op = nullopt,
         };
 
-        auto samp = device->create_sampler(samp_desc);
+        auto samp_res = device->create_sampler(samp_desc);
+        ASSERT_TRUE(samp_res.has_value());
+        const auto samp = *samp_res;
         EXPECT_NE(samp.handle, 0ULL);
 
         device->destroy_sampler(samp);
@@ -413,16 +441,24 @@ namespace tempest::rhi::vk
         auto devices = context->enumerate_devices();
         ASSERT_FALSE(devices.empty());
 
-        auto device = context->create_device(devices[0].device_uuid);
+        auto device_res = context->create_device(devices[0].device_uuid);
+        ASSERT_TRUE(device_res.has_value());
+        auto device = tempest::move(device_res).value();
         ASSERT_NE(device, nullptr);
 
-        auto timeline_sem = device->create_timeline_semaphore();
+        auto timeline_sem_res = device->create_timeline_semaphore();
+        ASSERT_TRUE(timeline_sem_res.has_value());
+        const auto timeline_sem = *timeline_sem_res;
         EXPECT_NE(timeline_sem.handle, 0ULL);
 
-        auto binary_sem = device->create_binary_semaphore();
+        auto binary_sem_res = device->create_binary_semaphore();
+        ASSERT_TRUE(binary_sem_res.has_value());
+        const auto binary_sem = *binary_sem_res;
         EXPECT_NE(binary_sem.handle, 0ULL);
 
-        auto evt = device->create_event();
+        auto evt_res = device->create_event();
+        ASSERT_TRUE(evt_res.has_value());
+        const auto evt = *evt_res;
         EXPECT_NE(evt.handle, 0ULL);
 
         device->destroy_semaphore(timeline_sem);
@@ -443,7 +479,9 @@ namespace tempest::rhi::vk
         auto devices = context->enumerate_devices();
         ASSERT_FALSE(devices.empty());
 
-        auto device = context->create_device(devices[0].device_uuid);
+        auto device_res = context->create_device(devices[0].device_uuid);
+        ASSERT_TRUE(device_res.has_value());
+        auto device = tempest::move(device_res).value();
         ASSERT_NE(device, nullptr);
 
         auto tex_desc = texture_desc{
@@ -457,7 +495,9 @@ namespace tempest::rhi::vk
             .usage = texture_usage::depth_stencil_attachment | texture_usage::sampled,
         };
 
-        auto tex = device->create_texture(tex_desc);
+        auto tex_res = device->create_texture(tex_desc);
+        ASSERT_TRUE(tex_res.has_value());
+        const auto tex = *tex_res;
         EXPECT_NE(tex.handle, 0ULL);
 
         auto view_desc = texture_view_desc{
@@ -468,7 +508,9 @@ namespace tempest::rhi::vk
             .array_layer_count = 1,
         };
 
-        auto view = device->create_texture_view(tex, view_desc);
+        auto view_res = device->create_texture_view(tex, view_desc);
+        ASSERT_TRUE(view_res.has_value());
+        const auto view = *view_res;
         EXPECT_NE(view.handle, 0ULL);
 
         device->destroy_texture_view(view);
@@ -488,18 +530,22 @@ namespace tempest::rhi::vk
         auto devices = context->enumerate_devices();
         ASSERT_FALSE(devices.empty());
 
-        auto device = context->create_device(devices[0].device_uuid);
+        auto device_res = context->create_device(devices[0].device_uuid);
+        ASSERT_TRUE(device_res.has_value());
+        auto device = tempest::move(device_res).value();
         ASSERT_NE(device, nullptr);
 
         auto buffers = vector<buffer_handle>{};
         buffers.reserve(64);
         for (auto i = 0U; i < 64; ++i)
         {
-            auto buf = device->create_buffer(buffer_desc{
+            auto buf_res = device->create_buffer(buffer_desc{
                 .size = static_cast<uint64_t>(256) * (i + 1),
                 .memory_usage = (i % 2 == 0) ? memory_usage::device_only : memory_usage::upload,
                 .usage = buffer_usage::storage_buffer | buffer_usage::device_address,
             });
+            ASSERT_TRUE(buf_res.has_value());
+            const auto buf = *buf_res;
             EXPECT_NE(buf.handle, 0ULL);
             buffers.push_back(buf);
         }
@@ -523,7 +569,9 @@ namespace tempest::rhi::vk
         auto devices = context->enumerate_devices();
         ASSERT_FALSE(devices.empty());
 
-        auto device = context->create_device(devices[0].device_uuid);
+        auto device_res = context->create_device(devices[0].device_uuid);
+        ASSERT_TRUE(device_res.has_value());
+        auto device = tempest::move(device_res).value();
         ASSERT_NE(device, nullptr);
 
         auto tex_desc = texture_desc{
@@ -537,10 +585,14 @@ namespace tempest::rhi::vk
             .usage = texture_usage::storage | texture_usage::sampled,
         };
 
-        auto tex = device->create_texture(tex_desc);
+        auto tex_res = device->create_texture(tex_desc);
+        ASSERT_TRUE(tex_res.has_value());
+        const auto tex = *tex_res;
         EXPECT_NE(tex.handle, 0ULL);
 
-        auto view = device->create_texture_view(tex, texture_view_desc{});
+        auto view_res = device->create_texture_view(tex, texture_view_desc{});
+        ASSERT_TRUE(view_res.has_value());
+        const auto view = *view_res;
         EXPECT_NE(view.handle, 0ULL);
 
         device->destroy_texture_view(view);
@@ -560,34 +612,42 @@ namespace tempest::rhi::vk
         auto devices = context->enumerate_devices();
         ASSERT_FALSE(devices.empty());
 
-        auto device = context->create_device(devices[0].device_uuid);
+        auto device_res = context->create_device(devices[0].device_uuid);
+        ASSERT_TRUE(device_res.has_value());
+        auto device = tempest::move(device_res).value();
         ASSERT_NE(device, nullptr);
 
         // Test buffer with initial name and dynamic rename
-        auto buf = device->create_buffer(buffer_desc{
+        auto buf_res = device->create_buffer(buffer_desc{
             .size = 1024,
             .memory_usage = memory_usage::upload,
             .usage = buffer_usage::storage_buffer,
             .name = "InitialBufferName",
         });
+        ASSERT_TRUE(buf_res.has_value());
+        const auto buf = *buf_res;
         EXPECT_NE(buf.handle, 0ULL);
         device->set_debug_name(buf, "RenamedBuffer");
 
         // Test texture with initial name and dynamic rename
-        auto tex = device->create_texture(texture_desc{
+        auto tex_res = device->create_texture(texture_desc{
             .width = 64,
             .height = 64,
             .format = data_format::rgba8_unorm,
             .name = "InitialTextureName",
         });
+        ASSERT_TRUE(tex_res.has_value());
+        const auto tex = *tex_res;
         EXPECT_NE(tex.handle, 0ULL);
         device->set_debug_name(tex, "RenamedTexture");
 
-        auto view = device->create_texture_view(tex, texture_view_desc{});
+        auto view_res = device->create_texture_view(tex, texture_view_desc{});
+        ASSERT_TRUE(view_res.has_value());
+        const auto view = *view_res;
         EXPECT_NE(view.handle, 0ULL);
         device->set_debug_name(view, "TextureView");
 
-        auto samp = device->create_sampler(sampler_desc{
+        auto samp_res = device->create_sampler(sampler_desc{
             .min_filter = filter_mode::linear,
             .mag_filter = filter_mode::linear,
             .mipmap_mode = mipmap_mode::linear,
@@ -596,14 +656,20 @@ namespace tempest::rhi::vk
             .address_w = address_mode::repeat,
             .name = "LinearSampler",
         });
+        ASSERT_TRUE(samp_res.has_value());
+        const auto samp = *samp_res;
         EXPECT_NE(samp.handle, 0ULL);
         device->set_debug_name(samp, "RenamedSampler");
 
-        auto evt = device->create_event();
+        auto evt_res = device->create_event();
+        ASSERT_TRUE(evt_res.has_value());
+        const auto evt = *evt_res;
         EXPECT_NE(evt.handle, 0ULL);
         device->set_debug_name(evt, "TestEvent");
 
-        auto sem = device->create_timeline_semaphore();
+        auto sem_res = device->create_timeline_semaphore();
+        ASSERT_TRUE(sem_res.has_value());
+        const auto sem = *sem_res;
         EXPECT_NE(sem.handle, 0ULL);
         device->set_debug_name(sem, "TestSemaphore");
 
@@ -649,7 +715,9 @@ namespace tempest::rhi::vk
         EXPECT_GT(enumerated_desc.limits.max_uniform_buffer_range, 0U);
         EXPECT_GT(enumerated_desc.limits.max_storage_buffer_range, 0U);
 
-        auto device = context->create_device(enumerated_desc.device_uuid);
+        auto device_res = context->create_device(enumerated_desc.device_uuid);
+        ASSERT_TRUE(device_res.has_value());
+        auto device = tempest::move(device_res).value();
         ASSERT_NE(device, nullptr);
 
         const auto& dev_desc = device->get_device_desc();

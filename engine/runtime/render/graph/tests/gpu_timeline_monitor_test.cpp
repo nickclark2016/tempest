@@ -90,9 +90,9 @@ namespace
         }
 
         [[nodiscard]] auto create_render_surface([[maybe_unused]] const rhi::render_surface_desc& surface_desc)
-            -> unique_ptr<rhi::render_surface> override
+            -> expected<unique_ptr<rhi::render_surface>, rhi::swapchain_error> override
         {
-            return nullptr;
+            return tempest::unexpected(rhi::swapchain_error::unspecified);
         }
 
         auto destroy_render_surface([[maybe_unused]] unique_ptr<rhi::render_surface> surface) -> void override
@@ -191,48 +191,49 @@ namespace
         }
 
         [[nodiscard]] auto create_buffer([[maybe_unused]] const rhi::buffer_desc& buffer_desc)
-            -> rhi::buffer_handle override
+            -> expected<rhi::buffer_handle, rhi::resource_creation_error> override
         {
             return rhi::buffer_handle{.handle = next_handle++};
         }
 
         [[nodiscard]] auto create_texture([[maybe_unused]] const rhi::texture_desc& texture_desc)
-            -> rhi::texture_handle override
+            -> expected<rhi::texture_handle, rhi::resource_creation_error> override
         {
             return rhi::texture_handle{.handle = next_handle++};
         }
 
         [[nodiscard]] auto create_texture_view([[maybe_unused]] rhi::texture_handle texture,
                                                [[maybe_unused]] const rhi::texture_view_desc& view_desc)
-            -> rhi::texture_view_handle override
+            -> expected<rhi::texture_view_handle, rhi::resource_creation_error> override
         {
             return rhi::texture_view_handle{.handle = next_handle++};
         }
 
         [[nodiscard]] auto create_sampler([[maybe_unused]] const rhi::sampler_desc& sampler_desc)
-            -> rhi::sampler_handle override
+            -> expected<rhi::sampler_handle, rhi::resource_creation_error> override
         {
             return rhi::sampler_handle{.handle = next_handle++};
         }
 
         [[nodiscard]] auto create_graphics_pipeline([[maybe_unused]] const rhi::graphics_pipeline_desc& pipeline_desc)
-            -> rhi::graphics_pipeline_handle override
+            -> expected<rhi::graphics_pipeline_handle, rhi::pipeline_creation_error> override
         {
             return rhi::graphics_pipeline_handle{.handle = next_handle++};
         }
 
         [[nodiscard]] auto create_compute_pipeline([[maybe_unused]] const rhi::compute_pipeline_desc& pipeline_desc)
-            -> rhi::compute_pipeline_handle override
+            -> expected<rhi::compute_pipeline_handle, rhi::pipeline_creation_error> override
         {
             return rhi::compute_pipeline_handle{.handle = next_handle++};
         }
 
-        [[nodiscard]] auto create_event() -> rhi::event_handle override
+        [[nodiscard]] auto create_event() -> expected<rhi::event_handle, rhi::resource_creation_error> override
         {
             return rhi::event_handle{.handle = next_handle++};
         }
 
-        [[nodiscard]] auto create_timeline_semaphore() -> rhi::semaphore_handle override
+        [[nodiscard]] auto create_timeline_semaphore()
+            -> expected<rhi::semaphore_handle, rhi::resource_creation_error> override
         {
             auto guard = lock_guard{sem_mutex};
             const auto h = next_handle++;
@@ -240,13 +241,14 @@ namespace
             return rhi::semaphore_handle{.handle = h};
         }
 
-        [[nodiscard]] auto create_binary_semaphore() -> rhi::semaphore_handle override
+        [[nodiscard]] auto create_binary_semaphore()
+            -> expected<rhi::semaphore_handle, rhi::resource_creation_error> override
         {
             return rhi::semaphore_handle{.handle = next_handle++};
         }
 
         [[nodiscard]] auto create_query_pool([[maybe_unused]] const rhi::query_pool_desc& pool_desc)
-            -> rhi::query_pool_handle override
+            -> expected<rhi::query_pool_handle, rhi::query_error> override
         {
             return rhi::query_pool_handle{.handle = next_handle++};
         }
@@ -293,9 +295,10 @@ namespace
                                                   [[maybe_unused]] uint32_t first_query,
                                                   [[maybe_unused]] uint32_t query_count,
                                                   [[maybe_unused]] span<uint64_t> results,
-                                                  [[maybe_unused]] bool wait = false) -> bool override
+                                                  [[maybe_unused]] bool wait = false)
+            -> expected<void, rhi::query_error> override
         {
-            return false;
+            return tempest::unexpected(rhi::query_error::invalid_pool);
         }
 
         [[nodiscard]] auto get_timestamp_period_ns() const noexcept -> float override
@@ -314,9 +317,9 @@ namespace
         }
 
         [[nodiscard]] auto allocate_descriptor([[maybe_unused]] rhi::descriptor_type descriptor_type)
-            -> rhi::descriptor_handle override
+            -> expected<rhi::descriptor_handle, rhi::descriptor_allocation_error> override
         {
-            return {};
+            return tempest::unexpected(rhi::descriptor_allocation_error::pool_exhausted);
         }
 
         auto free_descriptor([[maybe_unused]] rhi::descriptor_type descriptor_type,
@@ -409,7 +412,9 @@ TEST(gpu_timeline_monitor_test, immediate_fast_path_already_signaled)
     auto js = job::job_system{log, prof, config};
     auto monitor = gpu_timeline_monitor{dev, js, log};
 
-    const auto sem = dev.create_timeline_semaphore();
+    const auto sem_res = dev.create_timeline_semaphore();
+    ASSERT_TRUE(sem_res.has_value());
+    const auto sem = sem_res.value();
     dev.signal_semaphore(sem, 100);
 
     // Act
@@ -476,7 +481,9 @@ TEST(gpu_timeline_monitor_test, cross_thread_gpu_signal_wakeup)
     auto js = job::job_system{log, prof, config};
     auto monitor = gpu_timeline_monitor{dev, js, log};
 
-    const auto sem = dev.create_timeline_semaphore();
+    const auto sem_res = dev.create_timeline_semaphore();
+    ASSERT_TRUE(sem_res.has_value());
+    const auto sem = sem_res.value();
     auto completed = atomic<bool>{false};
 
     // Act: launch coroutine awaiting milestone 50
@@ -528,7 +535,9 @@ TEST(gpu_timeline_monitor_test, multiple_waiters_single_semaphore)
     auto js = job::job_system{log, prof, config};
     auto monitor = gpu_timeline_monitor{dev, js, log};
 
-    const auto sem = dev.create_timeline_semaphore();
+    const auto sem_res = dev.create_timeline_semaphore();
+    ASSERT_TRUE(sem_res.has_value());
+    const auto sem = sem_res.value();
     auto coro1_done = atomic<bool>{false};
     auto coro2_done = atomic<bool>{false};
 
@@ -595,7 +604,9 @@ TEST(gpu_timeline_monitor_test, monitor_destruction_cancellation)
     };
     auto js = job::job_system{log, prof, config};
 
-    const auto sem = dev.create_timeline_semaphore();
+    const auto sem_res = dev.create_timeline_semaphore();
+    ASSERT_TRUE(sem_res.has_value());
+    const auto sem = sem_res.value();
     auto error_received = atomic<gpu_sync_error>{gpu_sync_error::none};
     auto done = atomic<bool>{false};
 
@@ -648,7 +659,9 @@ TEST(gpu_timeline_monitor_test, device_lost_cancellation)
     auto js = job::job_system{log, prof, config};
     auto monitor = gpu_timeline_monitor{dev, js, log};
 
-    const auto sem = dev.create_timeline_semaphore();
+    const auto sem_res = dev.create_timeline_semaphore();
+    ASSERT_TRUE(sem_res.has_value());
+    const auto sem = sem_res.value();
     auto error_received = atomic<gpu_sync_error>{gpu_sync_error::none};
     auto done = atomic<bool>{false};
 
@@ -698,7 +711,9 @@ TEST(gpu_timeline_monitor_test, high_contention_concurrent_waiters)
     auto js = job::job_system{log, prof, config};
     auto monitor = gpu_timeline_monitor{dev, js, log};
 
-    const auto sem = dev.create_timeline_semaphore();
+    const auto sem_res = dev.create_timeline_semaphore();
+    ASSERT_TRUE(sem_res.has_value());
+    const auto sem = sem_res.value();
     constexpr auto waiter_count = uint32_t{48};
     auto completion_count = atomic<uint32_t>{0};
 
@@ -752,7 +767,9 @@ TEST(gpu_timeline_monitor_test, concurrent_waiters_cancelled_on_stop)
     auto js = job::job_system{log, prof, config};
     auto monitor = gpu_timeline_monitor{dev, js, log};
 
-    const auto sem = dev.create_timeline_semaphore();
+    const auto sem_res = dev.create_timeline_semaphore();
+    ASSERT_TRUE(sem_res.has_value());
+    const auto sem = sem_res.value();
     constexpr auto waiter_count = uint32_t{48};
     auto cancel_count = atomic<uint32_t>{0};
 
@@ -806,7 +823,9 @@ TEST(gpu_timeline_monitor_test, frame_destruction_cancels_waiter)
     auto js = job::job_system{log, prof, config};
     auto monitor = gpu_timeline_monitor{dev, js, log};
 
-    const auto sem = dev.create_timeline_semaphore();
+    const auto sem_res = dev.create_timeline_semaphore();
+    ASSERT_TRUE(sem_res.has_value());
+    const auto sem = sem_res.value();
 
     // Act: Spawn a task that suspends on monitor.wait(), then destroy the task object
     {
@@ -844,7 +863,9 @@ TEST(gpu_timeline_monitor_test, register_wait_after_stop_immediate_completion)
     auto js = job::job_system{log, prof, config};
     auto monitor = gpu_timeline_monitor{dev, js, log};
 
-    const auto sem = dev.create_timeline_semaphore();
+    const auto sem_res = dev.create_timeline_semaphore();
+    ASSERT_TRUE(sem_res.has_value());
+    const auto sem = sem_res.value();
 
     // Act: Stop the monitor before registering waits
     monitor.stop();
@@ -886,7 +907,9 @@ TEST(gpu_timeline_monitor_test, large_unique_semaphore_count_handling)
     sems.reserve(sem_count);
     for (size_t index = 0; index < sem_count; ++index)
     {
-        sems.push_back(dev.create_timeline_semaphore());
+        const auto sem_res = dev.create_timeline_semaphore();
+        ASSERT_TRUE(sem_res.has_value());
+        sems.push_back(sem_res.value());
     }
 
     auto completed_count = atomic<size_t>{0};
@@ -1026,7 +1049,9 @@ TEST(gpu_timeline_monitor_test, query_deduplication_single_semaphore_many_waiter
     auto js = job::job_system{log, prof, config};
     auto monitor = gpu_timeline_monitor{dev, js, log};
 
-    const auto sem = dev.create_timeline_semaphore();
+    const auto sem_res = dev.create_timeline_semaphore();
+    ASSERT_TRUE(sem_res.has_value());
+    const auto sem = sem_res.value();
     constexpr auto waiter_count = size_t{50};
     auto completed_count = atomic<size_t>{0};
 

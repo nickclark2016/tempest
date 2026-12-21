@@ -4,8 +4,10 @@
 #include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/checked.hpp>
+#include <tempest/expected.hpp>
 #include <tempest/render_graph/render_graph.hpp>
 #include <tempest/render_system/camera_system.hpp>
+#include <tempest/render_system/passes/pass_error.hpp>
 #include <tempest/render_system/resource_pool.hpp>
 #include <tempest/render_system/shader_manager.hpp>
 #include <tempest/render_system/shelf_allocator.hpp>
@@ -40,7 +42,7 @@ namespace tempest::render_system
         enum_mask<rhi::pipeline_statistic_flags> pipeline_statistics{rhi::pipeline_statistic_flags::none};
     };
 
-    auto TEMPEST_API add_shadow_pass(shadow_pass_params params) -> shadow_pass_result;
+    auto TEMPEST_API add_shadow_pass(shadow_pass_params params) -> expected<shadow_pass_result, pass_setup_error>;
 } // namespace tempest::render_system
 
 #endif // tempest_render_system_shadow_pass_hpp

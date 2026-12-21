@@ -1,20 +1,36 @@
 #include <tempest/render_system/passes/ssao_pass.hpp>
 
 #include <tempest/array.hpp>
+#include <tempest/assert.hpp>
 
 namespace tempest::render_system
 {
     auto add_ssao_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
                        render_graph::rg_texture_id depth_tex, render_graph::rg_texture_id ssao_raw_tex, float radius,
                        float bias, float power, enum_mask<rhi::pipeline_statistic_flags> pipeline_stats)
-        -> const ssao_pass_data&
+        -> expected<const ssao_pass_data&, pass_setup_error>
     {
         auto pipe_h = shaders.find_graphics_pipeline("ssao_pipeline");
-        if (!pipe_h.has_value())
+        if (!pipe_h.has_value()) [[unlikely]]
         {
-            auto vs = shaders.register_shader_module("ssao.vert.spv", rhi::shader_stage::vertex, "VSMain");
-            auto fs = shaders.register_shader_module("ssao.frag.spv", rhi::shader_stage::fragment, "FSMain");
-            auto stages = array{vs, fs};
+            if (pipe_h.error() != shader_error::not_found)
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            const auto vs_res = shaders.register_shader_module("ssao.vert.spv", rhi::shader_stage::vertex, "VSMain");
+            if (!vs_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            const auto fs_res = shaders.register_shader_module("ssao.frag.spv", rhi::shader_stage::fragment, "FSMain");
+            if (!fs_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            auto stages = array{*vs_res, *fs_res};
             auto color_formats = array{rhi::data_format::r8_unorm};
 
             auto tmpl = graphics_pipeline_template{
@@ -34,11 +50,15 @@ namespace tempest::render_system
                     },
             };
             pipe_h = shaders.register_graphics_pipeline("ssao_pipeline", tmpl);
+            if (!pipe_h.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
         }
 
         const auto pipe = *pipe_h;
 
-        return graph.add_graphics_pass<ssao_pass_data>(
+        const auto& pass_data = graph.add_graphics_pass<ssao_pass_data>(
             "SSAOPass",
             [depth_tex, ssao_raw_tex, &pool, pipeline_stats](render_graph::pass_builder& builder,
                                                              ssao_pass_data& data) {
@@ -61,16 +81,13 @@ namespace tempest::render_system
             },
             [&pool, &shaders, radius, bias, power,
              pipe](const ssao_pass_data& data, render_graph::pass_execution_context& ctx, rhi::command_list& pass_cmd) {
-                auto rhi_pipe = shaders.get_rhi_pipeline(pipe);
-                if (rhi_pipe.handle == 0)
-                {
-                    return;
-                }
+                const auto rhi_pipe = tempest::unwrap(shaders.get_rhi_pipeline(pipe));
 
                 pass_cmd.bind_pipeline(rhi_pipe);
 
-                const auto depth_desc_idx = ctx.get_texture_descriptor(data.depth_texture);
-                const auto depth_tex_idx = (depth_desc_idx != ~0U) ? static_cast<int32_t>(depth_desc_idx) : -1;
+                const auto depth_desc_res = ctx.get_texture_descriptor(data.depth_texture);
+                const auto depth_tex_idx =
+                    (depth_desc_res.has_value() && *depth_desc_res != ~0U) ? static_cast<int32_t>(*depth_desc_res) : -1;
 
                 const auto constants = ssao_push_constants{
                     .scene_constants_address = pool.get_scene_constants_address(),
@@ -88,5 +105,7 @@ namespace tempest::render_system
 
                 pass_cmd.draw(3, 1, 0, 0);
             });
+
+        return pass_data;
     }
 } // namespace tempest::render_system

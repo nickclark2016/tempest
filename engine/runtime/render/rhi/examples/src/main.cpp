@@ -2,6 +2,7 @@
 #include "examples/render_system_example.hpp"
 
 #include <tempest/array.hpp>
+#include <tempest/assert.hpp>
 #include <tempest/format.hpp>
 #include <tempest/logger.hpp>
 #include <tempest/print.hpp>
@@ -278,14 +279,15 @@ auto main(int argc, char** argv) -> int
     }
 
     println("Using GPU: {}", devices[0].name);
-    auto dev = context->create_device(devices[0].device_uuid);
-    if (!dev)
+    auto dev_res = context->create_device(devices[0].device_uuid);
+    if (!dev_res.has_value())
     {
         println_to(stderr_stream, "Failed to create RHI device.");
         glfwDestroyWindow(window);
         glfwTerminate();
         return 1;
     }
+    auto dev = tempest::move(*dev_res);
 
     // Create WSI Surface & Negotiate sRGB Swapchain Format
 #ifdef TEMPEST_PLATFORM_WINDOWS
@@ -365,8 +367,8 @@ auto main(int argc, char** argv) -> int
         .preferred_image_count = caps.min_image_count + 1,
     };
 
-    auto surface = dev->create_render_surface(surf_desc);
-    if (!surface)
+    auto surf_res = dev->create_render_surface(surf_desc);
+    if (!surf_res.has_value())
     {
         println_to(stderr_stream, "Failed to create render surface.");
         dev->destroy_raw_surface(raw_surf);
@@ -374,6 +376,7 @@ auto main(int argc, char** argv) -> int
         glfwTerminate();
         return 1;
     }
+    auto surface = tempest::move(*surf_res);
 
     // Initialize Example Instance
     if (!opts.model_name.empty())
@@ -406,8 +409,8 @@ auto main(int argc, char** argv) -> int
     auto frame_syncs = array<frame_sync, max_frames_in_flight>{};
     for (auto& sync : frame_syncs)
     {
-        sync.acquire_sem = dev->create_binary_semaphore();
-        sync.timeline_sem = dev->create_timeline_semaphore();
+        sync.acquire_sem = tempest::unwrap(dev->create_binary_semaphore());
+        sync.timeline_sem = tempest::unwrap(dev->create_timeline_semaphore());
         sync.timeline_value = 0;
     }
 
@@ -415,7 +418,7 @@ auto main(int argc, char** argv) -> int
     auto get_render_semaphore = [&](uint32_t image_index) -> semaphore_handle {
         while (image_index >= render_semaphores.size())
         {
-            render_semaphores.push_back(dev->create_binary_semaphore());
+            render_semaphores.push_back(tempest::unwrap(dev->create_binary_semaphore()));
         }
         return render_semaphores[image_index];
     };
@@ -456,11 +459,11 @@ auto main(int argc, char** argv) -> int
                 .old_surface = surface.get(),
             };
 
-            auto new_surf = dev->create_render_surface(new_surf_desc);
-            if (new_surf)
+            auto new_surf_res = dev->create_render_surface(new_surf_desc);
+            if (new_surf_res.has_value())
             {
                 dev->destroy_render_surface(tempest::move(surface));
-                surface = tempest::move(new_surf);
+                surface = tempest::move(*new_surf_res);
                 example_instance->on_resize(*dev, surface->get_format(), surface->get_width(), surface->get_height());
                 need_recreate = false;
             }

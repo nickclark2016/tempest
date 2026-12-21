@@ -65,9 +65,9 @@ namespace tempest::render_graph
             }
 
             [[nodiscard]] auto create_render_surface([[maybe_unused]] const rhi::render_surface_desc& desc)
-                -> unique_ptr<rhi::render_surface> override
+                -> expected<unique_ptr<rhi::render_surface>, rhi::swapchain_error> override
             {
-                return nullptr;
+                return tempest::unexpected(rhi::swapchain_error::unspecified);
             }
 
             auto destroy_render_surface([[maybe_unused]] unique_ptr<rhi::render_surface> surface) -> void override
@@ -110,7 +110,7 @@ namespace tempest::render_graph
             }
 
             [[nodiscard]] auto create_buffer([[maybe_unused]] const rhi::buffer_desc& desc)
-                -> rhi::buffer_handle override
+                -> expected<rhi::buffer_handle, rhi::resource_creation_error> override
             {
                 ++created_buffers;
                 const auto h = next_handle++;
@@ -118,7 +118,7 @@ namespace tempest::render_graph
             }
 
             [[nodiscard]] auto create_texture([[maybe_unused]] const rhi::texture_desc& desc)
-                -> rhi::texture_handle override
+                -> expected<rhi::texture_handle, rhi::resource_creation_error> override
             {
                 ++created_textures;
                 return rhi::texture_handle{.handle = next_handle++};
@@ -126,41 +126,43 @@ namespace tempest::render_graph
 
             [[nodiscard]] auto create_texture_view([[maybe_unused]] rhi::texture_handle texture,
                                                    [[maybe_unused]] const rhi::texture_view_desc& desc)
-                -> rhi::texture_view_handle override
+                -> expected<rhi::texture_view_handle, rhi::resource_creation_error> override
             {
                 ++created_views;
                 return rhi::texture_view_handle{.handle = next_handle++};
             }
 
             [[nodiscard]] auto create_sampler([[maybe_unused]] const rhi::sampler_desc& desc)
-                -> rhi::sampler_handle override
+                -> expected<rhi::sampler_handle, rhi::resource_creation_error> override
             {
                 return rhi::sampler_handle{.handle = next_handle++};
             }
 
             [[nodiscard]] auto create_graphics_pipeline([[maybe_unused]] const rhi::graphics_pipeline_desc& desc)
-                -> rhi::graphics_pipeline_handle override
+                -> expected<rhi::graphics_pipeline_handle, rhi::pipeline_creation_error> override
             {
                 return rhi::graphics_pipeline_handle{.handle = next_handle++};
             }
 
             [[nodiscard]] auto create_compute_pipeline([[maybe_unused]] const rhi::compute_pipeline_desc& desc)
-                -> rhi::compute_pipeline_handle override
+                -> expected<rhi::compute_pipeline_handle, rhi::pipeline_creation_error> override
             {
                 return rhi::compute_pipeline_handle{.handle = next_handle++};
             }
 
-            [[nodiscard]] auto create_event() -> rhi::event_handle override
+            [[nodiscard]] auto create_event() -> expected<rhi::event_handle, rhi::resource_creation_error> override
             {
                 return rhi::event_handle{.handle = next_handle++};
             }
 
-            [[nodiscard]] auto create_timeline_semaphore() -> rhi::semaphore_handle override
+            [[nodiscard]] auto create_timeline_semaphore()
+                -> expected<rhi::semaphore_handle, rhi::resource_creation_error> override
             {
                 return rhi::semaphore_handle{.handle = next_handle++};
             }
 
-            [[nodiscard]] auto create_binary_semaphore() -> rhi::semaphore_handle override
+            [[nodiscard]] auto create_binary_semaphore()
+                -> expected<rhi::semaphore_handle, rhi::resource_creation_error> override
             {
                 return rhi::semaphore_handle{.handle = next_handle++};
             }
@@ -197,7 +199,7 @@ namespace tempest::render_graph
             }
 
             [[nodiscard]] auto allocate_descriptor([[maybe_unused]] rhi::descriptor_type type)
-                -> rhi::descriptor_handle override
+                -> expected<rhi::descriptor_handle, rhi::descriptor_allocation_error> override
             {
                 ++allocated_descriptors;
                 return rhi::descriptor_handle{.index = next_desc_index++, .generation = 1};
@@ -273,11 +275,13 @@ namespace tempest::render_graph
         EXPECT_EQ(dev.created_textures, 1U);
         EXPECT_EQ(allocator.get_texture_pool_count(), 1U);
 
-        const auto* alloc_a = allocator.get_texture(0);
-        const auto* alloc_b = allocator.get_texture(1);
+        const auto alloc_a_res = allocator.get_texture(0);
+        const auto alloc_b_res = allocator.get_texture(1);
 
-        ASSERT_NE(alloc_a, nullptr);
-        ASSERT_NE(alloc_b, nullptr);
+        ASSERT_TRUE(alloc_a_res.has_value());
+        ASSERT_TRUE(alloc_b_res.has_value());
+        const auto* alloc_a = &*alloc_a_res;
+        const auto* alloc_b = &*alloc_b_res;
         EXPECT_EQ(alloc_a->handle.handle, alloc_b->handle.handle);
         EXPECT_EQ(alloc_a->default_view.handle, alloc_b->default_view.handle);
     }
@@ -328,11 +332,13 @@ namespace tempest::render_graph
         EXPECT_EQ(dev.created_textures, 2U);
         EXPECT_EQ(allocator.get_texture_pool_count(), 2U);
 
-        const auto* alloc_a = allocator.get_texture(0);
-        const auto* alloc_b = allocator.get_texture(1);
+        const auto alloc_a_res = allocator.get_texture(0);
+        const auto alloc_b_res = allocator.get_texture(1);
 
-        ASSERT_NE(alloc_a, nullptr);
-        ASSERT_NE(alloc_b, nullptr);
+        ASSERT_TRUE(alloc_a_res.has_value());
+        ASSERT_TRUE(alloc_b_res.has_value());
+        const auto* alloc_a = &*alloc_a_res;
+        const auto* alloc_b = &*alloc_b_res;
         EXPECT_NE(alloc_a->handle.handle, alloc_b->handle.handle);
     }
 
@@ -409,13 +415,15 @@ namespace tempest::render_graph
         EXPECT_EQ(dev.created_textures, 3U);
         EXPECT_EQ(allocator.get_texture_pool_count(), 2U);
 
-        const auto* alloc_fixed = allocator.get_texture(1);
-        ASSERT_NE(alloc_fixed, nullptr);
+        const auto alloc_fixed_res = allocator.get_texture(1);
+        ASSERT_TRUE(alloc_fixed_res.has_value());
+        const auto* alloc_fixed = &*alloc_fixed_res;
         EXPECT_EQ(alloc_fixed->size.width, 512U);
         EXPECT_EQ(alloc_fixed->size.height, 512U);
 
-        const auto* alloc_surface = allocator.get_texture(0);
-        ASSERT_NE(alloc_surface, nullptr);
+        const auto alloc_surface_res = allocator.get_texture(0);
+        ASSERT_TRUE(alloc_surface_res.has_value());
+        const auto* alloc_surface = &*alloc_surface_res;
         EXPECT_EQ(alloc_surface->size.width, 2560U);
         EXPECT_EQ(alloc_surface->size.height, 1440U);
 
@@ -460,11 +468,13 @@ namespace tempest::render_graph
         EXPECT_EQ(dev.created_buffers, 1U);
         EXPECT_EQ(allocator.get_buffer_pool_count(), 1U);
 
-        const auto* alloc_a = allocator.get_buffer(0);
-        const auto* alloc_b = allocator.get_buffer(1);
+        const auto alloc_a_res = allocator.get_buffer(0);
+        const auto alloc_b_res = allocator.get_buffer(1);
 
-        ASSERT_NE(alloc_a, nullptr);
-        ASSERT_NE(alloc_b, nullptr);
+        ASSERT_TRUE(alloc_a_res.has_value());
+        ASSERT_TRUE(alloc_b_res.has_value());
+        const auto* alloc_a = &*alloc_a_res;
+        const auto* alloc_b = &*alloc_b_res;
         EXPECT_EQ(alloc_a->handle.handle, alloc_b->handle.handle);
 
         allocator.release_all(dev);
@@ -506,16 +516,18 @@ namespace tempest::render_graph
         allocator.set_frame_slot(0);
         allocator.allocate(dev, dag, textures, {}, 1920, 1080);
         EXPECT_EQ(dev.created_textures, 1U);
-        const auto* tex_slot0 = allocator.get_texture(0);
-        ASSERT_NE(tex_slot0, nullptr);
+        const auto tex_slot0_res = allocator.get_texture(0);
+        ASSERT_TRUE(tex_slot0_res.has_value());
+        const auto* tex_slot0 = &*tex_slot0_res;
         const auto handle_slot0 = tex_slot0->handle.handle;
 
         // Frame 1 (slot 1) - running concurrently, must not recycle slot 0's active texture
         allocator.set_frame_slot(1);
         allocator.allocate(dev, dag, textures, {}, 1920, 1080);
         EXPECT_EQ(dev.created_textures, 2U);
-        const auto* tex_slot1 = allocator.get_texture(0);
-        ASSERT_NE(tex_slot1, nullptr);
+        const auto tex_slot1_res = allocator.get_texture(0);
+        ASSERT_TRUE(tex_slot1_res.has_value());
+        const auto* tex_slot1 = &*tex_slot1_res;
         const auto handle_slot1 = tex_slot1->handle.handle;
         EXPECT_NE(handle_slot0, handle_slot1);
 
@@ -523,16 +535,18 @@ namespace tempest::render_graph
         allocator.set_frame_slot(0);
         allocator.allocate(dev, dag, textures, {}, 1920, 1080);
         EXPECT_EQ(dev.created_textures, 2U); // No new texture created
-        const auto* tex_slot0_reused = allocator.get_texture(0);
-        ASSERT_NE(tex_slot0_reused, nullptr);
+        const auto tex_slot0_reused_res = allocator.get_texture(0);
+        ASSERT_TRUE(tex_slot0_reused_res.has_value());
+        const auto* tex_slot0_reused = &*tex_slot0_reused_res;
         EXPECT_EQ(tex_slot0_reused->handle.handle, handle_slot0);
 
         // Frame 3 (slot 1) - slot 1 recycles its texture
         allocator.set_frame_slot(1);
         allocator.allocate(dev, dag, textures, {}, 1920, 1080);
         EXPECT_EQ(dev.created_textures, 2U); // No new texture created
-        const auto* tex_slot1_reused = allocator.get_texture(0);
-        ASSERT_NE(tex_slot1_reused, nullptr);
+        const auto tex_slot1_reused_res = allocator.get_texture(0);
+        ASSERT_TRUE(tex_slot1_reused_res.has_value());
+        const auto* tex_slot1_reused = &*tex_slot1_reused_res;
         EXPECT_EQ(tex_slot1_reused->handle.handle, handle_slot1);
 
         allocator.release_all(dev);
@@ -595,13 +609,15 @@ namespace tempest::render_graph
         allocator.allocate(dev, dag, {}, buffers, 1920, 1080);
 
         // Assert: Both buffers have valid non-zero device addresses matching their physical GPU handles
-        const auto* transient_alloc = allocator.get_buffer(0);
-        ASSERT_NE(transient_alloc, nullptr);
+        const auto transient_alloc_res = allocator.get_buffer(0);
+        ASSERT_TRUE(transient_alloc_res.has_value());
+        const auto* transient_alloc = &*transient_alloc_res;
         EXPECT_NE(transient_alloc->device_address, 0ULL);
         EXPECT_EQ(transient_alloc->device_address, transient_alloc->handle.gpu_address);
 
-        const auto* imported_alloc = allocator.get_buffer(1);
-        ASSERT_NE(imported_alloc, nullptr);
+        const auto imported_alloc_res = allocator.get_buffer(1);
+        ASSERT_TRUE(imported_alloc_res.has_value());
+        const auto* imported_alloc = &*imported_alloc_res;
         EXPECT_EQ(imported_alloc->device_address, imported_gpu_addr);
 
         // Teardown
@@ -913,13 +929,16 @@ namespace tempest::render_graph
             allocator.allocate(dev, dag, textures, {}, width, height);
 
             // Assert: active textures are accessible and properly sized
-            const auto* alloc_a = allocator.get_texture(0);
-            const auto* alloc_b = allocator.get_texture(1);
-            const auto* alloc_fixed = allocator.get_texture(2);
+            const auto alloc_a_res = allocator.get_texture(0);
+            const auto alloc_b_res = allocator.get_texture(1);
+            const auto alloc_fixed_res = allocator.get_texture(2);
 
-            ASSERT_NE(alloc_a, nullptr);
-            ASSERT_NE(alloc_b, nullptr);
-            ASSERT_NE(alloc_fixed, nullptr);
+            ASSERT_TRUE(alloc_a_res.has_value());
+            ASSERT_TRUE(alloc_b_res.has_value());
+            ASSERT_TRUE(alloc_fixed_res.has_value());
+            const auto* alloc_a = &*alloc_a_res;
+            const auto* alloc_b = &*alloc_b_res;
+            const auto* alloc_fixed = &*alloc_fixed_res;
 
             EXPECT_EQ(alloc_a->size.width, width);
             EXPECT_EQ(alloc_a->size.height, height);
@@ -1082,10 +1101,11 @@ namespace tempest::render_graph
         allocator.set_frame_slot(0);
         allocator.allocate(dev, dag, textures, {}, 512, 512);
 
-        const auto* alloc = allocator.get_texture(0);
+        const auto alloc_res = allocator.get_texture(0);
 
         // Assert: Distinct attachment_view vs default_view, and 4 per-mip views + sampled/storage descriptors
-        ASSERT_NE(alloc, nullptr);
+        ASSERT_TRUE(alloc_res.has_value());
+        const auto* alloc = &*alloc_res;
         EXPECT_NE(alloc->default_view.handle, 0U);
         EXPECT_NE(alloc->attachment_view.handle, 0U);
         EXPECT_NE(alloc->default_view.handle, alloc->attachment_view.handle);

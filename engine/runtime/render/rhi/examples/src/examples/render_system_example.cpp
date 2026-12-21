@@ -131,11 +131,12 @@ namespace tempest::rhi::examples
             .asset_db = &_asset_db,
         });
 
-        _renderer = builder.build(dev, _logger);
-        if (!_renderer)
+        auto renderer_res = builder.build(dev, _logger);
+        if (!renderer_res.has_value())
         {
             return false;
         }
+        _renderer = tempest::move(renderer_res).value();
 
         // Camera Setup
         _camera_entity = _registry.create();
@@ -289,7 +290,12 @@ namespace tempest::rhi::examples
         }
 
         // Prepare frame graph
-        _renderer->prepare_frame(info.width, info.height, info.swapchain_texture, info.swapchain_view);
+        const auto prepare_res =
+            _renderer->prepare_frame(info.width, info.height, info.swapchain_texture, info.swapchain_view);
+        if (!prepare_res.has_value())
+        {
+            return;
+        }
 
         // Submit frame with synchronization
         const auto sync = render_graph::frame_sync_options{

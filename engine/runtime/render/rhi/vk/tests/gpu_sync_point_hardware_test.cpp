@@ -46,10 +46,15 @@ namespace tempest::rhi::vk
                 return {};
             }
 
-            auto dev = context->create_device(devices[0].device_uuid);
+            auto dev_res = context->create_device(devices[0].device_uuid);
+            if (!dev_res.has_value())
+            {
+                return {};
+            }
+
             return test_env{
                 .context = tempest::move(context),
-                .dev = tempest::move(dev),
+                .dev = tempest::move(dev_res).value(),
             };
         }
     } // namespace
@@ -86,7 +91,9 @@ namespace tempest::rhi::vk
             .memory_usage = memory_usage::upload,
             .usage = buffer_usage::transfer_src,
         };
-        auto upload_buffer = dev->create_buffer(upload_desc);
+        auto upload_buffer_res = dev->create_buffer(upload_desc);
+        ASSERT_TRUE(upload_buffer_res.has_value());
+        const auto upload_buffer = *upload_buffer_res;
         ASSERT_NE(upload_buffer.handle, 0ULL);
         ASSERT_NE(upload_buffer.cpu_address, nullptr);
 
@@ -95,7 +102,9 @@ namespace tempest::rhi::vk
             .memory_usage = memory_usage::device_only,
             .usage = buffer_usage::transfer_src | buffer_usage::transfer_dst,
         };
-        auto device_buffer = dev->create_buffer(device_desc);
+        auto device_buffer_res = dev->create_buffer(device_desc);
+        ASSERT_TRUE(device_buffer_res.has_value());
+        const auto device_buffer = *device_buffer_res;
         ASSERT_NE(device_buffer.handle, 0ULL);
 
         auto readback_desc = buffer_desc{
@@ -103,7 +112,9 @@ namespace tempest::rhi::vk
             .memory_usage = memory_usage::readback,
             .usage = buffer_usage::transfer_dst,
         };
-        auto readback_buffer = dev->create_buffer(readback_desc);
+        auto readback_buffer_res = dev->create_buffer(readback_desc);
+        ASSERT_TRUE(readback_buffer_res.has_value());
+        const auto readback_buffer = *readback_buffer_res;
         ASSERT_NE(readback_buffer.handle, 0ULL);
         ASSERT_NE(readback_buffer.cpu_address, nullptr);
 
@@ -154,7 +165,9 @@ namespace tempest::rhi::vk
         cmd.end();
 
         // Create GPU timeline semaphore and submit
-        auto timeline_sem = dev->create_timeline_semaphore();
+        auto timeline_sem_res = dev->create_timeline_semaphore();
+        ASSERT_TRUE(timeline_sem_res.has_value());
+        const auto timeline_sem = *timeline_sem_res;
         ASSERT_NE(timeline_sem.handle, 0ULL);
 
         const auto target_value = uint64_t{100};

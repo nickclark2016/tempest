@@ -929,6 +929,46 @@ namespace tempest::rhi
         graphics_api api;
     };
 
+    enum class swapchain_error : uint8_t;
+
+    enum class device_creation_error : uint8_t
+    {
+        device_not_found,
+        creation_failed,
+        unsupported_features,
+        unknown,
+    };
+
+    enum class resource_creation_error : uint8_t
+    {
+        out_of_memory,
+        invalid_handle,
+        invalid_argument,
+        creation_failed,
+    };
+
+    enum class pipeline_creation_error : uint8_t
+    {
+        invalid_shader_module,
+        shader_compilation_failed,
+        creation_failed,
+    };
+
+    enum class descriptor_allocation_error : uint8_t
+    {
+        pool_exhausted,
+        invalid_type,
+    };
+
+    enum class query_error : uint8_t
+    {
+        creation_failed,
+        invalid_pool,
+        not_ready,
+        insufficient_buffer,
+        invalid_query_range,
+    };
+
     enum class context_creation_error : uint8_t
     {
         unsupported_api,
@@ -948,7 +988,8 @@ namespace tempest::rhi
         context& operator=(context&&) noexcept = delete; // NOLINT(modernize-use-trailing-return-type)
 
         [[nodiscard]] virtual auto enumerate_devices() -> span<const device_desc> = 0;
-        [[nodiscard]] virtual auto create_device(guid device_uuid) -> unique_ptr<device> = 0;
+        [[nodiscard]] virtual auto create_device(guid device_uuid)
+            -> expected<unique_ptr<device>, device_creation_error> = 0;
 
       protected:
         context() = default;
@@ -1030,7 +1071,7 @@ namespace tempest::rhi
             -> expected<raw_surface_handle, raw_surface_creation_error> = 0;
         [[nodiscard]] virtual auto get_surface_capabilities(raw_surface_handle surface) -> surface_capabilities = 0;
         [[nodiscard]] virtual auto create_render_surface(const render_surface_desc& desc)
-            -> unique_ptr<render_surface> = 0;
+            -> expected<unique_ptr<render_surface>, swapchain_error> = 0;
         virtual auto destroy_render_surface(unique_ptr<render_surface> surface) -> void = 0;
         virtual auto destroy_raw_surface(raw_surface_handle surface) -> void = 0;
 
@@ -1046,18 +1087,22 @@ namespace tempest::rhi
         [[nodiscard]] virtual auto get_async_transfer_execution_port() -> execution_port& = 0;
 
         // Resource creation
-        [[nodiscard]] virtual auto create_buffer(const buffer_desc& desc) -> buffer_handle = 0;
-        [[nodiscard]] virtual auto create_texture(const texture_desc& desc) -> texture_handle = 0;
+        [[nodiscard]] virtual auto create_buffer(const buffer_desc& desc)
+            -> expected<buffer_handle, resource_creation_error> = 0;
+        [[nodiscard]] virtual auto create_texture(const texture_desc& desc)
+            -> expected<texture_handle, resource_creation_error> = 0;
         [[nodiscard]] virtual auto create_texture_view(texture_handle texture, const texture_view_desc& desc)
-            -> texture_view_handle = 0;
-        [[nodiscard]] virtual auto create_sampler(const sampler_desc& desc) -> sampler_handle = 0;
+            -> expected<texture_view_handle, resource_creation_error> = 0;
+        [[nodiscard]] virtual auto create_sampler(const sampler_desc& desc)
+            -> expected<sampler_handle, resource_creation_error> = 0;
         [[nodiscard]] virtual auto create_graphics_pipeline(const graphics_pipeline_desc& desc)
-            -> graphics_pipeline_handle = 0;
+            -> expected<graphics_pipeline_handle, pipeline_creation_error> = 0;
         [[nodiscard]] virtual auto create_compute_pipeline(const compute_pipeline_desc& desc)
-            -> compute_pipeline_handle = 0;
-        [[nodiscard]] virtual auto create_event() -> event_handle = 0;
-        [[nodiscard]] virtual auto create_timeline_semaphore() -> semaphore_handle = 0;
-        [[nodiscard]] virtual auto create_binary_semaphore() -> semaphore_handle = 0;
+            -> expected<compute_pipeline_handle, pipeline_creation_error> = 0;
+        [[nodiscard]] virtual auto create_event() -> expected<event_handle, resource_creation_error> = 0;
+        [[nodiscard]] virtual auto create_timeline_semaphore()
+            -> expected<semaphore_handle, resource_creation_error> = 0;
+        [[nodiscard]] virtual auto create_binary_semaphore() -> expected<semaphore_handle, resource_creation_error> = 0;
 
         // Resource destruction
         virtual auto destroy_buffer(buffer_handle buffer) -> void = 0;
@@ -1070,7 +1115,8 @@ namespace tempest::rhi
         virtual auto destroy_semaphore(semaphore_handle semaphore) -> void = 0;
 
         // Descriptor management
-        [[nodiscard]] virtual auto allocate_descriptor(descriptor_type type) -> descriptor_handle = 0;
+        [[nodiscard]] virtual auto allocate_descriptor(descriptor_type type)
+            -> expected<descriptor_handle, descriptor_allocation_error> = 0;
         virtual auto free_descriptor(descriptor_type type, descriptor_handle descriptor) -> void = 0;
         virtual auto write_sampler_descriptor(descriptor_handle slot, sampler_handle sampler) -> void = 0;
         virtual auto write_sampled_image_descriptor(descriptor_handle slot, texture_view_handle view,
@@ -1116,9 +1162,10 @@ namespace tempest::rhi
         }
 
         // Queries & Calibration
-        [[nodiscard]] virtual auto create_query_pool([[maybe_unused]] const query_pool_desc& desc) -> query_pool_handle
+        [[nodiscard]] virtual auto create_query_pool([[maybe_unused]] const query_pool_desc& desc)
+            -> expected<query_pool_handle, query_error>
         {
-            return query_pool_handle{.handle = 0};
+            return unexpected(query_error::creation_failed);
         }
         virtual auto destroy_query_pool([[maybe_unused]] query_pool_handle pool) -> void
         {
@@ -1128,9 +1175,9 @@ namespace tempest::rhi
                                             [[maybe_unused]] uint32_t first_query,
                                             [[maybe_unused]] uint32_t query_count,
                                             [[maybe_unused]] span<uint64_t> results, [[maybe_unused]] bool wait = false)
-            -> bool
+            -> expected<void, query_error>
         {
-            return false;
+            return unexpected(query_error::invalid_pool);
         }
         [[nodiscard]] virtual auto get_timestamp_period_ns() const noexcept -> float
         {
@@ -1241,5 +1288,172 @@ namespace tempest::rhi
         render_surface() = default;
     };
 } // namespace tempest::rhi
+
+namespace tempest
+{
+    template <>
+    struct optional_traits<rhi::semaphore_handle>
+    {
+        static constexpr bool has_sentinel = true;
+        static constexpr uint64_t invalid_handle = ~uint64_t{0};
+        [[nodiscard]] static constexpr auto invalid_value() noexcept -> rhi::semaphore_handle
+        {
+            return rhi::semaphore_handle{.handle = invalid_handle};
+        }
+        [[nodiscard]] static constexpr auto is_valid(const rhi::semaphore_handle& value) noexcept -> bool
+        {
+            return value.handle != invalid_handle;
+        }
+    };
+
+    template <>
+    struct optional_traits<rhi::event_handle>
+    {
+        static constexpr bool has_sentinel = true;
+        static constexpr uint64_t invalid_handle = ~uint64_t{0};
+        [[nodiscard]] static constexpr auto invalid_value() noexcept -> rhi::event_handle
+        {
+            return rhi::event_handle{.handle = invalid_handle};
+        }
+        [[nodiscard]] static constexpr auto is_valid(const rhi::event_handle& value) noexcept -> bool
+        {
+            return value.handle != invalid_handle;
+        }
+    };
+
+    template <>
+    struct optional_traits<rhi::buffer_handle>
+    {
+        static constexpr bool has_sentinel = true;
+        static constexpr uint64_t invalid_handle = ~uint64_t{0};
+        [[nodiscard]] static constexpr auto invalid_value() noexcept -> rhi::buffer_handle
+        {
+            return rhi::buffer_handle{.handle = invalid_handle, .gpu_address = 0, .cpu_address = nullptr};
+        }
+        [[nodiscard]] static constexpr auto is_valid(const rhi::buffer_handle& value) noexcept -> bool
+        {
+            return value.handle != invalid_handle;
+        }
+    };
+
+    template <>
+    struct optional_traits<rhi::texture_handle>
+    {
+        static constexpr bool has_sentinel = true;
+        static constexpr uint64_t invalid_handle = ~uint64_t{0};
+        [[nodiscard]] static constexpr auto invalid_value() noexcept -> rhi::texture_handle
+        {
+            return rhi::texture_handle{.handle = invalid_handle};
+        }
+        [[nodiscard]] static constexpr auto is_valid(const rhi::texture_handle& value) noexcept -> bool
+        {
+            return value.handle != invalid_handle;
+        }
+    };
+
+    template <>
+    struct optional_traits<rhi::texture_view_handle>
+    {
+        static constexpr bool has_sentinel = true;
+        static constexpr uint64_t invalid_handle = ~uint64_t{0};
+        [[nodiscard]] static constexpr auto invalid_value() noexcept -> rhi::texture_view_handle
+        {
+            return rhi::texture_view_handle{.handle = invalid_handle};
+        }
+        [[nodiscard]] static constexpr auto is_valid(const rhi::texture_view_handle& value) noexcept -> bool
+        {
+            return value.handle != invalid_handle;
+        }
+    };
+
+    template <>
+    struct optional_traits<rhi::sampler_handle>
+    {
+        static constexpr bool has_sentinel = true;
+        static constexpr uint64_t invalid_handle = ~uint64_t{0};
+        [[nodiscard]] static constexpr auto invalid_value() noexcept -> rhi::sampler_handle
+        {
+            return rhi::sampler_handle{.handle = invalid_handle};
+        }
+        [[nodiscard]] static constexpr auto is_valid(const rhi::sampler_handle& value) noexcept -> bool
+        {
+            return value.handle != invalid_handle;
+        }
+    };
+
+    template <>
+    struct optional_traits<rhi::query_pool_handle>
+    {
+        static constexpr bool has_sentinel = true;
+        static constexpr uint64_t invalid_handle = ~uint64_t{0};
+        [[nodiscard]] static constexpr auto invalid_value() noexcept -> rhi::query_pool_handle
+        {
+            return rhi::query_pool_handle{.handle = invalid_handle};
+        }
+        [[nodiscard]] static constexpr auto is_valid(const rhi::query_pool_handle& value) noexcept -> bool
+        {
+            return value.handle != invalid_handle;
+        }
+    };
+
+    template <>
+    struct optional_traits<rhi::descriptor_handle>
+    {
+        static constexpr bool has_sentinel = true;
+        [[nodiscard]] static constexpr auto invalid_value() noexcept -> rhi::descriptor_handle
+        {
+            return rhi::descriptor_handle{.index = ~0U, .generation = 0};
+        }
+        [[nodiscard]] static constexpr auto is_valid(const rhi::descriptor_handle& value) noexcept -> bool
+        {
+            return value.index != ~0U;
+        }
+    };
+
+    template <>
+    struct optional_traits<rhi::graphics_pipeline_handle>
+    {
+        static constexpr bool has_sentinel = true;
+        static constexpr uint64_t invalid_handle = ~uint64_t{0};
+        [[nodiscard]] static constexpr auto invalid_value() noexcept -> rhi::graphics_pipeline_handle
+        {
+            return rhi::graphics_pipeline_handle{.handle = invalid_handle};
+        }
+        [[nodiscard]] static constexpr auto is_valid(const rhi::graphics_pipeline_handle& value) noexcept -> bool
+        {
+            return value.handle != invalid_handle;
+        }
+    };
+
+    template <>
+    struct optional_traits<rhi::compute_pipeline_handle>
+    {
+        static constexpr bool has_sentinel = true;
+        static constexpr uint64_t invalid_handle = ~uint64_t{0};
+        [[nodiscard]] static constexpr auto invalid_value() noexcept -> rhi::compute_pipeline_handle
+        {
+            return rhi::compute_pipeline_handle{.handle = invalid_handle};
+        }
+        [[nodiscard]] static constexpr auto is_valid(const rhi::compute_pipeline_handle& value) noexcept -> bool
+        {
+            return value.handle != invalid_handle;
+        }
+    };
+
+    template <>
+    struct optional_traits<rhi::raw_surface_handle>
+    {
+        static constexpr bool has_sentinel = true;
+        static constexpr uint64_t invalid_handle = ~uint64_t{0};
+        [[nodiscard]] static constexpr auto invalid_value() noexcept -> rhi::raw_surface_handle
+        {
+            return rhi::raw_surface_handle{.handle = invalid_handle};
+        }
+        [[nodiscard]] static constexpr auto is_valid(const rhi::raw_surface_handle& value) noexcept -> bool
+        {
+            return value.handle != invalid_handle;
+        }
+    };
+} // namespace tempest
 
 #endif

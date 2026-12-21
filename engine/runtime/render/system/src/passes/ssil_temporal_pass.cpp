@@ -1,5 +1,6 @@
 #include <tempest/algorithm.hpp>
 #include <tempest/array.hpp>
+#include <tempest/assert.hpp>
 #include <tempest/render_graph/types.hpp>
 #include <tempest/render_system/passes/ssil_temporal_pass.hpp>
 #include <tempest/rhi.hpp>
@@ -37,16 +38,32 @@ namespace tempest::render_system
                                 render_graph::rg_texture_id linear_depth_tex,
                                 render_graph::rg_texture_id prev_linear_depth_tex, float resolution_scale,
                                 float blend_alpha, float disocclusion_depth_tolerance,
-                                enum_mask<rhi::pipeline_statistic_flags> statistics) -> const ssil_temporal_pass_data&
+                                enum_mask<rhi::pipeline_statistic_flags> statistics)
+        -> expected<const ssil_temporal_pass_data&, pass_setup_error>
     {
         auto pipeline_res = shaders.find_graphics_pipeline("ssil_temporal_pipeline");
-        if (!pipeline_res)
+        if (!pipeline_res.has_value()) [[unlikely]]
         {
-            auto vert_shader =
+            if (pipeline_res.error() != shader_error::not_found)
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            const auto vert_shader_res =
                 shaders.register_shader_module("ssil_temporal.vert.spv", rhi::shader_stage::vertex, "VSMain");
-            auto frag_shader =
+            if (!vert_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            const auto frag_shader_res =
                 shaders.register_shader_module("ssil_temporal.frag.spv", rhi::shader_stage::fragment, "FSMain");
-            const auto stages = array{vert_shader, frag_shader};
+            if (!frag_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            const auto stages = array{*vert_shader_res, *frag_shader_res};
             const auto color_formats = array{rhi::data_format::rgba16_float};
 
             const auto tmpl = graphics_pipeline_template{
@@ -67,14 +84,17 @@ namespace tempest::render_system
             };
 
             pipeline_res = shaders.register_graphics_pipeline("ssil_temporal_pipeline", tmpl);
+            if (!pipeline_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
         }
-        TEMPEST_ASSERT(pipeline_res.has_value() && "Failed to find or register SSIL temporal pipeline");
 
         const auto temporal_pipeline = *pipeline_res;
         const auto clamped_scale = tempest::clamp(resolution_scale, 0.25F, 1.0F);
         const auto depth_mip_level = (clamped_scale < 0.75F) ? 1.0F : 0.0F;
 
-        return graph.add_graphics_pass<ssil_temporal_pass_data>(
+        const auto& pass_data = graph.add_graphics_pass<ssil_temporal_pass_data>(
             "SsilTemporalPass",
             [&pool, current_ssil_tex, history_ssil_tex, ssil_output_tex, linear_depth_tex, prev_linear_depth_tex,
              statistics](render_graph::pass_builder& builder, ssil_temporal_pass_data& data) -> void {
@@ -138,18 +158,24 @@ namespace tempest::render_system
             [&shaders, &pool, temporal_pipeline, blend_alpha, disocclusion_depth_tolerance,
              depth_mip_level](const ssil_temporal_pass_data& data, render_graph::pass_execution_context& ctx,
                               rhi::command_list& pass_cmd) -> void {
-                const auto rhi_pipeline = shaders.get_rhi_pipeline(temporal_pipeline);
-                if (rhi_pipeline.handle == 0)
+                const auto rhi_pipeline = tempest::unwrap(shaders.get_rhi_pipeline(temporal_pipeline));
+
+                pass_cmd.bind_pipeline(rhi_pipeline);
+
+                const auto current_desc_res = ctx.get_texture_descriptor(data.current_ssil);
+                const auto linear_depth_desc_res = ctx.get_texture_descriptor(data.linear_depth);
+                const auto target_size_res = ctx.get_resolved_size(data.ssil_accumulated);
+                const auto scene_bda = pool.get_scene_constants_address();
+
+                if (!current_desc_res.has_value() || !linear_depth_desc_res.has_value() ||
+                    !target_size_res.has_value()) [[unlikely]]
                 {
                     return;
                 }
 
-                pass_cmd.bind_pipeline(rhi_pipeline);
-
-                const auto current_desc = ctx.get_texture_descriptor(data.current_ssil);
-                const auto linear_depth_desc = ctx.get_texture_descriptor(data.linear_depth);
-                const auto target_size = ctx.get_resolved_size(data.ssil_accumulated);
-                const auto scene_bda = pool.get_scene_constants_address();
+                const auto current_desc = *current_desc_res;
+                const auto linear_depth_desc = *linear_depth_desc_res;
+                const auto target_size = *target_size_res;
 
                 if (current_desc == ~0U || linear_depth_desc == ~0U || target_size.width == 0U ||
                     target_size.height == 0U || scene_bda == 0ULL)
@@ -157,10 +183,25 @@ namespace tempest::render_system
                     return;
                 }
 
-                const auto history_desc =
-                    data.history_ssil.is_valid() ? ctx.get_texture_descriptor(data.history_ssil) : ~0U;
-                const auto prev_depth_desc =
-                    data.prev_linear_depth.is_valid() ? ctx.get_texture_descriptor(data.prev_linear_depth) : ~0U;
+                auto history_desc = ~0U;
+                if (data.history_ssil.is_valid())
+                {
+                    const auto history_desc_res = ctx.get_texture_descriptor(data.history_ssil);
+                    if (history_desc_res.has_value())
+                    {
+                        history_desc = *history_desc_res;
+                    }
+                }
+
+                auto prev_depth_desc = ~0U;
+                if (data.prev_linear_depth.is_valid())
+                {
+                    const auto prev_depth_desc_res = ctx.get_texture_descriptor(data.prev_linear_depth);
+                    if (prev_depth_desc_res.has_value())
+                    {
+                        prev_depth_desc = *prev_depth_desc_res;
+                    }
+                }
 
                 const auto constants = ssil_temporal_push_constants{
                     .scene_constants_address = scene_bda,
@@ -180,5 +221,7 @@ namespace tempest::render_system
                 pass_cmd.push_constants(rhi::shader_stage::fragment, 0, as_bytes(span(&constants, 1)));
                 pass_cmd.draw(3, 1, 0, 0);
             });
+
+        return pass_data;
     }
 } // namespace tempest::render_system

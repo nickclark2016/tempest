@@ -66,6 +66,7 @@ namespace tempest::rhi::vk
         auto device_result = context->create_device(devices[0].device_uuid);
 
         // Assert: logical device creation succeeded
-        ASSERT_TRUE(device_result != nullptr);
+        ASSERT_TRUE(device_result.has_value());
+        ASSERT_TRUE(device_result.value() != nullptr);
     }
 } // namespace tempest::rhi::vk

@@ -56,10 +56,15 @@ namespace
             return {};
         }
 
-        auto dev = context->create_device(devices[0].device_uuid);
+        auto dev_res = context->create_device(devices[0].device_uuid);
+        if (!dev_res.has_value())
+        {
+            return {};
+        }
+
         return test_env{
             .context = tempest::move(context),
-            .dev = tempest::move(dev),
+            .dev = tempest::move(dev_res).value(),
         };
     }
 } // namespace
@@ -73,23 +78,37 @@ TEST(descriptor_test, descriptor_slot_lifecycle)
     auto& dev = env.dev;
 
     // Allocate multiple sampler descriptors
-    auto sampler_slot_1 = dev->allocate_descriptor(descriptor_type::sampler);
-    auto sampler_slot_2 = dev->allocate_descriptor(descriptor_type::sampler);
+    auto sampler_slot_1_res = dev->allocate_descriptor(descriptor_type::sampler);
+    auto sampler_slot_2_res = dev->allocate_descriptor(descriptor_type::sampler);
+    ASSERT_TRUE(sampler_slot_1_res.has_value());
+    ASSERT_TRUE(sampler_slot_2_res.has_value());
+    const auto sampler_slot_1 = *sampler_slot_1_res;
+    const auto sampler_slot_2 = *sampler_slot_2_res;
     EXPECT_NE(sampler_slot_1.index, sampler_slot_2.index);
 
     // Allocate multiple sampled image descriptors
-    auto texture_slot_1 = dev->allocate_descriptor(descriptor_type::sampled_image);
-    auto texture_slot_2 = dev->allocate_descriptor(descriptor_type::sampled_image);
+    auto texture_slot_1_res = dev->allocate_descriptor(descriptor_type::sampled_image);
+    auto texture_slot_2_res = dev->allocate_descriptor(descriptor_type::sampled_image);
+    ASSERT_TRUE(texture_slot_1_res.has_value());
+    ASSERT_TRUE(texture_slot_2_res.has_value());
+    const auto texture_slot_1 = *texture_slot_1_res;
+    const auto texture_slot_2 = *texture_slot_2_res;
     EXPECT_NE(texture_slot_1.index, texture_slot_2.index);
 
     // Allocate multiple storage image descriptors
-    auto storage_slot_1 = dev->allocate_descriptor(descriptor_type::storage_image);
-    auto storage_slot_2 = dev->allocate_descriptor(descriptor_type::storage_image);
+    auto storage_slot_1_res = dev->allocate_descriptor(descriptor_type::storage_image);
+    auto storage_slot_2_res = dev->allocate_descriptor(descriptor_type::storage_image);
+    ASSERT_TRUE(storage_slot_1_res.has_value());
+    ASSERT_TRUE(storage_slot_2_res.has_value());
+    const auto storage_slot_1 = *storage_slot_1_res;
+    const auto storage_slot_2 = *storage_slot_2_res;
     EXPECT_NE(storage_slot_1.index, storage_slot_2.index);
 
     // Free and reallocate
     dev->free_descriptor(descriptor_type::sampler, sampler_slot_1);
-    auto sampler_slot_3 = dev->allocate_descriptor(descriptor_type::sampler);
+    auto sampler_slot_3_res = dev->allocate_descriptor(descriptor_type::sampler);
+    ASSERT_TRUE(sampler_slot_3_res.has_value());
+    const auto sampler_slot_3 = *sampler_slot_3_res;
     EXPECT_EQ(sampler_slot_3.index, sampler_slot_1.index);
     EXPECT_GT(sampler_slot_3.generation, sampler_slot_1.generation);
 
@@ -118,14 +137,20 @@ TEST(descriptor_test, bindless_storage_image_write)
         .usage = texture_usage::storage | texture_usage::transfer_src,
         .name = "storage_test_texture",
     };
-    auto tex = dev->create_texture(tex_desc);
+    auto tex_res = dev->create_texture(tex_desc);
+    ASSERT_TRUE(tex_res.has_value());
+    const auto tex = *tex_res;
     ASSERT_NE(tex.handle, 0ULL);
 
-    auto view = dev->create_texture_view(tex, texture_view_desc{});
+    auto view_res = dev->create_texture_view(tex, texture_view_desc{});
+    ASSERT_TRUE(view_res.has_value());
+    const auto view = *view_res;
     ASSERT_NE(view.handle, 0ULL);
 
     // Allocate and write storage image descriptor
-    auto storage_slot = dev->allocate_descriptor(descriptor_type::storage_image);
+    auto storage_slot_res = dev->allocate_descriptor(descriptor_type::storage_image);
+    ASSERT_TRUE(storage_slot_res.has_value());
+    const auto storage_slot = *storage_slot_res;
     ASSERT_NE(storage_slot.index, ~0U);
     dev->write_storage_image_descriptor(storage_slot, view, image_layout::general);
 
@@ -136,7 +161,9 @@ TEST(descriptor_test, bindless_storage_image_write)
         .usage = buffer_usage::transfer_dst,
         .name = "storage_readback_buffer",
     };
-    auto readback_buf = dev->create_buffer(readback_desc);
+    auto readback_buf_res = dev->create_buffer(readback_desc);
+    ASSERT_TRUE(readback_buf_res.has_value());
+    const auto readback_buf = *readback_buf_res;
     ASSERT_NE(readback_buf.handle, 0ULL);
     ASSERT_NE(readback_buf.cpu_address, nullptr);
 
@@ -153,7 +180,9 @@ TEST(descriptor_test, bindless_storage_image_write)
                 .entry_point = "compute_storage_write",
             },
     };
-    auto pipe = dev->create_compute_pipeline(pipe_desc);
+    auto pipe_res = dev->create_compute_pipeline(pipe_desc);
+    ASSERT_TRUE(pipe_res.has_value());
+    const auto pipe = *pipe_res;
     ASSERT_NE(pipe.handle, 0ULL);
 
     // Record commands
@@ -232,7 +261,9 @@ TEST(descriptor_test, bindless_storage_image_write)
 
     cmd.end();
 
-    auto timeline_sem = dev->create_timeline_semaphore();
+    auto timeline_sem_res = dev->create_timeline_semaphore();
+    ASSERT_TRUE(timeline_sem_res.has_value());
+    const auto timeline_sem = *timeline_sem_res;
     auto signal_point = device_sync_point{
         .semaphore = timeline_sem,
         .value = 1,
@@ -294,7 +325,9 @@ TEST(descriptor_test, bindless_sampled_image_read)
         .usage = buffer_usage::transfer_src,
         .name = "tex_upload_buf",
     };
-    auto upload_buf = dev->create_buffer(upload_desc);
+    auto upload_buf_res = dev->create_buffer(upload_desc);
+    ASSERT_TRUE(upload_buf_res.has_value());
+    const auto upload_buf = *upload_buf_res;
     ASSERT_NE(upload_buf.handle, 0ULL);
     ASSERT_NE(upload_buf.cpu_address, nullptr);
     tempest::memcpy(upload_buf.cpu_address, tex_pixels.data(), sizeof(tex_pixels));
@@ -310,10 +343,14 @@ TEST(descriptor_test, bindless_sampled_image_read)
         .usage = texture_usage::sampled | texture_usage::transfer_dst,
         .name = "bindless_sampled_tex",
     };
-    auto tex = dev->create_texture(tex_desc);
+    auto tex_res = dev->create_texture(tex_desc);
+    ASSERT_TRUE(tex_res.has_value());
+    const auto tex = *tex_res;
     ASSERT_NE(tex.handle, 0ULL);
 
-    auto view = dev->create_texture_view(tex, texture_view_desc{});
+    auto view_res = dev->create_texture_view(tex, texture_view_desc{});
+    ASSERT_TRUE(view_res.has_value());
+    const auto view = *view_res;
     ASSERT_NE(view.handle, 0ULL);
 
     auto samp_desc = sampler_desc{
@@ -324,15 +361,21 @@ TEST(descriptor_test, bindless_sampled_image_read)
         .address_v = address_mode::clamp_to_edge,
         .address_w = address_mode::clamp_to_edge,
     };
-    auto samp = dev->create_sampler(samp_desc);
+    auto samp_res = dev->create_sampler(samp_desc);
+    ASSERT_TRUE(samp_res.has_value());
+    const auto samp = *samp_res;
     ASSERT_NE(samp.handle, 0ULL);
 
     // Allocate descriptors and write descriptors
-    auto texture_slot = dev->allocate_descriptor(descriptor_type::sampled_image);
+    auto texture_slot_res = dev->allocate_descriptor(descriptor_type::sampled_image);
+    ASSERT_TRUE(texture_slot_res.has_value());
+    const auto texture_slot = *texture_slot_res;
     ASSERT_NE(texture_slot.index, ~0U);
     dev->write_sampled_image_descriptor(texture_slot, view, image_layout::general);
 
-    auto sampler_slot = dev->allocate_descriptor(descriptor_type::sampler);
+    auto sampler_slot_res = dev->allocate_descriptor(descriptor_type::sampler);
+    ASSERT_TRUE(sampler_slot_res.has_value());
+    const auto sampler_slot = *sampler_slot_res;
     ASSERT_NE(sampler_slot.index, ~0U);
     dev->write_sampler_descriptor(sampler_slot, samp);
 
@@ -345,7 +388,9 @@ TEST(descriptor_test, bindless_sampled_image_read)
         .usage = buffer_usage::storage_buffer | buffer_usage::device_address,
         .name = "sample_output_buf",
     };
-    auto out_buf = dev->create_buffer(out_desc);
+    auto out_buf_res = dev->create_buffer(out_desc);
+    ASSERT_TRUE(out_buf_res.has_value());
+    const auto out_buf = *out_buf_res;
     ASSERT_NE(out_buf.handle, 0ULL);
     ASSERT_NE(out_buf.cpu_address, nullptr);
 
@@ -362,7 +407,9 @@ TEST(descriptor_test, bindless_sampled_image_read)
                 .entry_point = "compute_sample",
             },
     };
-    auto pipe = dev->create_compute_pipeline(pipe_desc);
+    auto pipe_res = dev->create_compute_pipeline(pipe_desc);
+    ASSERT_TRUE(pipe_res.has_value());
+    const auto pipe = *pipe_res;
     ASSERT_NE(pipe.handle, 0ULL);
 
     // Upload texture and execute compute sampling
@@ -445,7 +492,9 @@ TEST(descriptor_test, bindless_sampled_image_read)
 
     cmd.end();
 
-    auto timeline_sem = dev->create_timeline_semaphore();
+    auto timeline_sem_res = dev->create_timeline_semaphore();
+    ASSERT_TRUE(timeline_sem_res.has_value());
+    const auto timeline_sem = *timeline_sem_res;
     auto signal_point = device_sync_point{
         .semaphore = timeline_sem,
         .value = 1,
@@ -500,13 +549,17 @@ TEST(descriptor_test, descriptor_free_timeline_retirement)
     auto* const vk_dev = static_cast<vk::device*>(dev);
 
     // Act: Allocate a sampled image descriptor
-    auto slot = dev->allocate_descriptor(descriptor_type::sampled_image);
+    auto slot_res = dev->allocate_descriptor(descriptor_type::sampled_image);
+    ASSERT_TRUE(slot_res.has_value());
+    const auto slot = *slot_res;
     EXPECT_NE(slot.index, ~0U);
     const auto initial_index = slot.index;
     const auto initial_generation = slot.generation;
 
     // Create a timeline semaphore and signal a value on GPU to establish an in-flight sync point
-    auto timeline_sem = dev->create_timeline_semaphore();
+    auto timeline_sem_res = dev->create_timeline_semaphore();
+    ASSERT_TRUE(timeline_sem_res.has_value());
+    const auto timeline_sem = *timeline_sem_res;
     auto& graphics_port = dev->get_graphics_execution_port();
     auto& cmd = graphics_port.acquire_command_list(0, command_list_lifetime::transient);
     cmd.begin();
@@ -538,7 +591,9 @@ TEST(descriptor_test, descriptor_free_timeline_retirement)
     EXPECT_EQ(vk_dev->get_retired_descriptor_count(), 0U);
 
     // Reallocate descriptor: should reuse the recycled index with incremented generation
-    auto reallocated_slot = dev->allocate_descriptor(descriptor_type::sampled_image);
+    auto reallocated_slot_res = dev->allocate_descriptor(descriptor_type::sampled_image);
+    ASSERT_TRUE(reallocated_slot_res.has_value());
+    const auto reallocated_slot = *reallocated_slot_res;
     EXPECT_EQ(reallocated_slot.index, initial_index);
     EXPECT_EQ(reallocated_slot.generation, initial_generation + 1);
 
@@ -563,13 +618,17 @@ TEST(descriptor_test, descriptor_delayed_timeline_and_zero_timeout_flushes)
 
     for (auto i = 0U; i < descriptor_batch_count; ++i)
     {
-        auto slot = dev->allocate_descriptor(descriptor_type::sampled_image);
+        auto slot_res = dev->allocate_descriptor(descriptor_type::sampled_image);
+        ASSERT_TRUE(slot_res.has_value());
+        const auto slot = *slot_res;
         ASSERT_NE(slot.index, ~0U);
         slots.push_back(slot);
     }
 
     // Establish a pending GPU timeline sync point with a high value
-    auto timeline_sem = dev->create_timeline_semaphore();
+    auto timeline_sem_res = dev->create_timeline_semaphore();
+    ASSERT_TRUE(timeline_sem_res.has_value());
+    const auto timeline_sem = *timeline_sem_res;
     auto& graphics_port = dev->get_graphics_execution_port();
     auto& cmd = graphics_port.acquire_command_list(0, command_list_lifetime::transient);
     cmd.begin();
@@ -615,7 +674,9 @@ TEST(descriptor_test, descriptor_delayed_timeline_and_zero_timeout_flushes)
     reallocated_slots.reserve(descriptor_batch_count);
     for (auto i = 0U; i < descriptor_batch_count; ++i)
     {
-        auto new_slot = dev->allocate_descriptor(descriptor_type::sampled_image);
+        auto new_slot_res = dev->allocate_descriptor(descriptor_type::sampled_image);
+        ASSERT_TRUE(new_slot_res.has_value());
+        const auto new_slot = *new_slot_res;
         ASSERT_NE(new_slot.index, ~0U);
         reallocated_slots.push_back(new_slot);
     }
@@ -638,16 +699,25 @@ TEST(descriptor_test, descriptor_destruction_order_with_pending_retirements)
     auto* const vk_dev = static_cast<vk::device*>(dev);
 
     // Allocate descriptors across multiple types
-    auto sampled_slot = dev->allocate_descriptor(descriptor_type::sampled_image);
-    auto storage_slot = dev->allocate_descriptor(descriptor_type::storage_image);
-    auto sampler_slot = dev->allocate_descriptor(descriptor_type::sampler);
+    auto sampled_slot_res = dev->allocate_descriptor(descriptor_type::sampled_image);
+    auto storage_slot_res = dev->allocate_descriptor(descriptor_type::storage_image);
+    auto sampler_slot_res = dev->allocate_descriptor(descriptor_type::sampler);
+
+    ASSERT_TRUE(sampled_slot_res.has_value());
+    ASSERT_TRUE(storage_slot_res.has_value());
+    ASSERT_TRUE(sampler_slot_res.has_value());
+    const auto sampled_slot = *sampled_slot_res;
+    const auto storage_slot = *storage_slot_res;
+    const auto sampler_slot = *sampler_slot_res;
 
     ASSERT_NE(sampled_slot.index, ~0U);
     ASSERT_NE(storage_slot.index, ~0U);
     ASSERT_NE(sampler_slot.index, ~0U);
 
     // Submit work with timeline semaphore
-    auto timeline_sem = dev->create_timeline_semaphore();
+    auto timeline_sem_res = dev->create_timeline_semaphore();
+    ASSERT_TRUE(timeline_sem_res.has_value());
+    const auto timeline_sem = *timeline_sem_res;
     auto& graphics_port = dev->get_graphics_execution_port();
     auto& cmd = graphics_port.acquire_command_list(0, command_list_lifetime::transient);
     cmd.begin();
@@ -690,13 +760,17 @@ TEST(descriptor_test, descriptor_double_free_rejection_and_free_list_integrity)
     auto* const vk_dev = static_cast<vk::device*>(dev);
 
     // Act: Allocate a single descriptor
-    const auto initial_slot = dev->allocate_descriptor(descriptor_type::sampled_image);
+    const auto initial_slot_res = dev->allocate_descriptor(descriptor_type::sampled_image);
+    ASSERT_TRUE(initial_slot_res.has_value());
+    const auto initial_slot = *initial_slot_res;
     ASSERT_NE(initial_slot.index, ~0U);
     const auto initial_index = initial_slot.index;
     const auto initial_generation = initial_slot.generation;
 
     // Establish pending GPU timeline sync point to ensure deallocation is deferred
-    auto timeline_sem = dev->create_timeline_semaphore();
+    auto timeline_sem_res = dev->create_timeline_semaphore();
+    ASSERT_TRUE(timeline_sem_res.has_value());
+    const auto timeline_sem = *timeline_sem_res;
     auto& graphics_port = dev->get_graphics_execution_port();
     auto& cmd = graphics_port.acquire_command_list(0, command_list_lifetime::transient);
     cmd.begin();
@@ -735,8 +809,12 @@ TEST(descriptor_test, descriptor_double_free_rejection_and_free_list_integrity)
     EXPECT_EQ(vk_dev->get_retired_descriptor_count(), 0U);
 
     // Act: Allocate two descriptors sequentially to verify free list integrity
-    const auto first_realloc = dev->allocate_descriptor(descriptor_type::sampled_image);
-    const auto second_realloc = dev->allocate_descriptor(descriptor_type::sampled_image);
+    const auto first_realloc_res = dev->allocate_descriptor(descriptor_type::sampled_image);
+    const auto second_realloc_res = dev->allocate_descriptor(descriptor_type::sampled_image);
+    ASSERT_TRUE(first_realloc_res.has_value());
+    ASSERT_TRUE(second_realloc_res.has_value());
+    const auto first_realloc = *first_realloc_res;
+    const auto second_realloc = *second_realloc_res;
 
     // Assert: First reallocation reuses the recycled slot with an incremented generation
     EXPECT_EQ(first_realloc.index, initial_index);
@@ -783,7 +861,9 @@ TEST(descriptor_test, descriptor_active_frame_in_flight_memory_retention)
     EXPECT_EQ(dev->get_semaphore_value(prev_sync_point.semaphore), prev_timeline_val);
 
     // Frame N Active: Allocate a sampled image descriptor and write a valid texture view to it
-    const auto active_slot = dev->allocate_descriptor(descriptor_type::sampled_image);
+    const auto active_slot_res = dev->allocate_descriptor(descriptor_type::sampled_image);
+    ASSERT_TRUE(active_slot_res.has_value());
+    const auto active_slot = *active_slot_res;
     ASSERT_NE(active_slot.index, ~0U);
 
     auto tex_desc = texture_desc{
@@ -797,10 +877,14 @@ TEST(descriptor_test, descriptor_active_frame_in_flight_memory_retention)
         .usage = texture_usage::sampled,
         .name = "active_frame_test_texture",
     };
-    auto tex = dev->create_texture(tex_desc);
+    auto tex_res = dev->create_texture(tex_desc);
+    ASSERT_TRUE(tex_res.has_value());
+    const auto tex = *tex_res;
     ASSERT_NE(tex.handle, 0ULL);
 
-    auto view = dev->create_texture_view(tex, texture_view_desc{});
+    auto view_res = dev->create_texture_view(tex, texture_view_desc{});
+    ASSERT_TRUE(view_res.has_value());
+    const auto view = *view_res;
     ASSERT_NE(view.handle, 0ULL);
 
     // Act: Write descriptor payload into the device descriptor buffer
@@ -850,14 +934,18 @@ TEST(descriptor_test, descriptor_stale_generation_free_rejection)
     auto* const dev = env.dev.get();
 
     // Act: Allocate slot
-    const auto original_slot = dev->allocate_descriptor(descriptor_type::sampler);
+    const auto original_slot_res = dev->allocate_descriptor(descriptor_type::sampler);
+    ASSERT_TRUE(original_slot_res.has_value());
+    const auto original_slot = *original_slot_res;
     ASSERT_NE(original_slot.index, ~0U);
 
     // Free and recycle immediately
     dev->free_descriptor(descriptor_type::sampler, original_slot);
 
     // Reallocate the same slot: generation must be incremented
-    const auto reallocated_slot = dev->allocate_descriptor(descriptor_type::sampler);
+    const auto reallocated_slot_res = dev->allocate_descriptor(descriptor_type::sampler);
+    ASSERT_TRUE(reallocated_slot_res.has_value());
+    const auto reallocated_slot = *reallocated_slot_res;
     EXPECT_EQ(reallocated_slot.index, original_slot.index);
     EXPECT_GT(reallocated_slot.generation, original_slot.generation);
 
@@ -879,10 +967,14 @@ TEST(descriptor_test, descriptor_write_use_after_free_prevention)
     auto* const vk_dev = static_cast<vk::device*>(dev);
 
     const auto samp_desc = sampler_desc{};
-    const auto samp = dev->create_sampler(samp_desc);
+    const auto samp_res = dev->create_sampler(samp_desc);
+    ASSERT_TRUE(samp_res.has_value());
+    const auto samp = *samp_res;
     ASSERT_NE(samp.handle, 0ULL);
 
-    const auto slot = dev->allocate_descriptor(descriptor_type::sampler);
+    const auto slot_res = dev->allocate_descriptor(descriptor_type::sampler);
+    ASSERT_TRUE(slot_res.has_value());
+    const auto slot = *slot_res;
     ASSERT_NE(slot.index, ~0U);
 
     // Act: Free the descriptor
@@ -921,14 +1013,20 @@ TEST(descriptor_test, descriptor_multi_frame_latency_delay_and_retention)
         .usage = texture_usage::sampled,
         .name = "multi_frame_latency_texture",
     };
-    const auto texture_handle = dev->create_texture(texture_description);
+    const auto texture_handle_res = dev->create_texture(texture_description);
+    ASSERT_TRUE(texture_handle_res.has_value());
+    const auto texture_handle = *texture_handle_res;
     ASSERT_NE(texture_handle.handle, 0ULL);
 
-    const auto view_handle = dev->create_texture_view(texture_handle, texture_view_desc{});
+    const auto view_handle_res = dev->create_texture_view(texture_handle, texture_view_desc{});
+    ASSERT_TRUE(view_handle_res.has_value());
+    const auto view_handle = *view_handle_res;
     ASSERT_NE(view_handle.handle, 0ULL);
 
     // Act: Allocate sampled image descriptor and populate payload
-    const auto slot_handle = dev->allocate_descriptor(descriptor_type::sampled_image);
+    const auto slot_handle_res = dev->allocate_descriptor(descriptor_type::sampled_image);
+    ASSERT_TRUE(slot_handle_res.has_value());
+    const auto slot_handle = *slot_handle_res;
     ASSERT_NE(slot_handle.index, ~0U);
     dev->write_sampled_image_descriptor(slot_handle, view_handle, image_layout::general);
 
@@ -936,7 +1034,9 @@ TEST(descriptor_test, descriptor_multi_frame_latency_delay_and_retention)
     EXPECT_FALSE(vk_dev->is_descriptor_memory_zeroed(descriptor_type::sampled_image, slot_handle.index));
 
     // Submit work so execution port has an active timeline value
-    auto timeline_semaphore = dev->create_timeline_semaphore();
+    auto timeline_semaphore_res = dev->create_timeline_semaphore();
+    ASSERT_TRUE(timeline_semaphore_res.has_value());
+    const auto timeline_semaphore = *timeline_semaphore_res;
     auto& graphics_port = dev->get_graphics_execution_port();
     auto& recorded_cmd = graphics_port.acquire_command_list(0, command_list_lifetime::transient);
     recorded_cmd.begin();
@@ -1001,7 +1101,9 @@ TEST(descriptor_test, descriptor_idle_force_flush_recycles_all_pending)
 
     // Create sampler
     const auto sampler_description = sampler_desc{};
-    const auto sampler_handle_val = dev->create_sampler(sampler_description);
+    const auto sampler_handle_val_res = dev->create_sampler(sampler_description);
+    ASSERT_TRUE(sampler_handle_val_res.has_value());
+    const auto sampler_handle_val = *sampler_handle_val_res;
     ASSERT_NE(sampler_handle_val.handle, 0ULL);
 
     // Allocate and populate a batch of sampler descriptors
@@ -1009,7 +1111,9 @@ TEST(descriptor_test, descriptor_idle_force_flush_recycles_all_pending)
     auto allocated_slots = inplace_vector<descriptor_handle, allocation_count>{};
     for (auto allocation_index = size_t{0}; allocation_index < allocation_count; ++allocation_index)
     {
-        const auto slot = dev->allocate_descriptor(descriptor_type::sampler);
+        const auto slot_res = dev->allocate_descriptor(descriptor_type::sampler);
+        ASSERT_TRUE(slot_res.has_value());
+        const auto slot = *slot_res;
         ASSERT_NE(slot.index, ~0U);
         dev->write_sampler_descriptor(slot, sampler_handle_val);
         EXPECT_FALSE(vk_dev->is_descriptor_memory_zeroed(descriptor_type::sampler, slot.index));
@@ -1054,7 +1158,9 @@ TEST(descriptor_test, descriptor_idle_force_flush_recycles_all_pending)
     // Reallocate slots to verify free list restored cleanly
     for (auto reallocation_index = size_t{0}; reallocation_index < allocation_count; ++reallocation_index)
     {
-        const auto reallocated_slot = dev->allocate_descriptor(descriptor_type::sampler);
+        const auto reallocated_slot_res = dev->allocate_descriptor(descriptor_type::sampler);
+        ASSERT_TRUE(reallocated_slot_res.has_value());
+        const auto reallocated_slot = *reallocated_slot_res;
         EXPECT_NE(reallocated_slot.index, ~0U);
         dev->free_descriptor(descriptor_type::sampler, reallocated_slot);
     }
@@ -1078,7 +1184,9 @@ TEST(descriptor_test, descriptor_rapid_frame_loop_stress)
     vk_dev->set_frames_in_flight(configured_frames_in_flight);
 
     const auto sampler_description = sampler_desc{};
-    const auto sampler_handle_val = dev->create_sampler(sampler_description);
+    const auto sampler_handle_val_res = dev->create_sampler(sampler_description);
+    ASSERT_TRUE(sampler_handle_val_res.has_value());
+    const auto sampler_handle_val = *sampler_handle_val_res;
     ASSERT_NE(sampler_handle_val.handle, 0ULL);
 
     auto& graphics_port = dev->get_graphics_execution_port();
@@ -1088,7 +1196,9 @@ TEST(descriptor_test, descriptor_rapid_frame_loop_stress)
     for (auto frame_index = size_t{0}; frame_index < total_test_frames; ++frame_index)
     {
         // Allocate and write
-        const auto slot = dev->allocate_descriptor(descriptor_type::sampler);
+        const auto slot_res = dev->allocate_descriptor(descriptor_type::sampler);
+        ASSERT_TRUE(slot_res.has_value());
+        const auto slot = *slot_res;
         ASSERT_NE(slot.index, ~0U);
         dev->write_sampler_descriptor(slot, sampler_handle_val);
         EXPECT_FALSE(vk_dev->is_descriptor_memory_zeroed(descriptor_type::sampler, slot.index));
@@ -1144,16 +1254,24 @@ TEST(descriptor_test, descriptor_adversarial_repeated_free_stress)
 
     for (size_t idx = 0; idx < batch_size; ++idx)
     {
-        sampler_slots.push_back(dev->allocate_descriptor(descriptor_type::sampler));
-        sampled_image_slots.push_back(dev->allocate_descriptor(descriptor_type::sampled_image));
-        storage_image_slots.push_back(dev->allocate_descriptor(descriptor_type::storage_image));
+        const auto sampler_res = dev->allocate_descriptor(descriptor_type::sampler);
+        const auto sampled_res = dev->allocate_descriptor(descriptor_type::sampled_image);
+        const auto storage_res = dev->allocate_descriptor(descriptor_type::storage_image);
+        ASSERT_TRUE(sampler_res.has_value());
+        ASSERT_TRUE(sampled_res.has_value());
+        ASSERT_TRUE(storage_res.has_value());
+        sampler_slots.push_back(*sampler_res);
+        sampled_image_slots.push_back(*sampled_res);
+        storage_image_slots.push_back(*storage_res);
         ASSERT_NE(sampler_slots.back().index, ~0U);
         ASSERT_NE(sampled_image_slots.back().index, ~0U);
         ASSERT_NE(storage_image_slots.back().index, ~0U);
     }
 
     // Submit transient GPU work to establish pending timeline sync point so retirements are deferred
-    auto timeline_sem = dev->create_timeline_semaphore();
+    auto timeline_sem_res = dev->create_timeline_semaphore();
+    ASSERT_TRUE(timeline_sem_res.has_value());
+    const auto timeline_sem = *timeline_sem_res;
     auto& graphics_port = dev->get_graphics_execution_port();
     auto& cmd = graphics_port.acquire_command_list(0, command_list_lifetime::transient);
     cmd.begin();
@@ -1245,9 +1363,15 @@ TEST(descriptor_test, descriptor_adversarial_repeated_free_stress)
 
     for (size_t idx = 0; idx < batch_size; ++idx)
     {
-        const auto slot_sampler = dev->allocate_descriptor(descriptor_type::sampler);
-        const auto slot_sampled = dev->allocate_descriptor(descriptor_type::sampled_image);
-        const auto slot_storage = dev->allocate_descriptor(descriptor_type::storage_image);
+        const auto slot_sampler_res = dev->allocate_descriptor(descriptor_type::sampler);
+        const auto slot_sampled_res = dev->allocate_descriptor(descriptor_type::sampled_image);
+        const auto slot_storage_res = dev->allocate_descriptor(descriptor_type::storage_image);
+        ASSERT_TRUE(slot_sampler_res.has_value());
+        ASSERT_TRUE(slot_sampled_res.has_value());
+        ASSERT_TRUE(slot_storage_res.has_value());
+        const auto slot_sampler = *slot_sampler_res;
+        const auto slot_sampled = *slot_sampled_res;
+        const auto slot_storage = *slot_storage_res;
 
         // Assert: Generations must be strictly bumped
         EXPECT_GT(slot_sampler.generation, sampler_slots[idx].generation);
@@ -1306,7 +1430,9 @@ TEST(descriptor_test, descriptor_free_list_adversarial_exhaustion_and_integrity)
     auto seen_indices = array<bool, 4096>{};
     for (size_t idx = 0; idx < total_alloc; ++idx)
     {
-        const auto slot = dev->allocate_descriptor(descriptor_type::sampled_image);
+        const auto slot_res = dev->allocate_descriptor(descriptor_type::sampled_image);
+        ASSERT_TRUE(slot_res.has_value());
+        const auto slot = *slot_res;
         ASSERT_NE(slot.index, ~0U);
         EXPECT_FALSE(seen_indices[slot.index]);
         seen_indices[slot.index] = true;
@@ -1314,7 +1440,9 @@ TEST(descriptor_test, descriptor_free_list_adversarial_exhaustion_and_integrity)
     }
 
     // Submit work on graphics queue to defer retirements
-    auto timeline_sem = dev->create_timeline_semaphore();
+    auto timeline_sem_res = dev->create_timeline_semaphore();
+    ASSERT_TRUE(timeline_sem_res.has_value());
+    const auto timeline_sem = *timeline_sem_res;
     auto& graphics_port = dev->get_graphics_execution_port();
     auto& cmd = graphics_port.acquire_command_list(0, command_list_lifetime::transient);
     cmd.begin();
@@ -1361,7 +1489,9 @@ TEST(descriptor_test, descriptor_free_list_adversarial_exhaustion_and_integrity)
     auto reallocated_seen = array<bool, 4096>{};
     for (size_t idx = 0; idx < freed_count; ++idx)
     {
-        const auto slot = dev->allocate_descriptor(descriptor_type::sampled_image);
+        const auto slot_res = dev->allocate_descriptor(descriptor_type::sampled_image);
+        ASSERT_TRUE(slot_res.has_value());
+        const auto slot = *slot_res;
         ASSERT_NE(slot.index, ~0U);
         EXPECT_FALSE(reallocated_seen[slot.index]);
         reallocated_seen[slot.index] = true;
@@ -1420,8 +1550,16 @@ TEST(descriptor_test, descriptor_concurrent_worker_simulation_stress)
                 auto sampler_slot = descriptor_handle{};
                 {
                     auto lock = lock_guard{dev_mutex};
-                    sampled_slot = dev->allocate_descriptor(descriptor_type::sampled_image);
-                    sampler_slot = dev->allocate_descriptor(descriptor_type::sampler);
+                    const auto sampled_res = dev->allocate_descriptor(descriptor_type::sampled_image);
+                    const auto sampler_res = dev->allocate_descriptor(descriptor_type::sampler);
+                    if (sampled_res.has_value())
+                    {
+                        sampled_slot = *sampled_res;
+                    }
+                    if (sampler_res.has_value())
+                    {
+                        sampler_slot = *sampler_res;
+                    }
                 }
 
                 if (sampled_slot.index != ~0U)

@@ -1,6 +1,7 @@
 #include <tempest/render_system/passes/skybox_pass.hpp>
 
 #include <tempest/array.hpp>
+#include <tempest/assert.hpp>
 #include <tempest/format.hpp>
 
 namespace tempest::render_system
@@ -8,16 +9,33 @@ namespace tempest::render_system
     auto add_skybox_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
                          render_graph::rg_texture_id hdr_color_tex, int32_t skybox_tex_idx,
                          rhi::data_format color_format, enum_mask<rhi::pipeline_statistic_flags> pipeline_stats)
-        -> const skybox_pass_data&
+        -> expected<const skybox_pass_data&, pass_setup_error>
     {
         const auto pipeline_key = tempest::format("skybox_pipeline_c{}", static_cast<uint32_t>(color_format));
         const auto pipeline_key_view = string_view{pipeline_key.data(), pipeline_key.size()};
         auto pipe_h = shaders.find_graphics_pipeline(pipeline_key_view);
-        if (!pipe_h.has_value())
+        if (!pipe_h.has_value()) [[unlikely]]
         {
-            auto vert_shader = shaders.register_shader_module("skybox.vert.spv", rhi::shader_stage::vertex, "VSMain");
-            auto frag_shader = shaders.register_shader_module("skybox.frag.spv", rhi::shader_stage::fragment, "FSMain");
-            auto stages = array{vert_shader, frag_shader};
+            if (pipe_h.error() != shader_error::not_found)
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            const auto vert_shader_res =
+                shaders.register_shader_module("skybox.vert.spv", rhi::shader_stage::vertex, "VSMain");
+            if (!vert_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            const auto frag_shader_res =
+                shaders.register_shader_module("skybox.frag.spv", rhi::shader_stage::fragment, "FSMain");
+            if (!frag_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            auto stages = array{*vert_shader_res, *frag_shader_res};
             auto color_formats = array{color_format};
 
             auto tmpl = graphics_pipeline_template{
@@ -37,11 +55,15 @@ namespace tempest::render_system
                     },
             };
             pipe_h = shaders.register_graphics_pipeline(pipeline_key_view, tmpl);
+            if (!pipe_h.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
         }
 
         const auto pipe = *pipe_h;
 
-        return graph.add_graphics_pass<skybox_pass_data>(
+        const auto& pass_data = graph.add_graphics_pass<skybox_pass_data>(
             "SkyboxPass",
             [&pool, hdr_color_tex, pipeline_stats](render_graph::pass_builder& builder, skybox_pass_data& data) -> void {
                 if (pipeline_stats != rhi::pipeline_statistic_flags::none)
@@ -63,11 +85,7 @@ namespace tempest::render_system
             [&pool, &shaders, skybox_tex_idx, pipe]([[maybe_unused]] const skybox_pass_data& data,
                                                     [[maybe_unused]] render_graph::pass_execution_context& ctx,
                                                     rhi::command_list& pass_cmd) -> void {
-                auto rhi_pipe = shaders.get_rhi_pipeline(pipe);
-                if (rhi_pipe.handle == 0)
-                {
-                    return;
-                }
+                const auto rhi_pipe = tempest::unwrap(shaders.get_rhi_pipeline(pipe));
 
                 pass_cmd.bind_pipeline(rhi_pipe);
 
@@ -82,5 +100,7 @@ namespace tempest::render_system
 
                 pass_cmd.draw(3, 1, 0, 0);
             });
+
+        return pass_data;
     }
 } // namespace tempest::render_system

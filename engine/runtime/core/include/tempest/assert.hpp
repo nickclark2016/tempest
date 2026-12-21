@@ -8,8 +8,8 @@
 
 namespace tempest::assertion::detail
 {
-    inline void do_basic_assert(bool expr, [[maybe_unused]] const source_location& loc,
-                                [[maybe_unused]] const char* expression)
+    constexpr void do_basic_assert(bool expr, [[maybe_unused]] const source_location& loc,
+                                   [[maybe_unused]] const char* expression)
     {
         if (!expr)
         {

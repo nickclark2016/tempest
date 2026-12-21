@@ -90,26 +90,38 @@ namespace tempest::render_system
 
                 if (has_caster && cascade_res > 0 && cascade_count > 0)
                 {
-                    const auto plan = calculate_directional_shadow_atlas_plan(cascade_res, cascade_count, max_atlas_dim,
-                                                                              shadow_padding);
-                    if ((log != nullptr) && plan.was_clamped)
+                    const auto plan_res = calculate_directional_shadow_atlas_plan(
+                        cascade_res, cascade_count, max_atlas_dim, shadow_padding);
+                    if (plan_res.has_value())
                     {
-                        const auto msg = tempest::format(
-                            "Directional shadow cascade resolution clamped from {} to {} to satisfy device limit {}.",
-                            cascade_res, plan.effective_cascade_resolution, max_atlas_dim);
-                        log->warn(string_view{msg.data(), msg.size()});
+                        const auto& plan = *plan_res;
+                        if ((log != nullptr) && plan.was_clamped)
+                        {
+                            const auto msg = tempest::format(
+                                "Directional shadow cascade resolution clamped from {} to {} to satisfy device limit {}.",
+                                cascade_res, plan.effective_cascade_resolution, max_atlas_dim);
+                            log->warn(string_view{msg.data(), msg.size()});
+                        }
+                        return plan;
                     }
-                    return plan;
                 }
             }
 
-            return calculate_directional_shadow_atlas_plan(2048U, 0U, max_atlas_dim, shadow_padding);
+            const auto fallback_size = max_atlas_dim > 0 ? tempest::min(max_atlas_dim, 512U) : 512U;
+            return shadow_atlas_plan{
+                .atlas_size = {fallback_size, fallback_size},
+                .effective_cascade_resolution = 0,
+                .was_clamped = false,
+            };
         }
     } // namespace
 
-    auto renderer::builder::build(rhi::device& dev, logger& log) -> unique_ptr<renderer>
+    auto renderer::builder::build(rhi::device& dev, logger& log) -> expected<unique_ptr<renderer>, renderer_error>
     {
-        TEMPEST_ASSERT(_inputs.has_value());
+        if (!_inputs.has_value())
+        {
+            return unexpected(renderer_error::missing_inputs);
+        }
         auto owned_camera_sys = unique_ptr<camera_system>{};
         if (_inputs->camera_sys == nullptr && _inputs->entity_registry != nullptr)
         {
@@ -131,7 +143,7 @@ namespace tempest::render_system
         _flight_slots.resize(_frames_in_flight);
         for (auto& slot : _flight_slots)
         {
-            slot.timeline_sem = _device->create_timeline_semaphore();
+            slot.timeline_sem = tempest::unwrap(_device->create_timeline_semaphore());
             slot.timeline_value = 0;
         }
 
@@ -516,7 +528,7 @@ namespace tempest::render_system
                     auto check_tex = [&](const string& tex_name) -> void {
                         if (auto t = m.get_texture(tex_name))
                         {
-                            if (_pool.get_texture_descriptor_index(*t) == -1)
+                            if (!_pool.get_texture_descriptor_index(*t).has_value())
                             {
                                 tex_ids.push_back(*t);
                             }
@@ -535,15 +547,15 @@ namespace tempest::render_system
 
         if (!tex_ids.empty() && (_inputs.textures != nullptr))
         {
-            _pool.load_textures(tex_ids, *_inputs.textures, _graph);
+            [[maybe_unused]] const auto load_tex_res = _pool.load_textures(tex_ids, *_inputs.textures, _graph);
         }
         if (!mat_ids.empty() && (_inputs.materials != nullptr))
         {
-            _pool.load_materials(mat_ids, *_inputs.materials, _graph);
+            [[maybe_unused]] const auto load_mat_res = _pool.load_materials(mat_ids, *_inputs.materials, _graph);
         }
         if (!mesh_ids.empty() && (_inputs.meshes != nullptr))
         {
-            _pool.load_meshes(mesh_ids, *_inputs.meshes, _graph);
+            [[maybe_unused]] const auto load_mesh_res = _pool.load_meshes(mesh_ids, *_inputs.meshes, _graph);
         }
     }
 
@@ -660,8 +672,8 @@ namespace tempest::render_system
         _transparent_draw_offset = _opaque_draw_count + _alpha_masked_draw_count;
         _active_draw_count = static_cast<uint32_t>(commands.size());
 
-        _pool.write_instances(instances);
-        _pool.write_draw_commands(commands);
+        [[maybe_unused]] const auto write_inst_res = _pool.write_instances(instances);
+        [[maybe_unused]] const auto write_cmd_res = _pool.write_draw_commands(commands);
         --_renderables_dirty_count;
     }
 
@@ -709,8 +721,8 @@ namespace tempest::render_system
         set_ssil_settings(settings.ssil);
     }
 
-    void renderer::set_formats(rhi::data_format hdr_color_format, rhi::data_format depth_format,
-                               rhi::data_format tonemapped_color_format)
+    auto renderer::set_formats(rhi::data_format hdr_color_format, rhi::data_format depth_format,
+                               rhi::data_format tonemapped_color_format) -> expected<void, renderer_error>
     {
         const auto valid_hdr_color =
             hdr_color_format != rhi::data_format::unknown && !rhi::is_depth_format(hdr_color_format);
@@ -718,19 +730,21 @@ namespace tempest::render_system
         const auto valid_tonemapped =
             tonemapped_color_format != rhi::data_format::unknown && !rhi::is_depth_format(tonemapped_color_format);
 
-        const auto next_hdr_color = valid_hdr_color ? hdr_color_format : _cfg.hdr_color_format;
-        const auto next_depth = valid_depth ? depth_format : _cfg.depth_format;
-        const auto next_tonemapped = valid_tonemapped ? tonemapped_color_format : _cfg.tonemapped_color_format;
-
-        if (next_hdr_color != _cfg.hdr_color_format)
+        if (!valid_hdr_color || !valid_depth || !valid_tonemapped)
         {
-            _cfg.hdr_color_format = next_hdr_color;
+            return unexpected(renderer_error::invalid_format);
+        }
+
+        if (hdr_color_format != _cfg.hdr_color_format)
+        {
+            _cfg.hdr_color_format = hdr_color_format;
             _retire_hdr_temporal();
             invalidate_temporal_history();
         }
 
-        _cfg.depth_format = next_depth;
-        _cfg.tonemapped_color_format = next_tonemapped;
+        _cfg.depth_format = depth_format;
+        _cfg.tonemapped_color_format = tonemapped_color_format;
+        return {};
     }
 
     void renderer::_retire_hdr_temporal()
@@ -1102,12 +1116,16 @@ namespace tempest::render_system
         return _surfaces.empty() ? nullptr : &_surfaces.front();
     }
 
-    void renderer::register_surface(window_handle win, rhi::raw_surface_handle raw_surface, uint32_t width,
-                                    uint32_t height, rhi::present_mode mode)
+    auto renderer::register_surface(window_handle win, rhi::raw_surface_handle raw_surface, uint32_t width,
+                                    uint32_t height, rhi::present_mode mode) -> expected<void, renderer_error>
     {
-        if ((_device == nullptr) || !win.is_valid())
+        if (_device == nullptr)
         {
-            return;
+            return unexpected(renderer_error::device_not_initialized);
+        }
+        if (!win.is_valid())
+        {
+            return unexpected(renderer_error::surface_not_found);
         }
 
         unregister_surface(win);
@@ -1155,7 +1173,12 @@ namespace tempest::render_system
                 .min_image_count = caps.min_image_count,
                 .preferred_image_count = caps.min_image_count + 1,
             };
-            state.render_surface = _device->create_render_surface(desc);
+            auto surf_res = _device->create_render_surface(desc);
+            if (!surf_res.has_value()) [[unlikely]]
+            {
+                return unexpected(renderer_error::surface_creation_failed);
+            }
+            state.render_surface = tempest::move(*surf_res);
         }
 
         _surfaces.push_back(tempest::move(state));
@@ -1163,6 +1186,7 @@ namespace tempest::render_system
         {
             _active_surface_window = win;
         }
+        return {};
     }
 
     void renderer::unregister_surface(window_handle win)
@@ -1228,25 +1252,40 @@ namespace tempest::render_system
         }
     }
 
-    auto renderer::get_render_surface(window_handle win) const noexcept -> const rhi::render_surface*
+    auto renderer::get_render_surface(window_handle win) const noexcept
+        -> expected<const rhi::render_surface&, renderer_error>
     {
         const auto* surf = _find_surface(win);
-        return (surf != nullptr) ? surf->render_surface.get() : nullptr;
+        if (surf == nullptr || !surf->render_surface)
+        {
+            return unexpected(renderer_error::surface_not_found);
+        }
+        return *surf->render_surface;
     }
 
-    auto renderer::get_render_surface(window_handle win) noexcept -> rhi::render_surface*
+    auto renderer::get_render_surface(window_handle win) noexcept
+        -> expected<rhi::render_surface&, renderer_error>
     {
         auto* surf = _find_surface(win);
-        return (surf != nullptr) ? surf->render_surface.get() : nullptr;
+        if (surf == nullptr || !surf->render_surface)
+        {
+            return unexpected(renderer_error::surface_not_found);
+        }
+        return *surf->render_surface;
     }
 
-    auto renderer::get_surface_format(window_handle win) const noexcept -> rhi::render_surface_format
+    auto renderer::get_surface_format(window_handle win) const noexcept
+        -> expected<rhi::render_surface_format, renderer_error>
     {
-        const auto* surf = get_render_surface(win);
-        return (surf != nullptr) ? surf->get_format() : rhi::render_surface_format::bgra8_srgb;
+        const auto surf_res = get_render_surface(win);
+        if (!surf_res.has_value()) [[unlikely]]
+        {
+            return unexpected(surf_res.error());
+        }
+        return surf_res->get_format();
     }
 
-    void renderer::begin_frame(window_handle win)
+    auto renderer::begin_frame(window_handle win) -> expected<void, renderer_error>
     {
         [[maybe_unused]] const auto zone = profiler::scoped_zone{_inputs.profiler, "renderer::begin_frame"};
         const auto slot_idx = get_current_flight_slot();
@@ -1293,7 +1332,7 @@ namespace tempest::render_system
                     surf->current_sc_image = nullopt;
                     surf->need_recreate = true;
                     _frame_begun = true;
-                    return;
+                    return {};
                 }
 
                 if (surf->width > 0 && surf->height > 0 &&
@@ -1315,12 +1354,12 @@ namespace tempest::render_system
                         .preferred_image_count = caps.min_image_count + 1,
                         .old_surface = surf->render_surface.get(),
                     };
-                    auto new_surf = _device->create_render_surface(new_desc);
-                    if (new_surf)
+                    auto new_surf_res = _device->create_render_surface(new_desc);
+                    if (new_surf_res.has_value())
                     {
                         enqueue_surface_retirement(surf->window, surf->raw_surface, tempest::move(surf->render_surface),
                                                    tempest::move(surf->render_semaphores));
-                        surf->render_surface = tempest::move(new_surf);
+                        surf->render_surface = tempest::move(*new_surf_res);
                         surf->render_semaphores.clear();
                         surf->need_recreate = false;
                     }
@@ -1328,7 +1367,7 @@ namespace tempest::render_system
 
                 while (slot_idx >= surf->acquire_semaphores.size())
                 {
-                    surf->acquire_semaphores.push_back(_device->create_binary_semaphore());
+                    surf->acquire_semaphores.push_back(tempest::unwrap(_device->create_binary_semaphore()));
                 }
                 const auto acquire_sem = surf->acquire_semaphores[slot_idx];
 
@@ -1338,14 +1377,14 @@ namespace tempest::render_system
                     .stages = rhi::pipeline_stage::attachment_output,
                 });
 
-                if (acquire_res.has_value())
+                if (acquire_res.has_value()) [[likely]]
                 {
                     surf->current_sc_image = acquire_res.value();
                     surf->current_acquire_semaphore = acquire_sem;
 
                     while (surf->current_sc_image->swapchain_image_index >= surf->render_semaphores.size())
                     {
-                        surf->render_semaphores.push_back(_device->create_binary_semaphore());
+                        surf->render_semaphores.push_back(tempest::unwrap(_device->create_binary_semaphore()));
                     }
                     surf->current_render_semaphore =
                         surf->render_semaphores[surf->current_sc_image->swapchain_image_index];
@@ -1363,16 +1402,22 @@ namespace tempest::render_system
         }
 
         _frame_begun = true;
+        return {};
     }
 
-    void renderer::prepare_frame(uint32_t width, uint32_t height, optional<rhi::texture_handle> swapchain_tex,
+    auto renderer::prepare_frame(uint32_t width, uint32_t height, optional<rhi::texture_handle> swapchain_tex,
                                  optional<rhi::texture_view_handle> swapchain_view,
                                  optional<render_camera> camera_override, ui_render_callback ui_callback)
+        -> expected<void, renderer_error>
     {
         [[maybe_unused]] const auto zone = profiler::scoped_zone{_inputs.profiler, "renderer::prepare_frame"};
         if (!_frame_begun)
         {
-            begin_frame(_active_surface_window);
+            const auto begin_res = begin_frame(_active_surface_window);
+            if (!begin_res.has_value()) [[unlikely]]
+            {
+                return begin_res;
+            }
         }
         _frame_begun = false;
 
@@ -1430,8 +1475,8 @@ namespace tempest::render_system
                     continue;
                 }
 
-                const auto mesh_gpu_addr = _pool.get_mesh_address(mesh_id);
-                const auto mat_gpu_addr = _pool.get_material_address(mat_id);
+                const auto mesh_gpu_addr = _pool.get_mesh_address(mesh_id).value_or(0ULL);
+                const auto mat_gpu_addr = _pool.get_material_address(mat_id).value_or(0ULL);
 
                 const auto model_mat = compute_world_matrix(*_inputs.entity_registry, entity);
                 const auto inv_model = math::inverse(model_mat);
@@ -1450,7 +1495,7 @@ namespace tempest::render_system
                 objects.push_back(payload);
             }
 
-            _pool.write_objects(objects);
+            [[maybe_unused]] const auto write_obj_res = _pool.write_objects(objects);
         }
 
         // Automatically update dynamic lights from entity registry
@@ -1552,7 +1597,7 @@ namespace tempest::render_system
                 _cached_lights.push_back(payload);
             }
 
-            _pool.write_lights(_cached_lights);
+            [[maybe_unused]] const auto write_lights_res = _pool.write_lights(_cached_lights);
             --_lights_dirty_count;
         }
 
@@ -1695,8 +1740,8 @@ namespace tempest::render_system
                     .history_count = 1,
                 };
                 const auto min_slots = tempest::max(2U, _frames_in_flight + 1U);
-                _hdr_color_temporal =
-                    make_unique<render_graph::temporal_texture>(*_device, hdr_temporal_desc, width, height, min_slots);
+                _hdr_color_temporal = tempest::unwrap(
+                    render_graph::temporal_texture::create(*_device, hdr_temporal_desc, width, height, min_slots));
                 _hdr_temporal_width = width;
                 _hdr_temporal_height = height;
             }
@@ -1718,8 +1763,8 @@ namespace tempest::render_system
                     .history_count = 1,
                 };
                 const auto min_slots = tempest::max(2U, _frames_in_flight + 1U);
-                _linear_depth_temporal = make_unique<render_graph::temporal_texture>(
-                    *_device, linear_depth_temporal_desc, width, height, min_slots);
+                _linear_depth_temporal = tempest::unwrap(render_graph::temporal_texture::create(
+                    *_device, linear_depth_temporal_desc, width, height, min_slots));
                 _linear_depth_temporal_width = width;
                 _linear_depth_temporal_height = height;
             }
@@ -1747,8 +1792,8 @@ namespace tempest::render_system
                     .history_count = 1,
                 };
                 const auto min_slots = tempest::max(2U, _frames_in_flight + 1U);
-                _ssil_temporal = make_unique<render_graph::temporal_texture>(*_device, ssil_temporal_desc, ssil_width,
-                                                                             ssil_height, min_slots);
+                _ssil_temporal = tempest::unwrap(render_graph::temporal_texture::create(
+                    *_device, ssil_temporal_desc, ssil_width, ssil_height, min_slots));
                 _ssil_temporal_width = ssil_width;
                 _ssil_temporal_height = ssil_height;
                 _ssil_temporal_scale = clamped_ssil_scale;
@@ -1781,7 +1826,7 @@ namespace tempest::render_system
 
         scene.shadow_comparison_sampler_index =
             static_cast<int32_t>(_pool.get_shadow_comparison_sampler_descriptor().index);
-        _pool.write_scene_constants(scene);
+        [[maybe_unused]] const auto write_scene_res = _pool.write_scene_constants(scene);
 
         // Create Transient Render Targets
         const auto device_max_dim =
@@ -1819,17 +1864,17 @@ namespace tempest::render_system
                     .name = "DirectionalShadowAtlasTarget",
                 };
 
-                _directional_shadow_atlas_texture = _device->create_texture(req_desc);
-                _directional_shadow_atlas_view =
+                _directional_shadow_atlas_texture = tempest::unwrap(_device->create_texture(req_desc));
+                _directional_shadow_atlas_view = tempest::unwrap(
                     _device->create_texture_view(_directional_shadow_atlas_texture, rhi::texture_view_desc{
                                                                                         .override_format = nullopt,
                                                                                         .base_mip_level = 0,
                                                                                         .mip_level_count = 1,
                                                                                         .base_array_layer = 0,
                                                                                         .array_layer_count = 1,
-                                                                                    });
+                                                                                    }));
                 _directional_shadow_atlas_descriptor =
-                    _device->allocate_descriptor(rhi::descriptor_type::sampled_image);
+                    tempest::unwrap(_device->allocate_descriptor(rhi::descriptor_type::sampled_image));
                 _device->write_sampled_image_descriptor(_directional_shadow_atlas_descriptor,
                                                         _directional_shadow_atlas_view, rhi::image_layout::general);
                 _directional_shadow_atlas_width = dir_shadow_plan.atlas_size.x;
@@ -1891,22 +1936,22 @@ namespace tempest::render_system
         if (_hdr_color_temporal != nullptr && _hdr_color_temporal->is_allocated())
         {
             const auto hdr_desc = _hdr_color_temporal->get_desc().desc;
-            const auto write_h = _hdr_color_temporal->get_write_texture();
-            const auto write_v = _hdr_color_temporal->get_write_view();
-            const auto write_att_v = _hdr_color_temporal->get_write_attachment_view();
-            const auto write_desc = _hdr_color_temporal->get_write_sampled_descriptor();
+            const auto write_h = tempest::unwrap(_hdr_color_temporal->get_write_texture());
+            const auto write_v = tempest::unwrap(_hdr_color_temporal->get_write_view());
+            const auto write_att_v = tempest::unwrap(_hdr_color_temporal->get_write_attachment_view());
+            const auto write_desc = tempest::unwrap(_hdr_color_temporal->get_write_sampled_descriptor());
 
-            _hdr_color_target = _graph.import_texture(write_h, write_v, rhi::image_layout::undefined, write_desc,
-                                                      hdr_desc, write_att_v);
+            _hdr_color_target = _graph.import_texture(write_h, write_v, rhi::image_layout::undefined,
+                                                      write_desc, hdr_desc, write_att_v);
             _graph.track_temporal_resource(_hdr_color_temporal.get());
 
             if (_hdr_color_temporal->is_history_valid(1) && had_prev_camera)
             {
-                const auto hist_h = _hdr_color_temporal->get_history_texture(1);
-                const auto hist_v = _hdr_color_temporal->get_history_view(1);
-                const auto hist_desc = _hdr_color_temporal->get_history_sampled_descriptor(1);
-                _prev_hdr_color_target =
-                    _graph.import_texture(hist_h, hist_v, rhi::image_layout::general, hist_desc, hdr_desc);
+                const auto hist_h = tempest::unwrap(_hdr_color_temporal->get_history_texture(1));
+                const auto hist_v = tempest::unwrap(_hdr_color_temporal->get_history_view(1));
+                const auto hist_desc = tempest::unwrap(_hdr_color_temporal->get_history_sampled_descriptor(1));
+                _prev_hdr_color_target = _graph.import_texture(hist_h, hist_v, rhi::image_layout::general,
+                                                               hist_desc, hdr_desc);
             }
             else
             {
@@ -1938,21 +1983,21 @@ namespace tempest::render_system
         if (_linear_depth_temporal != nullptr && _linear_depth_temporal->is_allocated())
         {
             const auto lin_desc = _linear_depth_temporal->get_desc().desc;
-            const auto write_h = _linear_depth_temporal->get_write_texture();
-            const auto write_v = _linear_depth_temporal->get_write_view();
-            const auto write_desc = _linear_depth_temporal->get_write_sampled_descriptor();
+            const auto write_h = tempest::unwrap(_linear_depth_temporal->get_write_texture());
+            const auto write_v = tempest::unwrap(_linear_depth_temporal->get_write_view());
+            const auto write_desc = tempest::unwrap(_linear_depth_temporal->get_write_sampled_descriptor());
 
-            _linear_depth_target =
-                _graph.import_texture(write_h, write_v, rhi::image_layout::undefined, write_desc, lin_desc);
+            _linear_depth_target = _graph.import_texture(write_h, write_v, rhi::image_layout::undefined,
+                                                         write_desc, lin_desc);
             _graph.track_temporal_resource(_linear_depth_temporal.get());
 
             if (_linear_depth_temporal->is_history_valid(1) && had_prev_camera)
             {
-                const auto hist_h = _linear_depth_temporal->get_history_texture(1);
-                const auto hist_v = _linear_depth_temporal->get_history_view(1);
-                const auto hist_desc = _linear_depth_temporal->get_history_sampled_descriptor(1);
-                _prev_linear_depth_target =
-                    _graph.import_texture(hist_h, hist_v, rhi::image_layout::general, hist_desc, lin_desc);
+                const auto hist_h = tempest::unwrap(_linear_depth_temporal->get_history_texture(1));
+                const auto hist_v = tempest::unwrap(_linear_depth_temporal->get_history_view(1));
+                const auto hist_desc = tempest::unwrap(_linear_depth_temporal->get_history_sampled_descriptor(1));
+                _prev_linear_depth_target = _graph.import_texture(hist_h, hist_v, rhi::image_layout::general,
+                                                                  hist_desc, lin_desc);
             }
             else
             {
@@ -1985,22 +2030,22 @@ namespace tempest::render_system
         if (_ssil_temporal != nullptr && _ssil_temporal->is_allocated())
         {
             const auto ssil_desc = _ssil_temporal->get_desc().desc;
-            const auto write_h = _ssil_temporal->get_write_texture();
-            const auto write_v = _ssil_temporal->get_write_view();
-            const auto write_att_v = _ssil_temporal->get_write_attachment_view();
-            const auto write_desc = _ssil_temporal->get_write_sampled_descriptor();
+            const auto write_h = tempest::unwrap(_ssil_temporal->get_write_texture());
+            const auto write_v = tempest::unwrap(_ssil_temporal->get_write_view());
+            const auto write_att_v = tempest::unwrap(_ssil_temporal->get_write_attachment_view());
+            const auto write_desc = tempest::unwrap(_ssil_temporal->get_write_sampled_descriptor());
 
-            _ssil_target = _graph.import_texture(write_h, write_v, rhi::image_layout::undefined, write_desc, ssil_desc,
-                                                 write_att_v);
+            _ssil_target = _graph.import_texture(write_h, write_v, rhi::image_layout::undefined,
+                                                 write_desc, ssil_desc, write_att_v);
             _graph.track_temporal_resource(_ssil_temporal.get());
 
             if (_ssil_temporal->is_history_valid(1) && had_prev_camera)
             {
-                const auto hist_h = _ssil_temporal->get_history_texture(1);
-                const auto hist_v = _ssil_temporal->get_history_view(1);
-                const auto hist_desc = _ssil_temporal->get_history_sampled_descriptor(1);
-                _prev_ssil_target =
-                    _graph.import_texture(hist_h, hist_v, rhi::image_layout::general, hist_desc, ssil_desc);
+                const auto hist_h = tempest::unwrap(_ssil_temporal->get_history_texture(1));
+                const auto hist_v = tempest::unwrap(_ssil_temporal->get_history_view(1));
+                const auto hist_desc = tempest::unwrap(_ssil_temporal->get_history_sampled_descriptor(1));
+                _prev_ssil_target = _graph.import_texture(hist_h, hist_v, rhi::image_layout::general,
+                                                          hist_desc, ssil_desc);
             }
             else
             {
@@ -2074,7 +2119,7 @@ namespace tempest::render_system
         });
 
         // Build DAG Passes
-        add_frame_upload_pass(_graph, _pool);
+        [[maybe_unused]] const auto& upload_pass_data = tempest::unwrap(add_frame_upload_pass(_graph, _pool));
 
         // Clustered Lighting Passes
         const auto active_cam = render_camera{
@@ -2087,18 +2132,28 @@ namespace tempest::render_system
         const auto gfx_stats = _pipeline_statistics & ~rhi::pipeline_statistic_flags::compute_shader_invocations;
         const auto cs_stats = _pipeline_statistics & rhi::pipeline_statistic_flags::compute_shader_invocations;
 
-        const auto& cluster_data =
+        const auto cluster_res =
             add_light_clustering_pass(_graph, _pool, _shaders, _cluster_bounds_target, active_cam, width, height,
                                       valid_near, far_plane, grid_dims.x, grid_dims.y, grid_dims.z, cs_stats);
+        if (!cluster_res.has_value()) [[unlikely]]
+        {
+            return unexpected(renderer_error::device_not_initialized);
+        }
+        const auto& cluster_data = *cluster_res;
 
         auto lights_buf = _graph.import_buffer(_pool.get_lights_buffer());
-        const auto& culling_data =
+        const auto culling_res =
             add_light_culling_pass(_graph, _pool, _shaders, cluster_data.cluster_bounds_buffer, lights_buf,
                                    cluster_data.create_info, scene.light_count, _light_bitmask_target, cs_stats);
+        if (!culling_res.has_value()) [[unlikely]]
+        {
+            return unexpected(renderer_error::device_not_initialized);
+        }
+        const auto& culling_data = *culling_res;
 
         if (_inputs.entity_registry != nullptr)
         {
-            auto shadow_res = add_shadow_pass(shadow_pass_params{
+            auto shadow_pass_res = add_shadow_pass(shadow_pass_params{
                 .graph = _graph,
                 .pool = _pool,
                 .shaders = _shaders,
@@ -2114,26 +2169,36 @@ namespace tempest::render_system
                 .pipeline_statistics = gfx_stats,
             });
 
-            shadow_res.shadow_data.debug_mode = static_cast<uint32_t>(_shadow_debug_mode);
-
-            if (dir_shadow_plan.atlas_size.x > 0 && dir_shadow_plan.atlas_size.y > 0)
+            if (shadow_pass_res.has_value())
             {
-                shadow_res.shadow_data.atlas_texel_size = {
-                    1.0F / static_cast<float>(dir_shadow_plan.atlas_size.x),
-                    1.0F / static_cast<float>(dir_shadow_plan.atlas_size.y),
-                };
-            }
+                auto& shadow_res = *shadow_pass_res;
+                shadow_res.shadow_data.debug_mode = static_cast<uint32_t>(_shadow_debug_mode);
 
-            _pool.write_directional_shadow_data(shadow_res.shadow_data);
-            _directional_shadow_atlas_target = shadow_res.shadow_atlas;
+                if (dir_shadow_plan.atlas_size.x > 0 && dir_shadow_plan.atlas_size.y > 0)
+                {
+                    shadow_res.shadow_data.atlas_texel_size = {
+                        1.0F / static_cast<float>(dir_shadow_plan.atlas_size.x),
+                        1.0F / static_cast<float>(dir_shadow_plan.atlas_size.y),
+                    };
+                }
+
+                [[maybe_unused]] const auto shadow_write_res =
+                    _pool.write_directional_shadow_data(shadow_res.shadow_data);
+                _directional_shadow_atlas_target = shadow_res.shadow_atlas;
+            }
         }
 
         const auto shadow_read_target = _directional_shadow_atlas_target;
         const auto shadow_data_address = _pool.get_directional_shadow_address(0);
 
-        const auto& depth_data =
+        const auto depth_res =
             add_depth_prepass(_graph, _pool, _shaders, _depth_target, _opaque_draw_count, _opaque_draw_offset,
                               _alpha_masked_draw_count, _alpha_masked_draw_offset, _cfg.depth_format, gfx_stats);
+        if (!depth_res.has_value()) [[unlikely]]
+        {
+            return unexpected(renderer_error::device_not_initialized);
+        }
+        const auto& depth_data = *depth_res;
 
         if (gtao_enabled || active_ssil_settings.has_value())
         {
@@ -2141,9 +2206,13 @@ namespace tempest::render_system
                 (_linear_depth_temporal != nullptr && _linear_depth_temporal->is_allocated())
                     ? _linear_depth_temporal.get()
                     : nullptr;
-            const auto& linear_depth_data = add_linear_depth_pass(
+            const auto linear_depth_res = add_linear_depth_pass(
                 _graph, _pool, _shaders, depth_data.depth_texture, _linear_depth_target, temporal_ptr, cs_stats);
-            _linear_depth_target = linear_depth_data.linear_depth;
+            if (!linear_depth_res.has_value()) [[unlikely]]
+            {
+                return unexpected(renderer_error::device_not_initialized);
+            }
+            _linear_depth_target = linear_depth_res->linear_depth;
         }
 
         // Handle Ambient Occlusion & Near-Field SSIL
@@ -2179,32 +2248,50 @@ namespace tempest::render_system
                                              ? tempest::max(active_ao_settings.steps_per_slice, 6U)
                                              : active_ao_settings.steps_per_slice;
 
-            const auto gtao_raw = add_gtao_pass(
+            const auto gtao_raw_res = add_gtao_pass(
                 _graph, _pool, _shaders, _linear_depth_target, effective_slices, effective_steps,
                 active_ao_settings.radius, active_ao_settings.thickness, active_ao_settings.power, ssil_pass_params,
                 gfx_stats);
+            if (!gtao_raw_res.has_value()) [[unlikely]]
+            {
+                return unexpected(renderer_error::device_not_initialized);
+            }
+            const auto& gtao_raw = *gtao_raw_res;
 
             const auto blur_scale = ssil_pass_params.enabled ? ssil_pass_params.resolution_scale : 1.0F;
-            const auto gtao_blurred = add_gtao_blur_pass(
+            const auto gtao_blurred_res = add_gtao_blur_pass(
                 _graph, _pool, _shaders, gtao_raw.gtao_raw, _linear_depth_target,
                 active_ao_settings.depth_discontinuity_threshold, ssil_pass_params.enabled, blur_scale, gfx_stats);
+            if (!gtao_blurred_res.has_value()) [[unlikely]]
+            {
+                return unexpected(renderer_error::device_not_initialized);
+            }
+            const auto& gtao_blurred = *gtao_blurred_res;
 
             auto upsample_input_tex = gtao_blurred.gtao_blurred;
             if (ssil_pass_params.enabled && _ssil_target.is_valid())
             {
-                const auto& ssil_temporal_data = add_ssil_temporal_pass(
+                const auto ssil_temporal_res = add_ssil_temporal_pass(
                     _graph, _pool, _shaders, gtao_blurred.gtao_blurred, _prev_ssil_target, _ssil_target,
                     _linear_depth_target, _prev_linear_depth_target, ssil_pass_params.resolution_scale,
                     default_ssil_temporal_blend_alpha, ssil_pass_params.disocclusion_depth_tolerance, gfx_stats);
-                upsample_input_tex = ssil_temporal_data.ssil_accumulated;
+                if (!ssil_temporal_res.has_value()) [[unlikely]]
+                {
+                    return unexpected(renderer_error::device_not_initialized);
+                }
+                upsample_input_tex = ssil_temporal_res->ssil_accumulated;
             }
 
             if (ssil_pass_params.enabled && blur_scale < 1.0F)
             {
-                const auto& gtao_upsampled = add_gtao_upsample_pass(
+                const auto gtao_upsampled_res = add_gtao_upsample_pass(
                     _graph, _pool, _shaders, upsample_input_tex, _linear_depth_target,
                     active_ao_settings.depth_discontinuity_threshold, gfx_stats);
-                _ao_target = gtao_upsampled.gtao_upsampled;
+                if (!gtao_upsampled_res.has_value()) [[unlikely]]
+                {
+                    return unexpected(renderer_error::device_not_initialized);
+                }
+                _ao_target = gtao_upsampled_res->gtao_upsampled;
             }
             else
             {
@@ -2216,36 +2303,56 @@ namespace tempest::render_system
             _ao_target = {}; // Force AO off if neither GTAO nor SSIL is enabled
         }
 
-        const auto& skybox_data =
+        const auto skybox_res =
             add_skybox_pass(_graph, _pool, _shaders, _hdr_color_target, -1, _cfg.hdr_color_format, gfx_stats);
-        const auto& pbr_opaque_data = add_pbr_opaque_pass(_graph, _pool, _shaders,
-                                                          {
-                                                              .hdr_color_tex = skybox_data.hdr_color,
-                                                              .depth_tex = depth_data.depth_texture,
-                                                              .shadow_atlas = shadow_read_target,
-                                                              .ao_texture = _ao_target,
-                                                              .light_bitmask_buf = culling_data.light_bitmask_buffer,
-                                                              .draw_count = _opaque_draw_count,
-                                                              .draw_offset = _opaque_draw_offset,
-                                                              .directional_shadow_address = shadow_data_address,
-                                                          },
-                                                          _cfg.hdr_color_format, _cfg.depth_format, gfx_stats);
-        const auto& pbr_masked_data = add_pbr_masked_pass(_graph, _pool, _shaders,
-                                                          {
-                                                              .hdr_color_tex = pbr_opaque_data.hdr_color,
-                                                              .depth_tex = depth_data.depth_texture,
-                                                              .shadow_atlas = shadow_read_target,
-                                                              .ao_texture = _ao_target,
-                                                              .light_bitmask_buf = culling_data.light_bitmask_buffer,
-                                                              .draw_count = _alpha_masked_draw_count,
-                                                              .draw_offset = _alpha_masked_draw_offset,
-                                                              .directional_shadow_address = shadow_data_address,
-                                                          },
-                                                          _cfg.hdr_color_format, _cfg.depth_format, gfx_stats);
+        if (!skybox_res.has_value()) [[unlikely]]
+        {
+            return unexpected(renderer_error::device_not_initialized);
+        }
+        const auto& skybox_data = *skybox_res;
+        const auto pbr_opaque_res = add_pbr_opaque_pass(_graph, _pool, _shaders,
+                                                        {
+                                                            .hdr_color_tex = skybox_data.hdr_color,
+                                                            .depth_tex = depth_data.depth_texture,
+                                                            .shadow_atlas = shadow_read_target,
+                                                            .ao_texture = _ao_target,
+                                                            .light_bitmask_buf = culling_data.light_bitmask_buffer,
+                                                            .draw_count = _opaque_draw_count,
+                                                            .draw_offset = _opaque_draw_offset,
+                                                            .directional_shadow_address = shadow_data_address,
+                                                        },
+                                                        _cfg.hdr_color_format, _cfg.depth_format, gfx_stats);
+        if (!pbr_opaque_res.has_value()) [[unlikely]]
+        {
+            return unexpected(renderer_error::device_not_initialized);
+        }
+        const auto& pbr_opaque_data = *pbr_opaque_res;
+        const auto pbr_masked_res = add_pbr_masked_pass(_graph, _pool, _shaders,
+                                                        {
+                                                            .hdr_color_tex = pbr_opaque_data.hdr_color,
+                                                            .depth_tex = depth_data.depth_texture,
+                                                            .shadow_atlas = shadow_read_target,
+                                                            .ao_texture = _ao_target,
+                                                            .light_bitmask_buf = culling_data.light_bitmask_buffer,
+                                                            .draw_count = _alpha_masked_draw_count,
+                                                            .draw_offset = _alpha_masked_draw_offset,
+                                                            .directional_shadow_address = shadow_data_address,
+                                                        },
+                                                        _cfg.hdr_color_format, _cfg.depth_format, gfx_stats);
+        if (!pbr_masked_res.has_value()) [[unlikely]]
+        {
+            return unexpected(renderer_error::device_not_initialized);
+        }
+        const auto& pbr_masked_data = *pbr_masked_res;
 
-        const auto& clear_data =
+        const auto clear_res =
             add_transparency_clear_pass(_graph, _shaders, _moments_target, _zeroth_moment_target, width, height);
-        const auto& gather_data =
+        if (!clear_res.has_value()) [[unlikely]]
+        {
+            return unexpected(renderer_error::device_not_initialized);
+        }
+        const auto& clear_data = *clear_res;
+        const auto gather_res =
             add_transparency_gather_pass(_graph, _pool, _shaders,
                                          {
                                              .moments_texture = clear_data.moments_texture,
@@ -2258,7 +2365,12 @@ namespace tempest::render_system
                                              .draw_offset = _transparent_draw_offset,
                                          },
                                          _cfg.depth_format, gfx_stats);
-        const auto& resolve_data =
+        if (!gather_res.has_value()) [[unlikely]]
+        {
+            return unexpected(renderer_error::device_not_initialized);
+        }
+        const auto& gather_data = *gather_res;
+        const auto resolve_res =
             add_transparency_resolve_pass(_graph, _pool, _shaders,
                                           {
                                               .accum_texture = _transparency_accum_target,
@@ -2273,23 +2385,41 @@ namespace tempest::render_system
                                               .directional_shadow_address = shadow_data_address,
                                           },
                                           rhi::data_format::rgba16_float, _cfg.depth_format, gfx_stats);
-        const auto& blend_data =
+        if (!resolve_res.has_value()) [[unlikely]]
+        {
+            return unexpected(renderer_error::device_not_initialized);
+        }
+        const auto& resolve_data = *resolve_res;
+        const auto blend_res =
             add_transparency_blend_pass(_graph, _pool, _shaders, pbr_masked_data.hdr_color, resolve_data.accum_texture,
                                         gather_data.zeroth_moment_texture, _cfg.hdr_color_format, gfx_stats);
+        if (!blend_res.has_value()) [[unlikely]]
+        {
+            return unexpected(renderer_error::device_not_initialized);
+        }
+        const auto& blend_data = *blend_res;
 
         auto tonemap_input_hdr = blend_data.hdr_color;
         if (active_ssil_settings.has_value() && _hdr_color_temporal != nullptr && _hdr_color_temporal->is_allocated())
         {
-            const auto& mip_data =
+            const auto mip_res =
                 add_hdr_mipmap_pass(_graph, _pool, _shaders, blend_data.hdr_color, depth_data.depth_texture,
                                     *_hdr_color_temporal, active_ssil_settings->max_luminance, cs_stats);
-            tonemap_input_hdr = mip_data.hdr_color;
+            if (!mip_res.has_value()) [[unlikely]]
+            {
+                return unexpected(renderer_error::device_not_initialized);
+            }
+            tonemap_input_hdr = mip_res->hdr_color;
         }
 
-        const auto& tonemap_data =
+        const auto tonemap_res =
             add_tonemapping_pass(_graph, _pool, _shaders, tonemap_input_hdr, _tonemapped_color_target,
                                  _cfg.tonemapped_color_format, _cfg.tonemap, gfx_stats);
-        _tonemapped_color_target = tonemap_data.tonemapped_output;
+        if (!tonemap_res.has_value()) [[unlikely]]
+        {
+            return unexpected(renderer_error::device_not_initialized);
+        }
+        _tonemapped_color_target = tonemap_res->tonemapped_output;
 
         if (ui_callback && effective_sc_tex.has_value() && effective_sc_view.has_value())
         {
@@ -2337,6 +2467,7 @@ namespace tempest::render_system
                     cmd.end_render_pass();
                 });
         }
+        return {};
     }
 
     auto renderer::render(const render_graph::frame_sync_options& sync) -> expected<void, render_graph::execution_error>
@@ -2390,7 +2521,7 @@ namespace tempest::render_system
         }
 
         const auto res = _graph.execute(*_device, effective_sync);
-        if (res.has_value())
+        if (res.has_value()) [[likely]]
         {
             _frame_index++;
             _frame_begun = false;
@@ -2407,7 +2538,7 @@ namespace tempest::render_system
         [[maybe_unused]] const auto zone = profiler::scoped_zone{_inputs.profiler, "renderer::present"};
         if (_device == nullptr)
         {
-            return {};
+            return unexpected(rhi::swapchain_error::unspecified);
         }
 
         auto target_win = win.is_valid() ? win : _active_surface_window;
@@ -2419,7 +2550,7 @@ namespace tempest::render_system
         auto* surf = _find_surface(target_win);
         if ((surf == nullptr) || !surf->render_surface || !surf->current_sc_image.has_value())
         {
-            return {};
+            return unexpected(rhi::swapchain_error::unspecified);
         }
 
         auto& graphics_port = _device->get_graphics_execution_port();
@@ -2430,7 +2561,7 @@ namespace tempest::render_system
 
         surf->current_sc_image = nullopt;
 
-        if (!present_res.has_value())
+        if (!present_res.has_value()) [[unlikely]]
         {
             if (present_res.error() == rhi::swapchain_error::out_of_date ||
                 present_res.error() == rhi::swapchain_error::suboptimal)
@@ -2455,7 +2586,11 @@ namespace tempest::render_system
             target_win = _surfaces.front().window;
         }
 
-        begin_frame(target_win);
+        const auto begin_res = begin_frame(target_win);
+        if (!begin_res.has_value()) [[unlikely]]
+        {
+            return unexpected(render_graph::execution_error::compile_failed);
+        }
 
         auto* surf = _find_surface(target_win);
         if ((surf != nullptr) && surf->render_surface && !surf->current_sc_image.has_value())
@@ -2468,7 +2603,12 @@ namespace tempest::render_system
         auto w = use_surface_dimensions ? surf->render_surface->get_width() : _cfg.render_width;
         auto h = use_surface_dimensions ? surf->render_surface->get_height() : _cfg.render_height;
 
-        prepare_frame(w, h, nullopt, nullopt, tempest::move(camera_override), tempest::move(ui_callback));
+        const auto prepare_res =
+            prepare_frame(w, h, nullopt, nullopt, tempest::move(camera_override), tempest::move(ui_callback));
+        if (!prepare_res.has_value()) [[unlikely]]
+        {
+            return unexpected(render_graph::execution_error::compile_failed);
+        }
 
         auto sync_opts = render_graph::frame_sync_options{};
         if (frame_index.has_value())
@@ -2480,14 +2620,18 @@ namespace tempest::render_system
             sync_opts.pass_dispatcher = pass_dispatcher;
         }
         const auto render_res = render(sync_opts);
-        if (!render_res.has_value())
+        if (!render_res.has_value()) [[unlikely]]
         {
             return render_res;
         }
 
         if ((surf != nullptr) && surf->render_surface)
         {
-            [[maybe_unused]] auto present_res = present(target_win);
+            const auto present_res = present(target_win);
+            if (!present_res.has_value() && present_res.error() == rhi::swapchain_error::unspecified) [[unlikely]]
+            {
+                return unexpected(render_graph::execution_error::queue_submit_failed);
+            }
         }
 
         return {};

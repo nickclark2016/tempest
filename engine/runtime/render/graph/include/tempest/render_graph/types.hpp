@@ -5,6 +5,7 @@
 #include <tempest/checked.hpp>
 #include <tempest/cstring_view.hpp>
 #include <tempest/enum.hpp>
+#include <tempest/expected.hpp>
 #include <tempest/hash.hpp>
 #include <tempest/inplace_vector.hpp>
 #include <tempest/int.hpp>
@@ -15,6 +16,15 @@ namespace tempest::render_graph
 {
     inline constexpr uint64_t null_device_address = 0ULL;
     inline constexpr uint32_t invalid_descriptor_index = ~0U;
+
+    enum class resource_lookup_error : uint8_t
+    {
+        not_found,
+        invalid_id,
+        invalid_mip,
+        unallocated,
+        out_of_bounds,
+    };
 
     /// \brief Static Single Assignment (SSA) versioned handle to a render graph texture resource.
     struct rg_texture_id
@@ -286,9 +296,14 @@ namespace tempest::render_graph
             return delta > 0 && delta <= history_reads.size() && history_reads[delta - 1].is_valid();
         }
 
-        [[nodiscard]] constexpr auto get_history(uint32_t delta = 1) const noexcept -> rg_texture_id
+        [[nodiscard]] constexpr auto get_history(uint32_t delta = 1) const noexcept
+            -> expected<rg_texture_id, resource_lookup_error>
         {
-            return has_history(delta) ? history_reads[delta - 1] : rg_texture_id{};
+            if (!has_history(delta))
+            {
+                return unexpected(resource_lookup_error::not_found);
+            }
+            return history_reads[delta - 1];
         }
     };
 
@@ -372,6 +387,38 @@ namespace tempest
         {
             auto h = static_cast<uint64_t>(key.id) | (static_cast<uint64_t>(key.version) << 32);
             return hash<uint64_t>{}(h);
+        }
+    };
+
+    template <>
+    struct optional_traits<render_graph::rg_texture_id>
+    {
+        static constexpr bool has_sentinel = true;
+
+        [[nodiscard]] static constexpr auto invalid_value() noexcept -> render_graph::rg_texture_id
+        {
+            return render_graph::rg_texture_id{.id = render_graph::rg_texture_id::invalid_id, .version = 0};
+        }
+
+        [[nodiscard]] static constexpr auto is_valid(const render_graph::rg_texture_id& value) noexcept -> bool
+        {
+            return value.is_valid();
+        }
+    };
+
+    template <>
+    struct optional_traits<render_graph::rg_buffer_id>
+    {
+        static constexpr bool has_sentinel = true;
+
+        [[nodiscard]] static constexpr auto invalid_value() noexcept -> render_graph::rg_buffer_id
+        {
+            return render_graph::rg_buffer_id{.id = render_graph::rg_buffer_id::invalid_id, .version = 0};
+        }
+
+        [[nodiscard]] static constexpr auto is_valid(const render_graph::rg_buffer_id& value) noexcept -> bool
+        {
+            return value.is_valid();
         }
     };
 } // namespace tempest

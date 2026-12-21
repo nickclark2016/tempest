@@ -2,8 +2,11 @@
 #define TEMPEST_RENDER_SYSTEM_PASSES_SSIL_TEMPORAL_PASS_HPP
 
 #include <tempest/api.hpp>
+#include <tempest/checked.hpp>
 #include <tempest/enum.hpp>
+#include <tempest/expected.hpp>
 #include <tempest/render_graph/render_graph.hpp>
+#include <tempest/render_system/passes/pass_error.hpp>
 #include <tempest/render_system/resource_pool.hpp>
 #include <tempest/render_system/shader_manager.hpp>
 #include <tempest/rhi.hpp>
@@ -31,7 +34,7 @@ namespace tempest::render_system
         float blend_alpha = default_ssil_temporal_blend_alpha,
         float disocclusion_depth_tolerance = default_ssil_temporal_disocclusion_tolerance,
         enum_mask<rhi::pipeline_statistic_flags> statistics = rhi::pipeline_statistic_flags::none)
-        -> const ssil_temporal_pass_data&;
+        -> expected<const ssil_temporal_pass_data&, pass_setup_error>;
 } // namespace tempest::render_system
 
 #endif // TEMPEST_RENDER_SYSTEM_PASSES_SSIL_TEMPORAL_PASS_HPP

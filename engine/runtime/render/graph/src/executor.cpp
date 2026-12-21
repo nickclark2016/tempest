@@ -63,8 +63,8 @@ namespace tempest::render_graph
                     {
                         for (const auto& access : all_passes[pass_idx].texture_accesses)
                         {
-                            const auto* alloc = allocator.get_texture(access.texture.id);
-                            if (alloc != nullptr && alloc->handle.handle == presented_handle.handle)
+                            const auto alloc_res = allocator.get_texture(access.texture.id);
+                            if (alloc_res.has_value() && alloc_res->handle.handle == presented_handle.handle)
                             {
                                 if (static_cast<bool>(access.access & rhi::resource_access::write))
                                 {
@@ -156,9 +156,10 @@ namespace tempest::render_graph
                 {
                     if (access.attachment == attachment_type::color)
                     {
-                        const auto* tex_alloc = trans_alloc->get_texture(access.texture.id);
-                        if (tex_alloc != nullptr)
+                        const auto tex_alloc_res = trans_alloc->get_texture(access.texture.id);
+                        if (tex_alloc_res.has_value()) [[likely]]
                         {
+                            const auto* tex_alloc = &*tex_alloc_res;
                             const auto attach_view = tex_alloc->attachment_view.handle != 0
                                                          ? tex_alloc->attachment_view
                                                          : tex_alloc->default_view;
@@ -174,9 +175,10 @@ namespace tempest::render_graph
                     }
                     else if (access.attachment == attachment_type::depth_stencil)
                     {
-                        const auto* tex_alloc = trans_alloc->get_texture(access.texture.id);
-                        if (tex_alloc != nullptr)
+                        const auto tex_alloc_res = trans_alloc->get_texture(access.texture.id);
+                        if (tex_alloc_res.has_value()) [[likely]]
                         {
+                            const auto* tex_alloc = &*tex_alloc_res;
                             const auto attach_view = tex_alloc->attachment_view.handle != 0
                                                          ? tex_alloc->attachment_view
                                                          : tex_alloc->default_view;
@@ -244,7 +246,7 @@ namespace tempest::render_graph
         -> expected<void, execution_error>
     {
         const auto compile_res = graph.compile();
-        if (!compile_res.has_value())
+        if (!compile_res.has_value()) [[unlikely]]
         {
             return unexpected(execution_error::compile_failed);
         }
@@ -326,7 +328,7 @@ namespace tempest::render_graph
                     wait_sync,
                     signal_sync);
 
-                if (!submit_res.has_value())
+                if (!submit_res.has_value()) [[unlikely]]
                 {
                     return unexpected(execution_error::queue_submit_failed);
                 }
@@ -358,7 +360,8 @@ namespace tempest::render_graph
             {
                 read_ts_ok =
                     dev.get_query_pool_results(flight_state.timestamp_pool, 0, flight_state.recorded_timestamp_count,
-                                               span<uint64_t>{ts_results.data(), ts_results.size()}, true);
+                                               span<uint64_t>{ts_results.data(), ts_results.size()}, true)
+                        .has_value();
             }
 
             auto ps_results_by_queue = flat_unordered_map<queue_type, vector<uint64_t>>{};
@@ -378,7 +381,8 @@ namespace tempest::render_graph
                     q_results.resize(q_stats.recorded_count * num_entries, 0);
                     read_ps_ok_by_queue[q_type] =
                         dev.get_query_pool_results(q_stats.pool, 0, q_stats.recorded_count,
-                                                   span<uint64_t>{q_results.data(), q_results.size()}, true);
+                                                   span<uint64_t>{q_results.data(), q_results.size()}, true)
+                            .has_value();
                 }
             }
 
@@ -560,11 +564,12 @@ namespace tempest::render_graph
                     flight_state.timestamp_pool = {};
                 }
                 const auto ts_cap = tempest::max(needed_timestamp_count, 64U);
-                flight_state.timestamp_pool = dev.create_query_pool(rhi::query_pool_desc{
+                const auto pool_res = dev.create_query_pool(rhi::query_pool_desc{
                     .type = rhi::query_type::timestamp,
                     .query_count = ts_cap,
                 });
-                flight_state.timestamp_count = ts_cap;
+                flight_state.timestamp_pool = pool_res.has_value() ? *pool_res : rhi::query_pool_handle{};
+                flight_state.timestamp_count = pool_res.has_value() ? ts_cap : 0U;
             }
         }
 
@@ -582,12 +587,13 @@ namespace tempest::render_graph
                         q_state.pool = {};
                     }
                     const auto ps_cap = tempest::max(needed_count, 16U);
-                    q_state.pool = dev.create_query_pool(rhi::query_pool_desc{
+                    const auto pool_res = dev.create_query_pool(rhi::query_pool_desc{
                         .type = rhi::query_type::pipeline_statistics,
                         .query_count = ps_cap,
                         .pipeline_statistics = q_mask,
                     });
-                    q_state.capacity = ps_cap;
+                    q_state.pool = pool_res.has_value() ? *pool_res : rhi::query_pool_handle{};
+                    q_state.capacity = pool_res.has_value() ? ps_cap : 0U;
                     q_state.mask = q_mask;
                 }
                 q_state.recorded_count = 0;
@@ -840,8 +846,8 @@ namespace tempest::render_graph
                         {
                             for (const auto& access : all_passes[pass_idx].texture_accesses)
                             {
-                                const auto* alloc = allocator.get_texture(access.texture.id);
-                                if (alloc != nullptr && alloc->handle.handle == presented_handle.handle)
+                                const auto alloc_res = allocator.get_texture(access.texture.id);
+                                if (alloc_res.has_value() && alloc_res->handle.handle == presented_handle.handle)
                                 {
                                     should_wait = true;
                                     break;
@@ -878,7 +884,7 @@ namespace tempest::render_graph
             auto& queue_sem = _queue_timeline_semaphores[batch.queue];
             if (queue_sem.handle == 0)
             {
-                queue_sem = dev.create_timeline_semaphore();
+                queue_sem = tempest::unwrap(dev.create_timeline_semaphore());
             }
             const auto batch_signal_val = ++_queue_timeline_values[batch.queue];
             batch_signal_values[batch_idx] = batch_signal_val;
@@ -919,7 +925,7 @@ namespace tempest::render_graph
             port.end_debug_region();
 #endif
 
-            if (!submit_res.has_value())
+            if (!submit_res.has_value()) [[unlikely]]
             {
                 return unexpected(execution_error::queue_submit_failed);
             }

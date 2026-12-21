@@ -117,7 +117,7 @@ namespace tempest::render_graph
     {
         _wait_points_buffer.reserve(32);
         _semaphore_query_cache.reserve(32);
-        _control_semaphore = _device->create_timeline_semaphore();
+        _control_semaphore = tempest::unwrap(_device->create_timeline_semaphore());
         _thread = thread{[this]() { _monitor_loop(); }};
     }
 

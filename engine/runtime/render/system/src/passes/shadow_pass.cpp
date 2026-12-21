@@ -2,6 +2,7 @@
 
 #include <tempest/algorithm.hpp>
 #include <tempest/array.hpp>
+#include <tempest/assert.hpp>
 #include <tempest/limits.hpp>
 #include <tempest/math_utils.hpp>
 #include <tempest/render_system/shadow_atlas_math.hpp>
@@ -61,15 +62,19 @@ namespace tempest::render_system
         }
     } // namespace
 
-    auto add_shadow_pass(shadow_pass_params params) -> shadow_pass_result
+    auto add_shadow_pass(shadow_pass_params params) -> expected<shadow_pass_result, pass_setup_error>
     {
+        if (params.camera_sys == nullptr && !params.camera_override.has_value())
+        {
+            return unexpected(pass_setup_error::missing_camera);
+        }
+
         auto shadow_data = directional_shadow_data{};
         shadow_data.cascade_count = 0;
 
         const auto sun = resolve_sun(*params.registry);
-        const auto cam_opt = params.camera_override.has_value()
-                                 ? params.camera_override
-                                 : ((params.camera_sys != nullptr) ? params.camera_sys->get_active_camera() : tempest::nullopt);
+        const auto cam_opt =
+            params.camera_override.has_value() ? params.camera_override : params.camera_sys->get_active_camera();
 
         if (!sun.has_light || !cam_opt.has_value())
         {
@@ -150,11 +155,18 @@ namespace tempest::render_system
         const auto alpha = tan_half_fov * math::sqrt(1.0F + (aspect * aspect));
         const auto alpha_sq = alpha * alpha;
 
-        const auto plan = (params.allocator->get_atlas_width() > 0)
-                              ? calculate_directional_shadow_atlas_plan(sun.caster.resolution, num_cascades,
-                                                                        params.allocator->get_atlas_width(),
-                                                                        params.allocator->get_padding())
-                              : shadow_atlas_plan{};
+        auto plan = shadow_atlas_plan{};
+        if (params.allocator->get_atlas_width() > 0)
+        {
+            const auto plan_res = calculate_directional_shadow_atlas_plan(sun.caster.resolution, num_cascades,
+                                                                          params.allocator->get_atlas_width(),
+                                                                          params.allocator->get_padding());
+            if (!plan_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::atlas_allocation_failed);
+            }
+            plan = *plan_res;
+        }
         const auto cascade_res =
             (plan.effective_cascade_resolution > 0) ? plan.effective_cascade_resolution : sun.caster.resolution;
 
@@ -206,7 +218,7 @@ namespace tempest::render_system
             const auto light_view_proj = ortho_proj * light_view;
 
             const auto alloc_res = params.allocator->allocate(cascade_res, cascade_res);
-            if (!alloc_res.has_value())
+            if (!alloc_res.has_value()) [[unlikely]]
             {
                 break;
             }
@@ -240,11 +252,21 @@ namespace tempest::render_system
         shadow_data.debug_mode = 0;
 
         auto opaque_pipe_h = params.shaders->find_graphics_pipeline("shadow_depth_opaque_pipeline");
-        if (!opaque_pipe_h.has_value())
+        if (!opaque_pipe_h.has_value()) [[unlikely]]
         {
-            auto vs = params.shaders->register_shader_module("shadow_depth_opaque.vert.spv", rhi::shader_stage::vertex,
-                                                             "VSMain");
-            auto stages = array{vs};
+            if (opaque_pipe_h.error() != shader_error::not_found)
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            const auto vs_res = params.shaders->register_shader_module("shadow_depth_opaque.vert.spv",
+                                                                       rhi::shader_stage::vertex, "VSMain");
+            if (!vs_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            auto stages = array{*vs_res};
 
             auto tmpl = graphics_pipeline_template{
                 .shader_modules = span<const shader_module_handle>{stages.data(), stages.size()},
@@ -271,16 +293,35 @@ namespace tempest::render_system
                     },
             };
             opaque_pipe_h = params.shaders->register_graphics_pipeline("shadow_depth_opaque_pipeline", tmpl);
+            if (!opaque_pipe_h.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
         }
 
         auto masked_pipe_h = params.shaders->find_graphics_pipeline("shadow_depth_masked_pipeline");
-        if (!masked_pipe_h.has_value())
+        if (!masked_pipe_h.has_value()) [[unlikely]]
         {
-            auto vs = params.shaders->register_shader_module("shadow_depth_masked.vert.spv", rhi::shader_stage::vertex,
-                                                             "VSMain");
-            auto fs = params.shaders->register_shader_module("shadow_depth_masked.frag.spv", rhi::shader_stage::fragment,
-                                                             "FSMain");
-            auto stages = array{vs, fs};
+            if (masked_pipe_h.error() != shader_error::not_found)
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            const auto vs_res = params.shaders->register_shader_module("shadow_depth_masked.vert.spv",
+                                                                       rhi::shader_stage::vertex, "VSMain");
+            if (!vs_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            const auto fs_res = params.shaders->register_shader_module("shadow_depth_masked.frag.spv",
+                                                                       rhi::shader_stage::fragment, "FSMain");
+            if (!fs_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            auto stages = array{*vs_res, *fs_res};
 
             auto tmpl = graphics_pipeline_template{
                 .shader_modules = span<const shader_module_handle>{stages.data(), stages.size()},
@@ -307,6 +348,10 @@ namespace tempest::render_system
                     },
             };
             masked_pipe_h = params.shaders->register_graphics_pipeline("shadow_depth_masked_pipeline", tmpl);
+            if (!masked_pipe_h.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
         }
 
         const auto opaque_pipe = *opaque_pipe_h;
@@ -355,10 +400,17 @@ namespace tempest::render_system
                     return;
                 }
 
-                auto rhi_opaque_pipe =
-                    (opaque_draw_count > 0) ? shaders.get_rhi_pipeline(opaque_pipe) : rhi::graphics_pipeline_handle{};
-                auto rhi_masked_pipe = (alpha_masked_draw_count > 0) ? shaders.get_rhi_pipeline(masked_pipe)
-                                                                     : rhi::graphics_pipeline_handle{};
+                auto rhi_opaque_pipe = rhi::graphics_pipeline_handle{};
+                if (opaque_draw_count > 0)
+                {
+                    rhi_opaque_pipe = tempest::unwrap(shaders.get_rhi_pipeline(opaque_pipe));
+                }
+
+                auto rhi_masked_pipe = rhi::graphics_pipeline_handle{};
+                if (alpha_masked_draw_count > 0)
+                {
+                    rhi_masked_pipe = tempest::unwrap(shaders.get_rhi_pipeline(masked_pipe));
+                }
 
                 pass_cmd.bind_index_buffer(pool.get_vertex_buffer(), rhi::index_type::uint32, 0);
                 pass_cmd.set_depth_bias(0.0F, 0.0F, 0.0F);

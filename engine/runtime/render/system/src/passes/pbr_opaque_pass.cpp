@@ -2,6 +2,7 @@
 #include <tempest/render_system/passes/pbr_opaque_pass.hpp>
 
 #include <tempest/array.hpp>
+#include <tempest/assert.hpp>
 #include <tempest/format.hpp>
 
 namespace tempest::render_system
@@ -32,20 +33,36 @@ namespace tempest::render_system
 
     auto add_pbr_opaque_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
                              pbr_opaque_inputs inputs, rhi::data_format color_format, rhi::data_format depth_format,
-                             enum_mask<rhi::pipeline_statistic_flags> pipeline_stats) -> const pbr_opaque_pass_data&
+                             enum_mask<rhi::pipeline_statistic_flags> pipeline_stats)
+        -> expected<const pbr_opaque_pass_data&, pass_setup_error>
     {
         const auto pipeline_key = tempest::format("pbr_opaque_pipeline_c{}_d{}", static_cast<uint32_t>(color_format),
                                                   static_cast<uint32_t>(depth_format));
         const auto pipeline_key_view = string_view{pipeline_key.data(), pipeline_key.size()};
         auto pipe_h = shaders.find_graphics_pipeline(pipeline_key_view);
-        if (!pipe_h.has_value())
+        if (!pipe_h.has_value()) [[unlikely]]
         {
-            auto vert_shader = shaders.register_shader_module("pbr_opaque.vert.spv", rhi::shader_stage::vertex, "VSMain");
-            auto frag_shader = shaders.register_shader_module("pbr_opaque.frag.spv", rhi::shader_stage::fragment, "FSMain");
-            auto stages = array{vert_shader, frag_shader};
-            auto color_formats = array{color_format};
+            if (pipe_h.error() != shader_error::not_found)
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
 
-            auto tmpl = graphics_pipeline_template{
+            const auto vert_shader_res =
+                shaders.register_shader_module("pbr_opaque.vert.spv", rhi::shader_stage::vertex, "VSMain");
+            if (!vert_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+            const auto frag_shader_res =
+                shaders.register_shader_module("pbr_opaque.frag.spv", rhi::shader_stage::fragment, "FSMain");
+            if (!frag_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+            const auto stages = array{*vert_shader_res, *frag_shader_res};
+            const auto color_formats = array{color_format};
+
+            const auto tmpl = graphics_pipeline_template{
                 .shader_modules = span<const shader_module_handle>{stages.data(), stages.size()},
                 .color_attachment_formats = span<const rhi::data_format>{color_formats.data(), color_formats.size()},
                 .depth_stencil_attachment_format = depth_format,
@@ -64,11 +81,15 @@ namespace tempest::render_system
                     },
             };
             pipe_h = shaders.register_graphics_pipeline(pipeline_key_view, tmpl);
+            if (!pipe_h.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
         }
 
         const auto pipe = *pipe_h;
 
-        return graph.add_graphics_pass<pbr_opaque_pass_data>(
+        const auto& pass_data = graph.add_graphics_pass<pbr_opaque_pass_data>(
             "PBROpaquePass",
             [&pool, inputs, pipeline_stats](render_graph::pass_builder& builder, pbr_opaque_pass_data& data) -> void {
                 if (pipeline_stats != rhi::pipeline_statistic_flags::none)
@@ -131,20 +152,23 @@ namespace tempest::render_system
                     return;
                 }
 
-                auto rhi_pipe = shaders.get_rhi_pipeline(pipe);
-                if (rhi_pipe.handle == 0)
-                {
-                    return;
-                }
+                const auto rhi_pipe = tempest::unwrap(shaders.get_rhi_pipeline(pipe));
 
                 pass_cmd.bind_pipeline(rhi_pipe);
                 pass_cmd.bind_index_buffer(pool.get_vertex_buffer(), rhi::index_type::uint32, 0);
 
-                const auto shadow_desc_idx = ctx.get_texture_descriptor(data.shadow_atlas);
-                const auto shadow_atlas_idx = (shadow_desc_idx != ~0U) ? static_cast<int32_t>(shadow_desc_idx) : -1;
+                const auto shadow_desc_res = ctx.get_texture_descriptor(data.shadow_atlas);
+                const auto shadow_atlas_idx =
+                    (shadow_desc_res.has_value() && *shadow_desc_res != ~0U)
+                        ? static_cast<int32_t>(*shadow_desc_res)
+                        : -1;
 
-                const auto ao_desc_idx = ctx.get_texture_descriptor(data.ao_texture);
-                const auto ao_texture_idx = (ao_desc_idx != ~0U) ? static_cast<int32_t>(ao_desc_idx) : -1;
+                const auto ao_desc_res = ctx.get_texture_descriptor(data.ao_texture);
+                const auto ao_texture_idx =
+                    (ao_desc_res.has_value() && *ao_desc_res != ~0U) ? static_cast<int32_t>(*ao_desc_res) : -1;
+
+                const auto light_bitmask_res = ctx.get_buffer_device_address(data.light_bitmask_buffer);
+                const auto light_bitmask_address = light_bitmask_res.has_value() ? *light_bitmask_res : 0ULL;
 
                 const auto constants = pbr_opaque_push_constants{
                     .scene_constants_address = pool.get_scene_constants_address(),
@@ -153,7 +177,7 @@ namespace tempest::render_system
                     .directional_shadow_address = (inputs.directional_shadow_address != 0)
                                                       ? inputs.directional_shadow_address
                                                       : pool.get_directional_shadow_address(),
-                    .light_bitmask_address = ctx.get_buffer_device_address(data.light_bitmask_buffer),
+                    .light_bitmask_address = light_bitmask_address,
                     .ao_texture_index = ao_texture_idx,
                     .linear_sampler_index = static_cast<int32_t>(pool.get_linear_sampler_descriptor().index),
                     .shadow_atlas_index = shadow_atlas_idx,
@@ -167,5 +191,7 @@ namespace tempest::render_system
                 pass_cmd.draw_indexed_indirect(pool.get_draw_commands_buffer(), byte_offset, data.draw_count,
                                                sizeof(indexed_indirect_command));
             });
+
+        return pass_data;
     }
 } // namespace tempest::render_system

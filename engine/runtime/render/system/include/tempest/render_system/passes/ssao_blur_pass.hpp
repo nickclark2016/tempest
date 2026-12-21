@@ -2,7 +2,10 @@
 #define tempest_render_system_ssao_blur_pass_hpp
 
 #include <tempest/api.hpp>
+#include <tempest/checked.hpp>
+#include <tempest/expected.hpp>
 #include <tempest/render_graph/render_graph.hpp>
+#include <tempest/render_system/passes/pass_error.hpp>
 #include <tempest/render_system/resource_pool.hpp>
 #include <tempest/render_system/shader_manager.hpp>
 
@@ -32,7 +35,7 @@ namespace tempest::render_system
                                         render_graph::rg_texture_id ssao_blurred_tex,
                                         uint32_t width, uint32_t height,
                                         float depth_threshold = 0.05F)
-        -> const ssao_blur_pass_data&;
+        -> expected<const ssao_blur_pass_data&, pass_setup_error>;
 } // namespace tempest::render_system
 
 #endif // tempest_render_system_ssao_blur_pass_hpp

@@ -1,3 +1,4 @@
+#include <tempest/assert.hpp>
 #include <tempest/render_graph/context.hpp>
 #include <tempest/render_graph/flight_texture.hpp>
 #include <tempest/render_graph/pass_builder.hpp>
@@ -10,131 +11,184 @@ namespace tempest::render_graph
     // pass_execution_context
     // =========================================================================
 
-    auto pass_execution_context::get_texture(rg_texture_id tex) const -> rhi::texture_handle
+    auto pass_execution_context::get_texture(rg_texture_id tex) const
+        -> expected<rhi::texture_handle, resource_lookup_error>
     {
-        if (_graph)
+        if (_graph == nullptr)
         {
-            const auto* alloc = _graph->get_physical_texture(tex.id);
-            if (alloc)
-            {
-                return alloc->handle;
-            }
+            return unexpected(resource_lookup_error::unallocated);
         }
-        return rhi::texture_handle{};
+        if (!tex.is_valid())
+        {
+            return unexpected(resource_lookup_error::invalid_id);
+        }
+        const auto alloc_res = _graph->get_physical_texture(tex.id);
+        if (!alloc_res.has_value()) [[unlikely]]
+        {
+            return unexpected(alloc_res.error());
+        }
+        return alloc_res->handle;
     }
 
-    auto pass_execution_context::get_texture_view(rg_texture_id tex) const -> rhi::texture_view_handle
+    auto pass_execution_context::get_texture_view(rg_texture_id tex) const
+        -> expected<rhi::texture_view_handle, resource_lookup_error>
     {
-        if (_graph)
+        if (_graph == nullptr)
         {
-            const auto* alloc = _graph->get_physical_texture(tex.id);
-            if (alloc)
-            {
-                return alloc->default_view;
-            }
+            return unexpected(resource_lookup_error::unallocated);
         }
-        return rhi::texture_view_handle{};
+        if (!tex.is_valid())
+        {
+            return unexpected(resource_lookup_error::invalid_id);
+        }
+        const auto alloc_res = _graph->get_physical_texture(tex.id);
+        if (!alloc_res.has_value()) [[unlikely]]
+        {
+            return unexpected(alloc_res.error());
+        }
+        return alloc_res->default_view;
     }
 
-    auto pass_execution_context::get_buffer(rg_buffer_id buf) const -> rhi::buffer_handle
+    auto pass_execution_context::get_buffer(rg_buffer_id buf) const
+        -> expected<rhi::buffer_handle, resource_lookup_error>
     {
-        if (_graph)
+        if (_graph == nullptr)
         {
-            const auto* alloc = _graph->get_physical_buffer(buf.id);
-            if (alloc)
-            {
-                return alloc->handle;
-            }
+            return unexpected(resource_lookup_error::unallocated);
         }
-        return rhi::buffer_handle{};
+        if (!buf.is_valid())
+        {
+            return unexpected(resource_lookup_error::invalid_id);
+        }
+        const auto alloc_res = _graph->get_physical_buffer(buf.id);
+        if (!alloc_res.has_value()) [[unlikely]]
+        {
+            return unexpected(alloc_res.error());
+        }
+        return alloc_res->handle;
     }
 
-    auto pass_execution_context::get_buffer_device_address(rg_buffer_id buf) const -> uint64_t
+    auto pass_execution_context::get_buffer_device_address(rg_buffer_id buf) const
+        -> expected<uint64_t, resource_lookup_error>
     {
-        if (_graph)
+        if (_graph == nullptr)
         {
-            const auto* alloc = _graph->get_physical_buffer(buf.id);
-            if (alloc)
-            {
-                return alloc->device_address;
-            }
+            return unexpected(resource_lookup_error::unallocated);
         }
-        return null_device_address;
+        if (!buf.is_valid())
+        {
+            return unexpected(resource_lookup_error::invalid_id);
+        }
+        const auto alloc_res = _graph->get_physical_buffer(buf.id);
+        if (!alloc_res.has_value()) [[unlikely]]
+        {
+            return unexpected(alloc_res.error());
+        }
+        return alloc_res->device_address;
     }
 
-    auto pass_execution_context::get_texture_descriptor(rg_texture_id tex) const -> uint32_t
+    auto pass_execution_context::get_texture_descriptor(rg_texture_id tex) const
+        -> expected<uint32_t, resource_lookup_error>
     {
-        if (_graph)
+        if (_graph == nullptr)
         {
-            const auto* alloc = _graph->get_physical_texture(tex.id);
-            if (alloc)
-            {
-                return alloc->sampled_descriptor.index;
-            }
+            return unexpected(resource_lookup_error::unallocated);
         }
-        return invalid_descriptor_index;
+        if (!tex.is_valid())
+        {
+            return unexpected(resource_lookup_error::invalid_id);
+        }
+        const auto alloc_res = _graph->get_physical_texture(tex.id);
+        if (!alloc_res.has_value()) [[unlikely]]
+        {
+            return unexpected(alloc_res.error());
+        }
+        return alloc_res->sampled_descriptor.index;
     }
 
-    auto pass_execution_context::get_texture_mip_descriptor(rg_texture_id tex, uint32_t mip) const -> uint32_t
+    auto pass_execution_context::get_texture_mip_descriptor(rg_texture_id tex, uint32_t mip) const
+        -> expected<uint32_t, resource_lookup_error>
     {
-        if (_graph)
+        if (_graph == nullptr)
         {
-            const auto* alloc = _graph->get_physical_texture(tex.id);
-            if (alloc)
-            {
-                if (mip < alloc->mip_sampled_descriptors.size())
-                {
-                    return alloc->mip_sampled_descriptors[mip].index;
-                }
-                if (mip == 0 && alloc->mip_sampled_descriptors.empty())
-                {
-                    return alloc->sampled_descriptor.index;
-                }
-            }
+            return unexpected(resource_lookup_error::unallocated);
         }
-        return invalid_descriptor_index;
+        if (!tex.is_valid())
+        {
+            return unexpected(resource_lookup_error::invalid_id);
+        }
+        const auto alloc_res = _graph->get_physical_texture(tex.id);
+        if (!alloc_res.has_value()) [[unlikely]]
+        {
+            return unexpected(alloc_res.error());
+        }
+        const auto& alloc = *alloc_res;
+        if (mip < alloc.mip_sampled_descriptors.size())
+        {
+            return alloc.mip_sampled_descriptors[mip].index;
+        }
+        if (mip == 0 && alloc.mip_sampled_descriptors.empty())
+        {
+            return alloc.sampled_descriptor.index;
+        }
+        return unexpected(resource_lookup_error::invalid_mip);
     }
 
-    auto pass_execution_context::get_storage_texture_descriptor(rg_texture_id tex) const -> uint32_t
+    auto pass_execution_context::get_storage_texture_descriptor(rg_texture_id tex) const
+        -> expected<uint32_t, resource_lookup_error>
     {
-        if (_graph)
+        if (_graph == nullptr)
         {
-            const auto* alloc = _graph->get_physical_texture(tex.id);
-            if (alloc)
-            {
-                return alloc->storage_descriptor.index;
-            }
+            return unexpected(resource_lookup_error::unallocated);
         }
-        return invalid_descriptor_index;
+        if (!tex.is_valid())
+        {
+            return unexpected(resource_lookup_error::invalid_id);
+        }
+        const auto alloc_res = _graph->get_physical_texture(tex.id);
+        if (!alloc_res.has_value()) [[unlikely]]
+        {
+            return unexpected(alloc_res.error());
+        }
+        return alloc_res->storage_descriptor.index;
     }
 
-    auto pass_execution_context::get_storage_texture_mip_descriptor(rg_texture_id tex, uint32_t mip) const -> uint32_t
+    auto pass_execution_context::get_storage_texture_mip_descriptor(rg_texture_id tex, uint32_t mip) const
+        -> expected<uint32_t, resource_lookup_error>
     {
-        if (_graph)
+        if (_graph == nullptr)
         {
-            const auto* alloc = _graph->get_physical_texture(tex.id);
-            if (alloc)
-            {
-                if (mip < alloc->mip_storage_descriptors.size())
-                {
-                    return alloc->mip_storage_descriptors[mip].index;
-                }
-                if (mip == 0 && alloc->mip_storage_descriptors.empty())
-                {
-                    return alloc->storage_descriptor.index;
-                }
-            }
+            return unexpected(resource_lookup_error::unallocated);
         }
-        return invalid_descriptor_index;
+        if (!tex.is_valid())
+        {
+            return unexpected(resource_lookup_error::invalid_id);
+        }
+        const auto alloc_res = _graph->get_physical_texture(tex.id);
+        if (!alloc_res.has_value()) [[unlikely]]
+        {
+            return unexpected(alloc_res.error());
+        }
+        const auto& alloc = *alloc_res;
+        if (mip < alloc.mip_storage_descriptors.size())
+        {
+            return alloc.mip_storage_descriptors[mip].index;
+        }
+        if (mip == 0 && alloc.mip_storage_descriptors.empty())
+        {
+            return alloc.storage_descriptor.index;
+        }
+        return unexpected(resource_lookup_error::invalid_mip);
     }
 
-    auto pass_execution_context::get_resolved_size(rg_texture_id tex) const -> resolved_size
+    auto pass_execution_context::get_resolved_size(rg_texture_id tex) const
+        -> expected<resolved_size, resource_lookup_error>
     {
-        if (_graph)
+        if (_graph == nullptr)
         {
-            return _graph->resolve_texture_size(tex);
+            return unexpected(resource_lookup_error::unallocated);
         }
-        return resolved_size{.width = 0, .height = 0, .depth = 1};
+        return _graph->resolve_texture_size(tex);
     }
 
     // =========================================================================
@@ -283,7 +337,9 @@ namespace tempest::render_graph
                 const auto h = tex.get_history_texture(delta);
                 const auto v = tex.get_history_view(delta);
                 const auto desc = tex.get_history_sampled_descriptor(delta);
-                const auto imported_id = import_texture(h, v, rhi::image_layout::general, desc, tex.get_desc().desc);
+                const auto imported_id = import_texture(tempest::unwrap(h), tempest::unwrap(v), rhi::image_layout::general,
+                                                        desc.has_value() ? *desc : rhi::descriptor_handle{},
+                                                        tex.get_desc().desc);
                 binding.history_reads.push_back(imported_id);
             }
         }
@@ -291,8 +347,10 @@ namespace tempest::render_graph
         const auto write_h = tex.get_write_texture();
         const auto write_v = tex.get_write_view();
         const auto write_desc = tex.get_write_sampled_descriptor();
-        binding.target_write =
-            import_texture(write_h, write_v, rhi::image_layout::undefined, write_desc, tex.get_desc().desc);
+        binding.target_write = import_texture(tempest::unwrap(write_h), tempest::unwrap(write_v),
+                                              rhi::image_layout::undefined,
+                                              write_desc.has_value() ? *write_desc : rhi::descriptor_handle{},
+                                              tex.get_desc().desc);
 
         return binding;
     }
@@ -305,7 +363,9 @@ namespace tempest::render_graph
         const auto write_h = attachment.texture->get_write_texture();
         const auto write_v = attachment.texture->get_write_attachment_view();
         const auto write_desc = attachment.texture->get_write_sampled_descriptor();
-        const auto imported_id = import_texture(write_h, write_v, rhi::image_layout::undefined, write_desc,
+        const auto imported_id = import_texture(tempest::unwrap(write_h), tempest::unwrap(write_v),
+                                                rhi::image_layout::undefined,
+                                                write_desc.has_value() ? *write_desc : rhi::descriptor_handle{},
                                                 attachment.texture->get_desc().desc);
 
         mark_sink();
@@ -327,7 +387,9 @@ namespace tempest::render_graph
         const auto write_h = attachment.texture->get_write_texture();
         const auto write_v = attachment.texture->get_write_attachment_view();
         const auto write_desc = attachment.texture->get_write_sampled_descriptor();
-        const auto imported_id = import_texture(write_h, write_v, rhi::image_layout::undefined, write_desc,
+        const auto imported_id = import_texture(tempest::unwrap(write_h), tempest::unwrap(write_v),
+                                                rhi::image_layout::undefined,
+                                                write_desc.has_value() ? *write_desc : rhi::descriptor_handle{},
                                                 attachment.texture->get_desc().desc);
 
         mark_sink();
@@ -354,8 +416,10 @@ namespace tempest::render_graph
         const auto tex_h = attachment.texture->get_texture(attachment.flight_slot);
         const auto view_h = attachment.texture->get_view(attachment.flight_slot);
         const auto desc_h = attachment.texture->get_sampled_descriptor(attachment.flight_slot);
-        const auto imported_id =
-            import_texture(tex_h, view_h, rhi::image_layout::undefined, desc_h, attachment.texture->get_desc().desc);
+        const auto imported_id = import_texture(tempest::unwrap(tex_h), tempest::unwrap(view_h),
+                                                rhi::image_layout::undefined,
+                                                desc_h.has_value() ? *desc_h : rhi::descriptor_handle{},
+                                                attachment.texture->get_desc().desc);
 
         mark_sink();
 
@@ -374,8 +438,10 @@ namespace tempest::render_graph
         const auto tex_h = attachment.texture->get_texture(attachment.flight_slot);
         const auto view_h = attachment.texture->get_view(attachment.flight_slot);
         const auto desc_h = attachment.texture->get_sampled_descriptor(attachment.flight_slot);
-        const auto imported_id =
-            import_texture(tex_h, view_h, rhi::image_layout::undefined, desc_h, attachment.texture->get_desc().desc);
+        const auto imported_id = import_texture(tempest::unwrap(tex_h), tempest::unwrap(view_h),
+                                                rhi::image_layout::undefined,
+                                                desc_h.has_value() ? *desc_h : rhi::descriptor_handle{},
+                                                attachment.texture->get_desc().desc);
 
         mark_sink();
 
@@ -534,14 +600,19 @@ namespace tempest::render_graph
         return _compiler.import_buffer(handle);
     }
 
-    auto render_graph::resolve_texture_size(rg_texture_id tex) const -> resolved_size
+    auto render_graph::resolve_texture_size(rg_texture_id tex) const
+        -> expected<resolved_size, resource_lookup_error>
     {
+        if (!tex.is_valid())
+        {
+            return unexpected(resource_lookup_error::invalid_id);
+        }
         const auto textures = _compiler.get_registered_textures();
         if (tex.id < textures.size())
         {
             return textures[tex.id].desc.size.evaluate(_surface_width, _surface_height);
         }
-        return resolved_size{.width = 0, .height = 0, .depth = 1};
+        return unexpected(resource_lookup_error::not_found);
     }
 
     struct present_pass_data

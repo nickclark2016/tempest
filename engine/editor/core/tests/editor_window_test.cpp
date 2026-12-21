@@ -72,11 +72,12 @@ namespace tempest::editor::tests
                 return {};
             }
 
-            auto dev = context->create_device(devices[0].device_uuid);
-            if (!dev)
+            auto dev_res = context->create_device(devices[0].device_uuid);
+            if (!dev_res.has_value())
             {
                 return {};
             }
+            auto dev = tempest::move(dev_res).value();
 
             auto asset_db = assets::asset_database{};
             assets::mount_default_shader_roots(asset_db);
@@ -1663,7 +1664,9 @@ namespace tempest::editor::tests
         // Act
         for (const auto& format_case : format_cases)
         {
-            renderer.set_formats(format_case.hdr_color, format_case.depth, format_case.tonemapped);
+            const auto format_res =
+                renderer.set_formats(format_case.hdr_color, format_case.depth, format_case.tonemapped);
+            ASSERT_TRUE(format_res.has_value());
 
             ui_ctx.begin_ui_commands();
             EXPECT_NO_THROW(settings_window->draw());

@@ -171,7 +171,7 @@ namespace tempest::rhi::vk
         return _devices;
     }
 
-    auto context::create_device(guid device_uuid) -> unique_ptr<rhi::device>
+    auto context::create_device(guid device_uuid) -> expected<unique_ptr<rhi::device>, device_creation_error>
     {
         // Find the physical device with the matching UUID
         auto* const physical_device_iter = tempest::find_if(
@@ -194,14 +194,14 @@ namespace tempest::rhi::vk
 
         if (physical_device_iter == _physical_devices.end())
         {
-            return nullptr;
+            return unexpected(device_creation_error::device_not_found);
         }
 
         const auto& phys_dev = *physical_device_iter;
         auto dev_res = vk::create_device(_instance, phys_dev);
         if (!dev_res.has_value())
         {
-            return nullptr;
+            return unexpected(device_creation_error::creation_failed);
         }
 
         auto native_dev = tempest::move(dev_res).value();

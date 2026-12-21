@@ -1177,7 +1177,7 @@ namespace tempest::rhi::vk
         : _parent_device{&parent_device}, _queue_family_index{queue_family_index}, _queue_type{queue_type},
           _queue{queue}, _dispatch_table{dispatch_table}, _submit_mutex{submit_mutex}
     {
-        _timeline_semaphore = _parent_device->create_timeline_semaphore();
+        _timeline_semaphore = tempest::unwrap(_parent_device->create_timeline_semaphore());
 
         if (_queue != VK_NULL_HANDLE)
         {

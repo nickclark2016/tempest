@@ -58,10 +58,15 @@ namespace tempest::rhi::vk
                 return {};
             }
 
-            auto dev = context->create_device(devices[0].device_uuid);
+            auto dev_res = context->create_device(devices[0].device_uuid);
+            if (!dev_res.has_value())
+            {
+                return {};
+            }
+
             return test_env{
                 .context = tempest::move(context),
-                .dev = tempest::move(dev),
+                .dev = tempest::move(dev_res).value(),
             };
         }
 
@@ -97,7 +102,9 @@ namespace tempest::rhi::vk
             .memory_usage = memory_usage::upload,
             .usage = buffer_usage::transfer_src,
         };
-        auto upload_buffer = dev->create_buffer(upload_desc);
+        auto upload_buffer_res = dev->create_buffer(upload_desc);
+        ASSERT_TRUE(upload_buffer_res.has_value());
+        const auto upload_buffer = *upload_buffer_res;
         ASSERT_NE(upload_buffer.handle, 0ULL);
         ASSERT_NE(upload_buffer.cpu_address, nullptr);
 
@@ -106,7 +113,9 @@ namespace tempest::rhi::vk
             .memory_usage = memory_usage::device_only,
             .usage = buffer_usage::transfer_dst | buffer_usage::storage_buffer | buffer_usage::device_address,
         };
-        auto in_buffer = dev->create_buffer(in_desc);
+        auto in_buffer_res = dev->create_buffer(in_desc);
+        ASSERT_TRUE(in_buffer_res.has_value());
+        const auto in_buffer = *in_buffer_res;
         ASSERT_NE(in_buffer.handle, 0ULL);
         ASSERT_NE(in_buffer.gpu_address, 0ULL);
 
@@ -115,7 +124,9 @@ namespace tempest::rhi::vk
             .memory_usage = memory_usage::device_only,
             .usage = buffer_usage::transfer_src | buffer_usage::storage_buffer | buffer_usage::device_address,
         };
-        auto out_buffer = dev->create_buffer(out_desc);
+        auto out_buffer_res = dev->create_buffer(out_desc);
+        ASSERT_TRUE(out_buffer_res.has_value());
+        const auto out_buffer = *out_buffer_res;
         ASSERT_NE(out_buffer.handle, 0ULL);
         ASSERT_NE(out_buffer.gpu_address, 0ULL);
 
@@ -124,7 +135,9 @@ namespace tempest::rhi::vk
             .memory_usage = memory_usage::readback,
             .usage = buffer_usage::transfer_dst,
         };
-        auto readback_buffer = dev->create_buffer(readback_desc);
+        auto readback_buffer_res = dev->create_buffer(readback_desc);
+        ASSERT_TRUE(readback_buffer_res.has_value());
+        const auto readback_buffer = *readback_buffer_res;
         ASSERT_NE(readback_buffer.handle, 0ULL);
         ASSERT_NE(readback_buffer.cpu_address, nullptr);
 
@@ -148,7 +161,9 @@ namespace tempest::rhi::vk
                                         sizeof(shaders::compute::test_compute_spv)},
             .entry_point = "CSMain",
         };
-        auto pipe = dev->create_compute_pipeline(compute_pipeline_desc{.shader_module = sm_desc});
+        auto pipe_res = dev->create_compute_pipeline(compute_pipeline_desc{.shader_module = sm_desc});
+        ASSERT_TRUE(pipe_res.has_value());
+        const auto pipe = *pipe_res;
         ASSERT_NE(pipe.handle, 0ULL);
 
         // Record commands
@@ -213,7 +228,9 @@ namespace tempest::rhi::vk
         cmd.copy_buffer(out_buffer, readback_buffer, span<const buffer_copy_region>{&copy_region, 1});
         cmd.end();
 
-        auto timeline_sem = dev->create_timeline_semaphore();
+        auto timeline_sem_res = dev->create_timeline_semaphore();
+        ASSERT_TRUE(timeline_sem_res.has_value());
+        const auto timeline_sem = *timeline_sem_res;
         const auto* cmd_ptr = &cmd;
         auto signal_sync = device_sync_point{
             .semaphore = timeline_sem,
@@ -263,7 +280,9 @@ namespace tempest::rhi::vk
             .format = data_format::rgba8_unorm,
             .usage = texture_usage::color_attachment | texture_usage::transfer_src,
         };
-        auto color_tex = dev->create_texture(tex_desc);
+        auto color_tex_res = dev->create_texture(tex_desc);
+        ASSERT_TRUE(color_tex_res.has_value());
+        const auto color_tex = *color_tex_res;
         ASSERT_NE(color_tex.handle, 0ULL);
 
         auto view_desc = texture_view_desc{
@@ -272,7 +291,9 @@ namespace tempest::rhi::vk
             .base_array_layer = 0,
             .array_layer_count = 1,
         };
-        auto color_view = dev->create_texture_view(color_tex, view_desc);
+        auto color_view_res = dev->create_texture_view(color_tex, view_desc);
+        ASSERT_TRUE(color_view_res.has_value());
+        const auto color_view = *color_view_res;
         ASSERT_NE(color_view.handle, 0ULL);
 
         auto readback_desc = buffer_desc{
@@ -280,7 +301,9 @@ namespace tempest::rhi::vk
             .memory_usage = memory_usage::readback,
             .usage = buffer_usage::transfer_dst,
         };
-        auto readback_buffer = dev->create_buffer(readback_desc);
+        auto readback_buffer_res = dev->create_buffer(readback_desc);
+        ASSERT_TRUE(readback_buffer_res.has_value());
+        const auto readback_buffer = *readback_buffer_res;
         ASSERT_NE(readback_buffer.handle, 0ULL);
         ASSERT_NE(readback_buffer.cpu_address, nullptr);
 
@@ -311,7 +334,9 @@ namespace tempest::rhi::vk
                     .front_face = vertex_winding_order::counter_clockwise,
                 },
         };
-        auto pipe = dev->create_graphics_pipeline(pipe_desc);
+        auto pipe_res = dev->create_graphics_pipeline(pipe_desc);
+        ASSERT_TRUE(pipe_res.has_value());
+        const auto pipe = *pipe_res;
         ASSERT_NE(pipe.handle, 0ULL);
 
         // Record rendering commands
@@ -401,7 +426,9 @@ namespace tempest::rhi::vk
         cmd.copy_texture_to_buffer(color_tex, readback_buffer, span<const buffer_texture_copy_region>{&copy_reg, 1});
         cmd.end();
 
-        auto timeline_sem = dev->create_timeline_semaphore();
+        auto timeline_sem_res = dev->create_timeline_semaphore();
+        ASSERT_TRUE(timeline_sem_res.has_value());
+        const auto timeline_sem = *timeline_sem_res;
         const auto* cmd_ptr = &cmd;
         auto signal_sync = device_sync_point{
             .semaphore = timeline_sem,
@@ -444,7 +471,9 @@ namespace tempest::rhi::vk
 
         for (size_t iter = 0; iter < 5; ++iter)
         {
-            auto pipe = dev->create_compute_pipeline(compute_pipeline_desc{.shader_module = sm_desc});
+            auto pipe_res = dev->create_compute_pipeline(compute_pipeline_desc{.shader_module = sm_desc});
+            ASSERT_TRUE(pipe_res.has_value());
+            const auto pipe = *pipe_res;
             ASSERT_NE(pipe.handle, 0ULL);
             dev->destroy_compute_pipeline(pipe);
         }

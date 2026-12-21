@@ -1,6 +1,7 @@
 #include <tempest/render_system/passes/tonemapping_pass.hpp>
 
 #include <tempest/array.hpp>
+#include <tempest/assert.hpp>
 #include <tempest/format.hpp>
 
 namespace tempest::render_system
@@ -8,16 +9,34 @@ namespace tempest::render_system
     auto add_tonemapping_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
                               render_graph::rg_texture_id hdr_color_tex, render_graph::rg_texture_id tonemapped_target,
                               rhi::data_format target_format, const tonemap_settings& settings,
-                              enum_mask<rhi::pipeline_statistic_flags> pipeline_stats) -> const tonemapping_pass_data&
+                              enum_mask<rhi::pipeline_statistic_flags> pipeline_stats)
+        -> expected<const tonemapping_pass_data&, pass_setup_error>
     {
         const auto pipeline_key = tempest::format("tonemap_pipeline_c{}", static_cast<uint32_t>(target_format));
         const auto pipeline_key_view = string_view{pipeline_key.data(), pipeline_key.size()};
         auto pipe_h = shaders.find_graphics_pipeline(pipeline_key_view);
-        if (!pipe_h.has_value())
+        if (!pipe_h.has_value()) [[unlikely]]
         {
-            auto vert_shader = shaders.register_shader_module("tonemap.vert.spv", rhi::shader_stage::vertex, "VSMain");
-            auto frag_shader = shaders.register_shader_module("tonemap.frag.spv", rhi::shader_stage::fragment, "FSMain");
-            auto stages = array{vert_shader, frag_shader};
+            if (pipe_h.error() != shader_error::not_found)
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            const auto vert_shader_res =
+                shaders.register_shader_module("tonemap.vert.spv", rhi::shader_stage::vertex, "VSMain");
+            if (!vert_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            const auto frag_shader_res =
+                shaders.register_shader_module("tonemap.frag.spv", rhi::shader_stage::fragment, "FSMain");
+            if (!frag_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            auto stages = array{*vert_shader_res, *frag_shader_res};
             auto color_formats = array{target_format};
 
             auto tmpl = graphics_pipeline_template{
@@ -37,11 +56,15 @@ namespace tempest::render_system
                     },
             };
             pipe_h = shaders.register_graphics_pipeline(pipeline_key_view, tmpl);
+            if (!pipe_h.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
         }
 
         const auto pipe = *pipe_h;
 
-        return graph.add_graphics_pass<tonemapping_pass_data>(
+        const auto& pass_data = graph.add_graphics_pass<tonemapping_pass_data>(
             "TonemappingPass",
             [hdr_color_tex, tonemapped_target, pipeline_stats](render_graph::pass_builder& builder,
                                                                tonemapping_pass_data& data) -> void {
@@ -62,14 +85,11 @@ namespace tempest::render_system
             },
             [&pool, &shaders, settings, pipe](const tonemapping_pass_data& data,
                                                render_graph::pass_execution_context& ctx, rhi::command_list& pass_cmd) -> void {
-                const auto desc_idx = ctx.get_texture_descriptor(data.hdr_color);
-                const auto hdr_tex_idx = (desc_idx != ~0U) ? static_cast<int32_t>(desc_idx) : -1;
+                const auto desc_res = ctx.get_texture_descriptor(data.hdr_color);
+                const auto hdr_tex_idx =
+                    (desc_res.has_value() && *desc_res != ~0U) ? static_cast<int32_t>(*desc_res) : -1;
 
-                auto rhi_pipe = shaders.get_rhi_pipeline(pipe);
-                if (rhi_pipe.handle == 0)
-                {
-                    return;
-                }
+                const auto rhi_pipe = tempest::unwrap(shaders.get_rhi_pipeline(pipe));
 
                 pass_cmd.bind_pipeline(rhi_pipe);
 
@@ -92,5 +112,7 @@ namespace tempest::render_system
 
                 pass_cmd.draw(3, 1, 0, 0);
             });
+
+        return pass_data;
     }
 } // namespace tempest::render_system

@@ -96,7 +96,12 @@ namespace tempest::rhi::examples
             .usage = buffer_usage::storage_buffer | buffer_usage::device_address,
             .name = "rg_primary_positions_buffer",
         };
-        _positions_buffer = dev.create_buffer(pos_desc);
+        const auto pos_res = dev.create_buffer(pos_desc);
+        if (!pos_res.has_value())
+        {
+            return false;
+        }
+        _positions_buffer = *pos_res;
         if (_positions_buffer.handle == 0 || _positions_buffer.gpu_address == 0)
         {
             return false;
@@ -109,7 +114,12 @@ namespace tempest::rhi::examples
             .usage = buffer_usage::storage_buffer | buffer_usage::device_address,
             .name = "rg_primary_colors_buffer",
         };
-        _colors_buffer = dev.create_buffer(color_desc);
+        const auto color_res = dev.create_buffer(color_desc);
+        if (!color_res.has_value())
+        {
+            return false;
+        }
+        _colors_buffer = *color_res;
         if (_colors_buffer.handle == 0 || _colors_buffer.gpu_address == 0)
         {
             return false;
@@ -123,7 +133,12 @@ namespace tempest::rhi::examples
             .usage = buffer_usage::storage_buffer | buffer_usage::device_address,
             .name = "rg_accent_positions_buffer",
         };
-        _accent_positions_buffer = dev.create_buffer(accent_pos_desc);
+        const auto accent_pos_res = dev.create_buffer(accent_pos_desc);
+        if (!accent_pos_res.has_value())
+        {
+            return false;
+        }
+        _accent_positions_buffer = *accent_pos_res;
         if (_accent_positions_buffer.handle == 0 || _accent_positions_buffer.gpu_address == 0)
         {
             return false;
@@ -136,7 +151,12 @@ namespace tempest::rhi::examples
             .usage = buffer_usage::storage_buffer | buffer_usage::device_address,
             .name = "rg_accent_colors_buffer",
         };
-        _accent_colors_buffer = dev.create_buffer(accent_color_desc);
+        const auto accent_color_res = dev.create_buffer(accent_color_desc);
+        if (!accent_color_res.has_value())
+        {
+            return false;
+        }
+        _accent_colors_buffer = *accent_color_res;
         if (_accent_colors_buffer.handle == 0 || _accent_colors_buffer.gpu_address == 0)
         {
             return false;
@@ -150,7 +170,12 @@ namespace tempest::rhi::examples
             .usage = buffer_usage::storage_buffer | buffer_usage::device_address,
             .name = "rg_emblem_positions_buffer",
         };
-        _emblem_positions_buffer = dev.create_buffer(emblem_pos_desc);
+        const auto emblem_pos_res = dev.create_buffer(emblem_pos_desc);
+        if (!emblem_pos_res.has_value())
+        {
+            return false;
+        }
+        _emblem_positions_buffer = *emblem_pos_res;
         if (_emblem_positions_buffer.handle == 0 || _emblem_positions_buffer.gpu_address == 0)
         {
             return false;
@@ -163,7 +188,12 @@ namespace tempest::rhi::examples
             .usage = buffer_usage::storage_buffer | buffer_usage::device_address,
             .name = "rg_emblem_colors_buffer",
         };
-        _emblem_colors_buffer = dev.create_buffer(emblem_color_desc);
+        const auto emblem_color_res = dev.create_buffer(emblem_color_desc);
+        if (!emblem_color_res.has_value())
+        {
+            return false;
+        }
+        _emblem_colors_buffer = *emblem_color_res;
         if (_emblem_colors_buffer.handle == 0 || _emblem_colors_buffer.gpu_address == 0)
         {
             return false;
@@ -177,7 +207,12 @@ namespace tempest::rhi::examples
             .usage = buffer_usage::index_buffer,
             .name = "rg_triangle_index_buffer",
         };
-        _index_buffer = dev.create_buffer(index_desc);
+        const auto index_res = dev.create_buffer(index_desc);
+        if (!index_res.has_value())
+        {
+            return false;
+        }
+        _index_buffer = *index_res;
         if (_index_buffer.handle == 0)
         {
             return false;
@@ -236,7 +271,12 @@ namespace tempest::rhi::examples
                 },
         };
 
-        _pipeline = dev.create_graphics_pipeline(pipe_desc);
+        const auto pipeline_res = dev.create_graphics_pipeline(pipe_desc);
+        if (!pipeline_res.has_value())
+        {
+            return false;
+        }
+        _pipeline = *pipeline_res;
         return _pipeline.handle != 0;
     }
 

@@ -3,9 +3,9 @@
 namespace tempest::render_system
 {
     auto add_frame_upload_pass(render_graph::render_graph& graph, resource_pool& pool)
-        -> const frame_upload_pass_data&
+        -> expected<const frame_upload_pass_data&, pass_setup_error>
     {
-        return graph.add_graphics_pass<frame_upload_pass_data>(
+        const auto& pass_data = graph.add_graphics_pass<frame_upload_pass_data>(
             "FrameUploadPass",
             [&pool](render_graph::pass_builder& builder, frame_upload_pass_data& data) {
                 data.scene_constants = builder.import_buffer(pool.get_scene_constants_buffer());
@@ -24,5 +24,7 @@ namespace tempest::render_system
                 // Host CPU direct memcpy was already performed before DAG execution.
                 // This pass establishes DAG buffer readiness and pipeline barriers for downstream passes on the graphics queue.
             });
+
+        return pass_data;
     }
 } // namespace tempest::render_system

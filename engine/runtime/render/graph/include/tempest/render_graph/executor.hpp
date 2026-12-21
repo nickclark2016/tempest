@@ -113,13 +113,14 @@ namespace tempest::render_graph
         void release(rhi::device& dev);
 
         /// \brief Get the flight query state for a specific flight slot.
-        [[nodiscard]] auto get_flight_query_state(size_t slot) const noexcept -> const flight_query_state*
+        [[nodiscard]] auto get_flight_query_state(size_t slot) const noexcept
+            -> expected<const flight_query_state&, resource_lookup_error>
         {
             if (slot < _flight_query_rings.size())
             {
-                return &_flight_query_rings[slot];
+                return _flight_query_rings[slot];
             }
-            return nullptr;
+            return unexpected(resource_lookup_error::out_of_bounds);
         }
 
       private:

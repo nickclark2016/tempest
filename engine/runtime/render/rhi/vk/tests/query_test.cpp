@@ -59,10 +59,15 @@ namespace tempest::rhi::vk
                 return {};
             }
 
-            auto dev = context->create_device(devices[0].device_uuid);
+            auto dev_res = context->create_device(devices[0].device_uuid);
+            if (!dev_res.has_value())
+            {
+                return {};
+            }
+
             return test_env{
                 .context = tempest::move(context),
-                .dev = tempest::move(dev),
+                .dev = tempest::move(dev_res).value(),
             };
         }
 
@@ -95,10 +100,14 @@ namespace tempest::rhi::vk
             .pipeline_statistics = pipeline_statistic_flags::none,
             .name = "Test Timestamp Pool",
         };
-        const auto pool = dev->create_query_pool(qp_desc);
+        const auto pool_res = dev->create_query_pool(qp_desc);
+        ASSERT_TRUE(pool_res.has_value());
+        const auto pool = *pool_res;
         ASSERT_NE(pool.handle, 0ULL);
 
-        const auto timeline_sem = dev->create_timeline_semaphore();
+        const auto timeline_sem_res = dev->create_timeline_semaphore();
+        ASSERT_TRUE(timeline_sem_res.has_value());
+        const auto timeline_sem = *timeline_sem_res;
         ASSERT_NE(timeline_sem.handle, 0ULL);
 
         constexpr size_t buffer_size = 1024;
@@ -108,7 +117,9 @@ namespace tempest::rhi::vk
             .usage = buffer_usage::transfer_src,
             .name = "Upload Buffer",
         };
-        const auto upload_buf = dev->create_buffer(upload_desc);
+        const auto upload_buf_res = dev->create_buffer(upload_desc);
+        ASSERT_TRUE(upload_buf_res.has_value());
+        const auto upload_buf = *upload_buf_res;
         ASSERT_NE(upload_buf.handle, 0ULL);
 
         const auto dst_desc = buffer_desc{
@@ -117,7 +128,9 @@ namespace tempest::rhi::vk
             .usage = buffer_usage::transfer_dst | buffer_usage::transfer_src,
             .name = "Device Buffer",
         };
-        const auto dst_buf = dev->create_buffer(dst_desc);
+        const auto dst_buf_res = dev->create_buffer(dst_desc);
+        ASSERT_TRUE(dst_buf_res.has_value());
+        const auto dst_buf = *dst_buf_res;
         ASSERT_NE(dst_buf.handle, 0ULL);
 
         auto& graphics_port = dev->get_graphics_execution_port();
@@ -162,7 +175,7 @@ namespace tempest::rhi::vk
         // Assert: Results are successfully read and timestamps are strictly monotonic
         auto results = array<uint64_t, 4>{0, 0, 0, 0};
         const auto read_success = dev->get_query_pool_results(pool, 0, 3, span<uint64_t>{results.data(), 3}, false);
-        EXPECT_TRUE(read_success);
+        EXPECT_TRUE(read_success.has_value());
 
         EXPECT_GT(results[0], 0ULL);
         EXPECT_GE(results[1], results[0]);
@@ -203,7 +216,9 @@ namespace tempest::rhi::vk
             .format = data_format::rgba8_unorm,
             .usage = texture_usage::color_attachment | texture_usage::transfer_src,
         };
-        const auto color_tex = dev->create_texture(tex_desc);
+        const auto color_tex_res = dev->create_texture(tex_desc);
+        ASSERT_TRUE(color_tex_res.has_value());
+        const auto color_tex = *color_tex_res;
         ASSERT_NE(color_tex.handle, 0ULL);
 
         const auto view_desc = texture_view_desc{
@@ -212,7 +227,9 @@ namespace tempest::rhi::vk
             .base_array_layer = 0,
             .array_layer_count = 1,
         };
-        const auto color_view = dev->create_texture_view(color_tex, view_desc);
+        const auto color_view_res = dev->create_texture_view(color_tex, view_desc);
+        ASSERT_TRUE(color_view_res.has_value());
+        const auto color_view = *color_view_res;
         ASSERT_NE(color_view.handle, 0ULL);
 
         const auto vs_desc = shader_module_desc{
@@ -241,7 +258,9 @@ namespace tempest::rhi::vk
                     .front_face = vertex_winding_order::counter_clockwise,
                 },
         };
-        const auto pipe = dev->create_graphics_pipeline(pipe_desc);
+        const auto pipe_res = dev->create_graphics_pipeline(pipe_desc);
+        ASSERT_TRUE(pipe_res.has_value());
+        const auto pipe = *pipe_res;
         ASSERT_NE(pipe.handle, 0ULL);
 
         const auto stat_flags = enum_mask<pipeline_statistic_flags>{
@@ -256,10 +275,14 @@ namespace tempest::rhi::vk
             .pipeline_statistics = stat_flags,
             .name = "Pipeline Stats Pool",
         };
-        const auto pool = dev->create_query_pool(qp_desc);
+        const auto pool_res = dev->create_query_pool(qp_desc);
+        ASSERT_TRUE(pool_res.has_value());
+        const auto pool = *pool_res;
         ASSERT_NE(pool.handle, 0ULL);
 
-        const auto timeline_sem = dev->create_timeline_semaphore();
+        const auto timeline_sem_res = dev->create_timeline_semaphore();
+        ASSERT_TRUE(timeline_sem_res.has_value());
+        const auto timeline_sem = *timeline_sem_res;
         ASSERT_NE(timeline_sem.handle, 0ULL);
 
         // Act: Record begin_query / end_query around a single triangle draw pass
@@ -337,7 +360,7 @@ namespace tempest::rhi::vk
         auto stats = array<uint64_t, 6>{0, 0, 0, 0, 0, 0};
         const auto read_success =
             dev->get_query_pool_results(pool, 0, 1, span<uint64_t>{stats.data(), stats.size()}, false);
-        EXPECT_TRUE(read_success);
+        EXPECT_TRUE(read_success.has_value());
 
         // input_assembly_vertices (index 0) == 3 vertices
         EXPECT_EQ(stats[0], 3ULL);
@@ -379,20 +402,32 @@ namespace tempest::rhi::vk
         };
 
         qp_desc.name = "Graphics Timestamp Pool";
-        const auto gfx_pool = dev->create_query_pool(qp_desc);
+        const auto gfx_pool_res = dev->create_query_pool(qp_desc);
+        ASSERT_TRUE(gfx_pool_res.has_value());
+        const auto gfx_pool = *gfx_pool_res;
         ASSERT_NE(gfx_pool.handle, 0ULL);
 
         qp_desc.name = "Compute Timestamp Pool";
-        const auto compute_pool = dev->create_query_pool(qp_desc);
+        const auto compute_pool_res = dev->create_query_pool(qp_desc);
+        ASSERT_TRUE(compute_pool_res.has_value());
+        const auto compute_pool = *compute_pool_res;
         ASSERT_NE(compute_pool.handle, 0ULL);
 
         qp_desc.name = "Transfer Timestamp Pool";
-        const auto transfer_pool = dev->create_query_pool(qp_desc);
+        const auto transfer_pool_res = dev->create_query_pool(qp_desc);
+        ASSERT_TRUE(transfer_pool_res.has_value());
+        const auto transfer_pool = *transfer_pool_res;
         ASSERT_NE(transfer_pool.handle, 0ULL);
 
-        const auto gfx_sem = dev->create_timeline_semaphore();
-        const auto compute_sem = dev->create_timeline_semaphore();
-        const auto transfer_sem = dev->create_timeline_semaphore();
+        const auto gfx_sem_res = dev->create_timeline_semaphore();
+        ASSERT_TRUE(gfx_sem_res.has_value());
+        const auto gfx_sem = *gfx_sem_res;
+        const auto compute_sem_res = dev->create_timeline_semaphore();
+        ASSERT_TRUE(compute_sem_res.has_value());
+        const auto compute_sem = *compute_sem_res;
+        const auto transfer_sem_res = dev->create_timeline_semaphore();
+        ASSERT_TRUE(transfer_sem_res.has_value());
+        const auto transfer_sem = *transfer_sem_res;
 
         constexpr size_t buffer_size = 4096;
         const auto upload_desc = buffer_desc{
@@ -400,7 +435,9 @@ namespace tempest::rhi::vk
             .memory_usage = memory_usage::upload,
             .usage = buffer_usage::transfer_src,
         };
-        const auto upload_buf = dev->create_buffer(upload_desc);
+        const auto upload_buf_res = dev->create_buffer(upload_desc);
+        ASSERT_TRUE(upload_buf_res.has_value());
+        const auto upload_buf = *upload_buf_res;
         ASSERT_NE(upload_buf.handle, 0ULL);
 
         const auto dev_desc = buffer_desc{
@@ -408,7 +445,9 @@ namespace tempest::rhi::vk
             .memory_usage = memory_usage::device_only,
             .usage = buffer_usage::transfer_dst | buffer_usage::transfer_src | buffer_usage::storage_buffer,
         };
-        const auto test_buf = dev->create_buffer(dev_desc);
+        const auto test_buf_res = dev->create_buffer(dev_desc);
+        ASSERT_TRUE(test_buf_res.has_value());
+        const auto test_buf = *test_buf_res;
         ASSERT_NE(test_buf.handle, 0ULL);
 
         // Act: Record and submit independent queries across all three execution ports
@@ -482,9 +521,12 @@ namespace tempest::rhi::vk
         auto compute_res = array<uint64_t, 2>{0, 0};
         auto gfx_res = array<uint64_t, 2>{0, 0};
 
-        EXPECT_TRUE(dev->get_query_pool_results(transfer_pool, 0, 2, span<uint64_t>{transfer_res.data(), 2}, false));
-        EXPECT_TRUE(dev->get_query_pool_results(compute_pool, 0, 2, span<uint64_t>{compute_res.data(), 2}, false));
-        EXPECT_TRUE(dev->get_query_pool_results(gfx_pool, 0, 2, span<uint64_t>{gfx_res.data(), 2}, false));
+        EXPECT_TRUE(
+            dev->get_query_pool_results(transfer_pool, 0, 2, span<uint64_t>{transfer_res.data(), 2}, false).has_value());
+        EXPECT_TRUE(
+            dev->get_query_pool_results(compute_pool, 0, 2, span<uint64_t>{compute_res.data(), 2}, false).has_value());
+        EXPECT_TRUE(
+            dev->get_query_pool_results(gfx_pool, 0, 2, span<uint64_t>{gfx_res.data(), 2}, false).has_value());
 
         EXPECT_GE(transfer_res[1], transfer_res[0]);
         EXPECT_GE(compute_res[1], compute_res[0]);
@@ -519,10 +561,14 @@ namespace tempest::rhi::vk
             .pipeline_statistics = pipeline_statistic_flags::none,
             .name = "Calibration Test Pool",
         };
-        const auto pool = dev->create_query_pool(qp_desc);
+        const auto pool_res = dev->create_query_pool(qp_desc);
+        ASSERT_TRUE(pool_res.has_value());
+        const auto pool = *pool_res;
         ASSERT_NE(pool.handle, 0ULL);
 
-        const auto timeline_sem = dev->create_timeline_semaphore();
+        const auto timeline_sem_res = dev->create_timeline_semaphore();
+        ASSERT_TRUE(timeline_sem_res.has_value());
+        const auto timeline_sem = *timeline_sem_res;
         ASSERT_NE(timeline_sem.handle, 0ULL);
 
         auto& graphics_port = dev->get_graphics_execution_port();
@@ -555,7 +601,7 @@ namespace tempest::rhi::vk
 
         auto gpu_ticks = array<uint64_t, 2>{0, 0};
         const auto read_success = dev->get_query_pool_results(pool, 0, 2, span<uint64_t>{gpu_ticks.data(), 2}, false);
-        EXPECT_TRUE(read_success);
+        EXPECT_TRUE(read_success.has_value());
 
         // Assert: Converted CPU timestamps are monotonic and within reasonable bounds
         const auto converted_cpu_0 = dev->convert_gpu_timestamp_to_cpu_ns(gpu_ticks[0]);

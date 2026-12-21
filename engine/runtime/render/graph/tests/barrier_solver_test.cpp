@@ -55,9 +55,9 @@ namespace tempest::render_graph
             }
 
             [[nodiscard]] auto create_render_surface([[maybe_unused]] const rhi::render_surface_desc& desc)
-                -> unique_ptr<rhi::render_surface> override
+                -> expected<unique_ptr<rhi::render_surface>, rhi::swapchain_error> override
             {
-                return nullptr;
+                return tempest::unexpected(rhi::swapchain_error::unspecified);
             }
 
             auto destroy_render_surface([[maybe_unused]] unique_ptr<rhi::render_surface> surface) -> void override
@@ -100,53 +100,55 @@ namespace tempest::render_graph
             }
 
             [[nodiscard]] auto create_buffer([[maybe_unused]] const rhi::buffer_desc& desc)
-                -> rhi::buffer_handle override
+                -> expected<rhi::buffer_handle, rhi::resource_creation_error> override
             {
                 return rhi::buffer_handle{.handle = next_h++};
             }
 
             [[nodiscard]] auto create_texture([[maybe_unused]] const rhi::texture_desc& desc)
-                -> rhi::texture_handle override
+                -> expected<rhi::texture_handle, rhi::resource_creation_error> override
             {
                 return rhi::texture_handle{.handle = next_h++};
             }
 
             [[nodiscard]] auto create_texture_view([[maybe_unused]] rhi::texture_handle texture,
                                                    [[maybe_unused]] const rhi::texture_view_desc& desc)
-                -> rhi::texture_view_handle override
+                -> expected<rhi::texture_view_handle, rhi::resource_creation_error> override
             {
                 return rhi::texture_view_handle{.handle = next_h++};
             }
 
             [[nodiscard]] auto create_sampler([[maybe_unused]] const rhi::sampler_desc& desc)
-                -> rhi::sampler_handle override
+                -> expected<rhi::sampler_handle, rhi::resource_creation_error> override
             {
                 return rhi::sampler_handle{.handle = next_h++};
             }
 
             [[nodiscard]] auto create_graphics_pipeline([[maybe_unused]] const rhi::graphics_pipeline_desc& desc)
-                -> rhi::graphics_pipeline_handle override
+                -> expected<rhi::graphics_pipeline_handle, rhi::pipeline_creation_error> override
             {
                 return rhi::graphics_pipeline_handle{.handle = next_h++};
             }
 
             [[nodiscard]] auto create_compute_pipeline([[maybe_unused]] const rhi::compute_pipeline_desc& desc)
-                -> rhi::compute_pipeline_handle override
+                -> expected<rhi::compute_pipeline_handle, rhi::pipeline_creation_error> override
             {
                 return rhi::compute_pipeline_handle{.handle = next_h++};
             }
 
-            [[nodiscard]] auto create_event() -> rhi::event_handle override
+            [[nodiscard]] auto create_event() -> expected<rhi::event_handle, rhi::resource_creation_error> override
             {
                 return rhi::event_handle{.handle = next_h++};
             }
 
-            [[nodiscard]] auto create_timeline_semaphore() -> rhi::semaphore_handle override
+            [[nodiscard]] auto create_timeline_semaphore()
+                -> expected<rhi::semaphore_handle, rhi::resource_creation_error> override
             {
                 return rhi::semaphore_handle{.handle = next_h++};
             }
 
-            [[nodiscard]] auto create_binary_semaphore() -> rhi::semaphore_handle override
+            [[nodiscard]] auto create_binary_semaphore()
+                -> expected<rhi::semaphore_handle, rhi::resource_creation_error> override
             {
                 return rhi::semaphore_handle{.handle = next_h++};
             }
@@ -177,7 +179,7 @@ namespace tempest::render_graph
             }
 
             [[nodiscard]] auto allocate_descriptor([[maybe_unused]] rhi::descriptor_type type)
-                -> rhi::descriptor_handle override
+                -> expected<rhi::descriptor_handle, rhi::descriptor_allocation_error> override
             {
                 return rhi::descriptor_handle{.index = 1, .generation = 1};
             }
@@ -647,8 +649,9 @@ namespace tempest::render_graph
         };
 
         allocator.allocate(dev, dag, textures, {}, 2048, 2048);
-        const auto* alloc = allocator.get_texture(0);
-        ASSERT_NE(alloc, nullptr);
+        const auto alloc_res = allocator.get_texture(0);
+        ASSERT_TRUE(alloc_res.has_value());
+        [[maybe_unused]] const auto* alloc = &*alloc_res;
 
         auto solver = barrier_solver{};
 
@@ -728,8 +731,9 @@ namespace tempest::render_graph
         };
 
         allocator.allocate(dev, dag, textures, {}, 2048, 2048);
-        const auto* alloc = allocator.get_texture(0);
-        ASSERT_NE(alloc, nullptr);
+        const auto alloc_res = allocator.get_texture(0);
+        ASSERT_TRUE(alloc_res.has_value());
+        [[maybe_unused]] const auto* alloc = &*alloc_res;
 
         auto solver = barrier_solver{};
 

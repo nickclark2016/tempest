@@ -1,4 +1,5 @@
 #include <tempest/algorithm.hpp>
+#include <tempest/assert.hpp>
 #include <tempest/render_graph/types.hpp>
 #include <tempest/render_system/passes/hdr_mipmap_pass.hpp>
 
@@ -27,23 +28,36 @@ namespace tempest::render_system
     auto add_hdr_mipmap_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
                              render_graph::rg_texture_id hdr_color_tex, render_graph::rg_texture_id depth_tex,
                              const render_graph::temporal_texture& hdr_temporal, float max_luminance,
-                             enum_mask<rhi::pipeline_statistic_flags> statistics) -> const hdr_mipmap_pass_data&
+                             enum_mask<rhi::pipeline_statistic_flags> statistics)
+        -> expected<const hdr_mipmap_pass_data&, pass_setup_error>
     {
         auto pipe_h = shaders.find_compute_pipeline("downsample_hdr_pipeline");
-        if (!pipe_h.has_value())
+        if (!pipe_h.has_value()) [[unlikely]]
         {
-            const auto cs =
+            if (pipe_h.error() != shader_error::not_found)
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
+
+            const auto cs_res =
                 shaders.register_shader_module("downsample_hdr.comp.spv", rhi::shader_stage::compute, "CSMain");
+            if (!cs_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
             const auto tmpl = compute_pipeline_template{
-                .shader_module = cs,
+                .shader_module = *cs_res,
             };
             pipe_h = shaders.register_compute_pipeline("downsample_hdr_pipeline", tmpl);
+            if (!pipe_h.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
         }
 
-        TEMPEST_ASSERT(pipe_h.has_value() && "Failed to find or register downsample_hdr_pipeline");
         const auto pipeline_handle = *pipe_h;
 
-        return graph.add_compute_pass<hdr_mipmap_pass_data>(
+        const auto& pass_data = graph.add_compute_pass<hdr_mipmap_pass_data>(
             "HdrMipGenPass",
             [hdr_color_tex, depth_tex, statistics](render_graph::pass_builder& builder,
                                                    hdr_mipmap_pass_data& data) -> void {
@@ -82,16 +96,22 @@ namespace tempest::render_system
                     return;
                 }
 
-                const auto rhi_pipeline = shaders.get_rhi_pipeline(pipeline_handle);
-                const auto depth_desc = ctx.get_texture_descriptor(data.depth_texture);
-                const auto base_size = ctx.get_resolved_size(data.hdr_color);
-                if (rhi_pipeline.handle == 0 || depth_desc == ~0U || base_size.width == 0U ||
-                    base_size.height == 0U)
+                const auto rhi_pipeline = tempest::unwrap(shaders.get_rhi_pipeline(pipeline_handle));
+                const auto depth_desc_res = ctx.get_texture_descriptor(data.depth_texture);
+                const auto base_size_res = ctx.get_resolved_size(data.hdr_color);
+                if (!depth_desc_res.has_value() || !base_size_res.has_value()) [[unlikely]]
                 {
                     return;
                 }
 
-                const auto target_texture = hdr_temporal.get_write_texture();
+                const auto depth_desc = *depth_desc_res;
+                const auto base_size = *base_size_res;
+                if (depth_desc == ~0U || base_size.width == 0U || base_size.height == 0U)
+                {
+                    return;
+                }
+
+                const auto target_texture = tempest::unwrap(hdr_temporal.get_write_texture());
                 const auto sampler_idx = pool.get_linear_clamp_sampler_descriptor().index;
 
                 cmd.bind_pipeline(rhi_pipeline);
@@ -104,8 +124,15 @@ namespace tempest::render_system
                     const auto dst_width = tempest::max(1U, src_width >> 1U);
                     const auto dst_height = tempest::max(1U, src_height >> 1U);
 
-                    const auto src_desc = hdr_temporal.get_write_mip_sampled_descriptor(mip - 1U).index;
-                    const auto dst_desc = hdr_temporal.get_write_mip_storage_descriptor(mip).index;
+                    const auto src_desc_res = hdr_temporal.get_write_mip_sampled_descriptor(mip - 1U);
+                    const auto dst_desc_res = hdr_temporal.get_write_mip_storage_descriptor(mip);
+                    if (!src_desc_res.has_value() || !dst_desc_res.has_value()) [[unlikely]]
+                    {
+                        break;
+                    }
+
+                    const auto src_desc = src_desc_res->index;
+                    const auto dst_desc = dst_desc_res->index;
                     if (src_desc == ~0U || dst_desc == ~0U)
                     {
                         break;
@@ -159,5 +186,7 @@ namespace tempest::render_system
                     src_height = dst_height;
                 }
             });
+
+        return pass_data;
     }
 } // namespace tempest::render_system

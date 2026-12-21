@@ -288,9 +288,9 @@ namespace tempest::render_graph
             }
 
             [[nodiscard]] auto create_render_surface([[maybe_unused]] const rhi::render_surface_desc& desc)
-                -> unique_ptr<rhi::render_surface> override
+                -> expected<unique_ptr<rhi::render_surface>, rhi::swapchain_error> override
             {
-                return nullptr;
+                return tempest::unexpected(rhi::swapchain_error::unspecified);
             }
 
             auto destroy_render_surface([[maybe_unused]] unique_ptr<rhi::render_surface> surface) -> void override
@@ -334,53 +334,55 @@ namespace tempest::render_graph
             }
 
             [[nodiscard]] auto create_buffer([[maybe_unused]] const rhi::buffer_desc& desc)
-                -> rhi::buffer_handle override
+                -> expected<rhi::buffer_handle, rhi::resource_creation_error> override
             {
                 return rhi::buffer_handle{.handle = next_h++};
             }
 
             [[nodiscard]] auto create_texture([[maybe_unused]] const rhi::texture_desc& desc)
-                -> rhi::texture_handle override
+                -> expected<rhi::texture_handle, rhi::resource_creation_error> override
             {
                 return rhi::texture_handle{.handle = next_h++};
             }
 
             [[nodiscard]] auto create_texture_view([[maybe_unused]] rhi::texture_handle texture,
                                                    [[maybe_unused]] const rhi::texture_view_desc& desc)
-                -> rhi::texture_view_handle override
+                -> expected<rhi::texture_view_handle, rhi::resource_creation_error> override
             {
                 return rhi::texture_view_handle{.handle = next_h++};
             }
 
             [[nodiscard]] auto create_sampler([[maybe_unused]] const rhi::sampler_desc& desc)
-                -> rhi::sampler_handle override
+                -> expected<rhi::sampler_handle, rhi::resource_creation_error> override
             {
                 return rhi::sampler_handle{.handle = next_h++};
             }
 
             [[nodiscard]] auto create_graphics_pipeline([[maybe_unused]] const rhi::graphics_pipeline_desc& desc)
-                -> rhi::graphics_pipeline_handle override
+                -> expected<rhi::graphics_pipeline_handle, rhi::pipeline_creation_error> override
             {
                 return rhi::graphics_pipeline_handle{.handle = next_h++};
             }
 
             [[nodiscard]] auto create_compute_pipeline([[maybe_unused]] const rhi::compute_pipeline_desc& desc)
-                -> rhi::compute_pipeline_handle override
+                -> expected<rhi::compute_pipeline_handle, rhi::pipeline_creation_error> override
             {
                 return rhi::compute_pipeline_handle{.handle = next_h++};
             }
 
-            [[nodiscard]] auto create_event() -> rhi::event_handle override
+            [[nodiscard]] auto create_event() -> expected<rhi::event_handle, rhi::resource_creation_error> override
             {
                 return rhi::event_handle{.handle = next_h++};
             }
 
-            [[nodiscard]] auto create_timeline_semaphore() -> rhi::semaphore_handle override
+            [[nodiscard]] auto create_timeline_semaphore()
+                -> expected<rhi::semaphore_handle, rhi::resource_creation_error> override
             {
                 return rhi::semaphore_handle{.handle = next_h++};
             }
 
-            [[nodiscard]] auto create_binary_semaphore() -> rhi::semaphore_handle override
+            [[nodiscard]] auto create_binary_semaphore()
+                -> expected<rhi::semaphore_handle, rhi::resource_creation_error> override
             {
                 return rhi::semaphore_handle{.handle = next_h++};
             }
@@ -416,7 +418,7 @@ namespace tempest::render_graph
             }
 
             [[nodiscard]] auto allocate_descriptor([[maybe_unused]] rhi::descriptor_type type)
-                -> rhi::descriptor_handle override
+                -> expected<rhi::descriptor_handle, rhi::descriptor_allocation_error> override
             {
                 return rhi::descriptor_handle{.index = next_desc++, .generation = 1};
             }
@@ -456,7 +458,9 @@ namespace tempest::render_graph
             .history_count = 2, // 3 physical slots
         };
 
-        auto tex = temporal_texture{dev, desc, 1920, 1080};
+        auto tex_res = temporal_texture::create(dev, desc, 1920, 1080);
+        ASSERT_TRUE(tex_res.has_value());
+        auto& tex = **tex_res;
 
         EXPECT_EQ(tex.get_all_textures().size(), 3U);
         EXPECT_EQ(tex.get_all_views().size(), 3U);
@@ -466,25 +470,33 @@ namespace tempest::render_graph
 
         // Frame 0 write target
         const auto w0 = tex.get_write_texture();
-        EXPECT_NE(w0.handle, 0ULL);
+        ASSERT_TRUE(w0.has_value());
+        EXPECT_NE(w0->handle, 0ULL);
 
         // Advance to Frame 1
         tex.swap();
         EXPECT_EQ(tex.get_valid_history_count(), 1U);
         EXPECT_TRUE(tex.is_history_valid(1));
         EXPECT_FALSE(tex.is_history_valid(2));
-        EXPECT_EQ(tex.get_history_texture(1).handle, w0.handle);
+        const auto hist_f1_1 = tex.get_history_texture(1);
+        ASSERT_TRUE(hist_f1_1.has_value());
+        EXPECT_EQ(hist_f1_1->handle, w0->handle);
 
         const auto w1 = tex.get_write_texture();
-        EXPECT_NE(w1.handle, w0.handle);
+        ASSERT_TRUE(w1.has_value());
+        EXPECT_NE(w1->handle, w0->handle);
 
         // Advance to Frame 2
         tex.swap();
         EXPECT_EQ(tex.get_valid_history_count(), 2U);
         EXPECT_TRUE(tex.is_history_valid(1));
         EXPECT_TRUE(tex.is_history_valid(2));
-        EXPECT_EQ(tex.get_history_texture(1).handle, w1.handle);
-        EXPECT_EQ(tex.get_history_texture(2).handle, w0.handle);
+        const auto hist_f2_1 = tex.get_history_texture(1);
+        const auto hist_f2_2 = tex.get_history_texture(2);
+        ASSERT_TRUE(hist_f2_1.has_value());
+        ASSERT_TRUE(hist_f2_2.has_value());
+        EXPECT_EQ(hist_f2_1->handle, w1->handle);
+        EXPECT_EQ(hist_f2_2->handle, w0->handle);
 
         // Advance to Frame 3: valid count clamps to history_count (2)
         tex.swap();
@@ -513,7 +525,9 @@ namespace tempest::render_graph
             .history_count = 2,
         };
 
-        auto tex = temporal_texture{dev, desc, 1920, 1080};
+        auto tex_res = temporal_texture::create(dev, desc, 1920, 1080);
+        ASSERT_TRUE(tex_res.has_value());
+        auto& tex = **tex_res;
 
         auto ctx = test_context{};
         auto rg = render_graph{ctx.jobs, 1920, 1080};
@@ -555,7 +569,9 @@ namespace tempest::render_graph
 
         EXPECT_TRUE(p1.binding.has_history(1));
         EXPECT_FALSE(p1.binding.has_history(2));
-        EXPECT_TRUE(p1.binding.get_history(1).is_valid());
+        const auto p1_hist1 = p1.binding.get_history(1);
+        ASSERT_TRUE(p1_hist1.has_value());
+        EXPECT_TRUE(p1_hist1->is_valid());
         EXPECT_TRUE(p1.binding.target_write.is_valid());
 
         exec_res = rg.execute_sync(dev);
@@ -575,8 +591,12 @@ namespace tempest::render_graph
 
         EXPECT_TRUE(p2.binding.has_history(1));
         EXPECT_TRUE(p2.binding.has_history(2));
-        EXPECT_TRUE(p2.binding.get_history(1).is_valid());
-        EXPECT_TRUE(p2.binding.get_history(2).is_valid());
+        const auto p2_hist1 = p2.binding.get_history(1);
+        const auto p2_hist2 = p2.binding.get_history(2);
+        ASSERT_TRUE(p2_hist1.has_value());
+        ASSERT_TRUE(p2_hist2.has_value());
+        EXPECT_TRUE(p2_hist1->is_valid());
+        EXPECT_TRUE(p2_hist2->is_valid());
 
         tex.release(dev);
     }
@@ -663,7 +683,9 @@ namespace tempest::render_graph
                 },
             .history_count = 2,
         };
-        auto tex = temporal_texture{dev, desc, 1920, 1080};
+        auto tex_res = temporal_texture::create(dev, desc, 1920, 1080);
+        ASSERT_TRUE(tex_res.has_value());
+        auto& tex = **tex_res;
         tex.swap();
         tex.swap();
         EXPECT_EQ(tex.get_valid_history_count(), 2U);
@@ -698,7 +720,9 @@ namespace tempest::render_graph
                 },
             .history_count = 1, // 2 slots: write and 1 history frame
         };
-        auto depth_tex = temporal_texture{dev, desc, 2048, 2048};
+        auto depth_tex_res = temporal_texture::create(dev, desc, 2048, 2048);
+        ASSERT_TRUE(depth_tex_res.has_value());
+        auto& depth_tex = **depth_tex_res;
         EXPECT_EQ(depth_tex.get_all_textures().size(), 2U);
 
         auto ctx = test_context{};
@@ -753,10 +777,13 @@ namespace tempest::render_graph
                 },
             .history_count = 1,
         };
-        auto tex = temporal_texture{dev, desc, 1024, 1024};
+        auto tex_res = temporal_texture::create(dev, desc, 1024, 1024);
+        ASSERT_TRUE(tex_res.has_value());
+        auto& tex = **tex_res;
 
         const auto write_desc = tex.get_write_sampled_descriptor();
-        EXPECT_NE(write_desc.index, ~0U);
+        ASSERT_TRUE(write_desc.has_value());
+        EXPECT_NE(write_desc->index, ~0U);
 
         auto ctx = test_context{};
         auto rg = render_graph{ctx.jobs, 1024, 1024};
@@ -771,22 +798,29 @@ namespace tempest::render_graph
         rg.add_graphics_pass<sampled_pass_data>(
             "SamplePass",
             [&tex](pass_builder& builder, sampled_pass_data& data) {
+                const auto write_tex = tex.get_write_texture();
+                const auto write_view = tex.get_write_view();
+                const auto write_sampled_desc = tex.get_write_sampled_descriptor();
+                ASSERT_TRUE(write_tex.has_value());
+                ASSERT_TRUE(write_view.has_value());
+                ASSERT_TRUE(write_sampled_desc.has_value());
                 const auto imported =
-                    builder.import_texture(tex.get_write_texture(), tex.get_write_view(), rhi::image_layout::general,
-                                           tex.get_write_sampled_descriptor());
+                    builder.import_texture(*write_tex, *write_view, rhi::image_layout::general, *write_sampled_desc);
                 data.sampled_tex = builder.read(imported, rhi::pipeline_stage::fragment, rhi::resource_access::read,
                                                 rhi::image_layout::general);
                 builder.mark_sink();
             },
             [&recorded_descriptor_idx](const sampled_pass_data& data, pass_execution_context& pass_ctx,
                                        [[maybe_unused]] rhi::command_list& cmd) {
-                recorded_descriptor_idx = pass_ctx.get_texture_descriptor(data.sampled_tex);
+                const auto desc_idx = pass_ctx.get_texture_descriptor(data.sampled_tex);
+                ASSERT_TRUE(desc_idx.has_value());
+                recorded_descriptor_idx = *desc_idx;
             });
 
         // Assert - Descriptor queried from pass_execution_context matches the allocated descriptor
         const auto exec_res = rg.execute_sync(dev);
         EXPECT_TRUE(exec_res.has_value());
-        EXPECT_EQ(recorded_descriptor_idx, write_desc.index);
+        EXPECT_EQ(recorded_descriptor_idx, write_desc->index);
 
         tex.release(dev);
     }
@@ -809,7 +843,9 @@ namespace tempest::render_graph
             .history_count = 1,
         };
 
-        auto color_tex = temporal_texture{dev, color_desc, 800, 600};
+        auto color_tex_res = temporal_texture::create(dev, color_desc, 800, 600);
+        ASSERT_TRUE(color_tex_res.has_value());
+        auto& color_tex = **color_tex_res;
 
         const auto depth_desc = temporal_texture_desc{
             .desc =
@@ -822,7 +858,9 @@ namespace tempest::render_graph
             .history_count = 1,
         };
 
-        auto depth_tex = temporal_texture{dev, depth_desc, 800, 600};
+        auto depth_tex_res = temporal_texture::create(dev, depth_desc, 800, 600);
+        ASSERT_TRUE(depth_tex_res.has_value());
+        auto& depth_tex = **depth_tex_res;
 
         auto ctx = test_context{};
         auto rg = render_graph{ctx.jobs, 800, 600};
@@ -868,8 +906,12 @@ namespace tempest::render_graph
         ASSERT_TRUE(compile_res.has_value());
         EXPECT_EQ(compile_res.value().sorted_pass_indices.size(), 2U);
 
-        const auto pass0_name = rg.get_compiler().get_pass(compile_res.value().sorted_pass_indices[0]).name;
-        const auto pass1_name = rg.get_compiler().get_pass(compile_res.value().sorted_pass_indices[1]).name;
+        const auto pass0_res = rg.get_compiler().get_pass(compile_res.value().sorted_pass_indices[0]);
+        const auto pass1_res = rg.get_compiler().get_pass(compile_res.value().sorted_pass_indices[1]);
+        ASSERT_TRUE(pass0_res.has_value());
+        ASSERT_TRUE(pass1_res.has_value());
+        const auto pass0_name = pass0_res->name;
+        const auto pass1_name = pass1_res->name;
         EXPECT_EQ(pass0_name, "TemporalColorProducer");
         EXPECT_EQ(pass1_name, "TemporalDepthProducer");
 
@@ -896,7 +938,9 @@ namespace tempest::render_graph
             .history_count = 2,
         };
 
-        auto tex = temporal_texture{dev, desc, 1920, 1080};
+        auto tex_res = temporal_texture::create(dev, desc, 1920, 1080);
+        ASSERT_TRUE(tex_res.has_value());
+        auto& tex = **tex_res;
         EXPECT_TRUE(tex.is_allocated());
         EXPECT_EQ(tex.get_all_textures().size(), 3U);
         EXPECT_EQ(tex.get_all_views().size(), 3U);
@@ -956,26 +1000,40 @@ namespace tempest::render_graph
             .history_count = 1,
         };
 
-        auto tex = temporal_texture{dev, desc, 1280, 720, 3};
+        auto tex_res = temporal_texture::create(dev, desc, 1280, 720, 3);
+        ASSERT_TRUE(tex_res.has_value());
+        auto& tex = **tex_res;
 
         // Assert: 3 slots allocated, distinct full-chain vs mip-0 attachment view, and per-mip descriptors
         EXPECT_TRUE(tex.is_allocated());
         EXPECT_EQ(tex.get_all_textures().size(), 3U);
         EXPECT_EQ(tex.get_mip_count(), 4U);
-        EXPECT_NE(tex.get_write_view().handle, 0U);
-        EXPECT_NE(tex.get_write_attachment_view().handle, 0U);
-        EXPECT_NE(tex.get_write_view().handle, tex.get_write_attachment_view().handle);
-        EXPECT_EQ(tex.get_write_attachment_view().handle, tex.get_write_mip_view(0).handle);
+        const auto write_view = tex.get_write_view();
+        const auto write_attachment_view = tex.get_write_attachment_view();
+        const auto write_mip0_view = tex.get_write_mip_view(0);
+        ASSERT_TRUE(write_view.has_value());
+        ASSERT_TRUE(write_attachment_view.has_value());
+        ASSERT_TRUE(write_mip0_view.has_value());
+        EXPECT_NE(write_view->handle, 0U);
+        EXPECT_NE(write_attachment_view->handle, 0U);
+        EXPECT_NE(write_view->handle, write_attachment_view->handle);
+        EXPECT_EQ(write_attachment_view->handle, write_mip0_view->handle);
 
         for (uint32_t mip = 0; mip < 4; ++mip)
         {
-            EXPECT_NE(tex.get_write_mip_view(mip).handle, 0U);
-            EXPECT_NE(tex.get_write_mip_sampled_descriptor(mip).index, ~0U);
-            EXPECT_NE(tex.get_write_mip_storage_descriptor(mip).index, ~0U);
+            const auto mip_view = tex.get_write_mip_view(mip);
+            const auto mip_sampled_desc = tex.get_write_mip_sampled_descriptor(mip);
+            const auto mip_storage_desc = tex.get_write_mip_storage_descriptor(mip);
+            ASSERT_TRUE(mip_view.has_value());
+            ASSERT_TRUE(mip_sampled_desc.has_value());
+            ASSERT_TRUE(mip_storage_desc.has_value());
+            EXPECT_NE(mip_view->handle, 0U);
+            EXPECT_NE(mip_sampled_desc->index, ~0U);
+            EXPECT_NE(mip_storage_desc->index, ~0U);
         }
-        EXPECT_EQ(tex.get_write_mip_view(4).handle, 0U);
-        EXPECT_EQ(tex.get_write_mip_sampled_descriptor(4).index, ~0U);
-        EXPECT_EQ(tex.get_write_mip_storage_descriptor(4).index, ~0U);
+        EXPECT_FALSE(tex.get_write_mip_view(4).has_value());
+        EXPECT_FALSE(tex.get_write_mip_sampled_descriptor(4).has_value());
+        EXPECT_FALSE(tex.get_write_mip_storage_descriptor(4).has_value());
 
         // Act: Resize returns old resources without destroying them synchronously
         auto retired = tex.on_resize(dev, 1920, 1080);

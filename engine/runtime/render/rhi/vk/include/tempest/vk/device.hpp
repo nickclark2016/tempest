@@ -103,7 +103,7 @@ namespace tempest::rhi::vk
             -> expected<raw_surface_handle, raw_surface_creation_error> override;
         [[nodiscard]] auto get_surface_capabilities(raw_surface_handle surface) -> surface_capabilities override;
         [[nodiscard]] auto create_render_surface(const render_surface_desc& desc)
-            -> unique_ptr<rhi::render_surface> override;
+            -> expected<unique_ptr<rhi::render_surface>, swapchain_error> override;
         auto destroy_render_surface(unique_ptr<rhi::render_surface> surface) -> void override;
         auto destroy_raw_surface(raw_surface_handle surface) -> void override;
 
@@ -116,19 +116,23 @@ namespace tempest::rhi::vk
         [[nodiscard]] auto get_async_compute_execution_port() -> rhi::execution_port& override;
         [[nodiscard]] auto get_async_transfer_execution_port() -> rhi::execution_port& override;
 
-        [[nodiscard]] auto create_buffer(const buffer_desc& desc) -> buffer_handle override;
-        [[nodiscard]] auto create_texture(const texture_desc& desc) -> texture_handle override;
+        [[nodiscard]] auto create_buffer(const buffer_desc& desc)
+            -> expected<buffer_handle, resource_creation_error> override;
+        [[nodiscard]] auto create_texture(const texture_desc& desc)
+            -> expected<texture_handle, resource_creation_error> override;
         [[nodiscard]] auto create_texture_view(texture_handle texture, const texture_view_desc& desc)
-            -> texture_view_handle override;
-        [[nodiscard]] auto create_sampler(const sampler_desc& desc) -> sampler_handle override;
+            -> expected<texture_view_handle, resource_creation_error> override;
+        [[nodiscard]] auto create_sampler(const sampler_desc& desc)
+            -> expected<sampler_handle, resource_creation_error> override;
         [[nodiscard]] auto create_graphics_pipeline(const graphics_pipeline_desc& desc)
-            -> graphics_pipeline_handle override;
+            -> expected<graphics_pipeline_handle, pipeline_creation_error> override;
         [[nodiscard]] auto create_compute_pipeline(const compute_pipeline_desc& desc)
-            -> compute_pipeline_handle override;
-        [[nodiscard]] auto create_event() -> event_handle override;
-        [[nodiscard]] auto create_timeline_semaphore() -> semaphore_handle override;
-        [[nodiscard]] auto create_binary_semaphore() -> semaphore_handle override;
-        [[nodiscard]] auto create_query_pool(const query_pool_desc& desc) -> query_pool_handle override;
+            -> expected<compute_pipeline_handle, pipeline_creation_error> override;
+        [[nodiscard]] auto create_event() -> expected<event_handle, resource_creation_error> override;
+        [[nodiscard]] auto create_timeline_semaphore() -> expected<semaphore_handle, resource_creation_error> override;
+        [[nodiscard]] auto create_binary_semaphore() -> expected<semaphore_handle, resource_creation_error> override;
+        [[nodiscard]] auto create_query_pool(const query_pool_desc& desc)
+            -> expected<query_pool_handle, query_error> override;
 
         auto destroy_buffer(buffer_handle buffer) -> void override;
         auto destroy_texture(texture_handle texture) -> void override;
@@ -141,12 +145,14 @@ namespace tempest::rhi::vk
         auto destroy_query_pool(query_pool_handle pool) -> void override;
 
         [[nodiscard]] auto get_query_pool_results(query_pool_handle pool, uint32_t first_query, uint32_t query_count,
-                                                  span<uint64_t> results, bool wait = false) -> bool override;
+                                                  span<uint64_t> results, bool wait = false)
+            -> expected<void, query_error> override;
         [[nodiscard]] auto get_timestamp_period_ns() const noexcept -> float override;
         [[nodiscard]] auto get_calibrated_gpu_timestamp_offset_ns() const noexcept -> uint64_t override;
         [[nodiscard]] auto convert_gpu_timestamp_to_cpu_ns(uint64_t gpu_ticks) const noexcept -> uint64_t override;
 
-        [[nodiscard]] auto allocate_descriptor(descriptor_type type) -> descriptor_handle override;
+        [[nodiscard]] auto allocate_descriptor(descriptor_type type)
+            -> expected<descriptor_handle, descriptor_allocation_error> override;
         auto free_descriptor(descriptor_type type, descriptor_handle descriptor) -> void override;
         auto write_sampler_descriptor(descriptor_handle slot, sampler_handle sampler) -> void override;
         auto write_sampled_image_descriptor(descriptor_handle slot, texture_view_handle view,

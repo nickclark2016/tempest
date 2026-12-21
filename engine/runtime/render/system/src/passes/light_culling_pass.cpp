@@ -1,6 +1,7 @@
 #include <tempest/render_system/passes/light_culling_pass.hpp>
 
 #include <tempest/algorithm.hpp>
+#include <tempest/assert.hpp>
 
 namespace tempest::render_system
 {
@@ -9,7 +10,7 @@ namespace tempest::render_system
                                 const cluster_grid_create_info& create_info, uint32_t light_count,
                                 optional<render_graph::rg_buffer_id> light_bitmask_buf,
                                 enum_mask<rhi::pipeline_statistic_flags> pipeline_stats)
-        -> const light_culling_pass_data&
+        -> expected<const light_culling_pass_data&, pass_setup_error>
     {
         const auto cx = create_info.workgroup_count_tile_size_px.x;
         const auto cy = create_info.workgroup_count_tile_size_px.y;
@@ -34,18 +35,32 @@ namespace tempest::render_system
         }
 
         auto pipe_h = shaders.find_compute_pipeline("cull_lights_pipeline");
-        if (!pipe_h.has_value())
+        if (!pipe_h.has_value()) [[unlikely]]
         {
-            auto cs = shaders.register_shader_module("cull_lights.comp.spv", rhi::shader_stage::compute, "CSMain");
-            auto tmpl = compute_pipeline_template{
-                .shader_module = cs,
+            if (pipe_h.error() != shader_error::not_found)
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
+
+            const auto cs_res =
+                shaders.register_shader_module("cull_lights.comp.spv", rhi::shader_stage::compute, "CSMain");
+            if (!cs_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+            const auto tmpl = compute_pipeline_template{
+                .shader_module = *cs_res,
             };
             pipe_h = shaders.register_compute_pipeline("cull_lights_pipeline", tmpl);
+            if (!pipe_h.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
         }
 
         const auto pipe = *pipe_h;
 
-        return graph.add_compute_pass<light_culling_pass_data>(
+        const auto& pass_data = graph.add_compute_pass<light_culling_pass_data>(
             "LightCullingPass",
             [cluster_bounds_buf, lights_buf, bitmask_buf, &pool, create_info, light_count, words_per_cluster,
              total_clusters, pipeline_stats](render_graph::pass_builder& builder, light_culling_pass_data& data) {
@@ -69,17 +84,13 @@ namespace tempest::render_system
             },
             [&shaders, pipe, &pool](const light_culling_pass_data& data, render_graph::pass_execution_context& ctx,
                                     rhi::command_list& pass_cmd) {
-                auto rhi_pipe = shaders.get_rhi_pipeline(pipe);
-                if (rhi_pipe.handle == 0)
-                {
-                    return;
-                }
+                const auto rhi_pipe = tempest::unwrap(shaders.get_rhi_pipeline(pipe));
 
                 pass_cmd.bind_pipeline(rhi_pipe);
 
-                const auto cluster_buf = ctx.get_buffer(data.cluster_bounds_buffer);
-                const auto lights_buf = ctx.get_buffer(data.lights_buffer);
-                const auto bitmask_buf = ctx.get_buffer(data.light_bitmask_buffer);
+                const auto cluster_buf = tempest::unwrap(ctx.get_buffer(data.cluster_bounds_buffer));
+                const auto lights_buf = tempest::unwrap(ctx.get_buffer(data.lights_buffer));
+                const auto bitmask_buf = tempest::unwrap(ctx.get_buffer(data.light_bitmask_buffer));
 
                 const auto constants = light_culling_push_constants{
                     .scene_constants_address = pool.get_scene_constants_address(),
@@ -99,5 +110,7 @@ namespace tempest::render_system
                 const auto workgroup_count = (data.total_clusters + 63U) / 64U;
                 pass_cmd.dispatch(workgroup_count, 1, 1);
             });
+
+        return pass_data;
     }
 } // namespace tempest::render_system

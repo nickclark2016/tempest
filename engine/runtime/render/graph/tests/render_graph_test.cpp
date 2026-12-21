@@ -118,8 +118,9 @@ namespace tempest::render_graph
 
         // Verify dynamic sizing resolution
         const auto resolved = rg.resolve_texture_size(gbuffer.albedo);
-        EXPECT_EQ(resolved.width, 1920U);
-        EXPECT_EQ(resolved.height, 1080U);
+        ASSERT_TRUE(resolved.has_value());
+        EXPECT_EQ(resolved->width, 1920U);
+        EXPECT_EQ(resolved->height, 1080U);
     }
 
     TEST(render_graph_test, passthrough_and_fallback_builder)
@@ -256,12 +257,15 @@ namespace tempest::render_graph
         auto half_eval = rg.resolve_texture_size(half_res);
         auto fixed_eval = rg.resolve_texture_size(fixed_res);
 
-        EXPECT_EQ(full_eval.width, 1280U);
-        EXPECT_EQ(full_eval.height, 720U);
-        EXPECT_EQ(half_eval.width, 640U);
-        EXPECT_EQ(half_eval.height, 360U);
-        EXPECT_EQ(fixed_eval.width, 256U);
-        EXPECT_EQ(fixed_eval.height, 256U);
+        ASSERT_TRUE(full_eval.has_value());
+        ASSERT_TRUE(half_eval.has_value());
+        ASSERT_TRUE(fixed_eval.has_value());
+        EXPECT_EQ(full_eval->width, 1280U);
+        EXPECT_EQ(full_eval->height, 720U);
+        EXPECT_EQ(half_eval->width, 640U);
+        EXPECT_EQ(half_eval->height, 360U);
+        EXPECT_EQ(fixed_eval->width, 256U);
+        EXPECT_EQ(fixed_eval->height, 256U);
 
         // Dynamically resize surface to 4K (3840x2160)
         rg.set_surface_size(3840, 2160);
@@ -270,11 +274,14 @@ namespace tempest::render_graph
         half_eval = rg.resolve_texture_size(half_res);
         fixed_eval = rg.resolve_texture_size(fixed_res);
 
-        EXPECT_EQ(full_eval.width, 3840U);
-        EXPECT_EQ(full_eval.height, 2160U);
-        EXPECT_EQ(half_eval.width, 1920U);
-        EXPECT_EQ(half_eval.height, 1080U);
-        EXPECT_EQ(fixed_eval.width, 256U);
-        EXPECT_EQ(fixed_eval.height, 256U);
+        ASSERT_TRUE(full_eval.has_value());
+        ASSERT_TRUE(half_eval.has_value());
+        ASSERT_TRUE(fixed_eval.has_value());
+        EXPECT_EQ(full_eval->width, 3840U);
+        EXPECT_EQ(full_eval->height, 2160U);
+        EXPECT_EQ(half_eval->width, 1920U);
+        EXPECT_EQ(half_eval->height, 1080U);
+        EXPECT_EQ(fixed_eval->width, 256U);
+        EXPECT_EQ(fixed_eval->height, 256U);
     }
 } // namespace tempest::render_graph

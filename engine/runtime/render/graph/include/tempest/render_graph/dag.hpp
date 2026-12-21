@@ -155,8 +155,13 @@ namespace tempest::render_graph
             return _passes;
         }
 
-        [[nodiscard]] auto get_pass(uint32_t index) const noexcept -> const pass_node&
+        [[nodiscard]] auto get_pass(uint32_t index) const noexcept
+            -> expected<const pass_node&, resource_lookup_error>
         {
+            if (index >= _passes.size())
+            {
+                return unexpected(resource_lookup_error::out_of_bounds);
+            }
             return _passes[index];
         }
 

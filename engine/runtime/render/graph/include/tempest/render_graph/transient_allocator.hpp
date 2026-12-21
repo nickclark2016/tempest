@@ -119,8 +119,10 @@ namespace tempest::render_graph
         /// \brief Release only surface-relative textures when the display/swapchain surface resizes.
         void on_surface_resize(rhi::device& dev);
 
-        [[nodiscard]] auto get_texture(uint32_t texture_id) const noexcept -> const physical_texture_allocation*;
-        [[nodiscard]] auto get_buffer(uint32_t buffer_id) const noexcept -> const physical_buffer_allocation*;
+        [[nodiscard]] auto get_texture(uint32_t texture_id) const noexcept
+            -> expected<const physical_texture_allocation&, resource_lookup_error>;
+        [[nodiscard]] auto get_buffer(uint32_t buffer_id) const noexcept
+            -> expected<const physical_buffer_allocation&, resource_lookup_error>;
 
         void set_pool_config(const transient_pool_config& cfg) noexcept
         {

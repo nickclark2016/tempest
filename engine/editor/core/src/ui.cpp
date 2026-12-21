@@ -480,7 +480,12 @@ namespace tempest::editor
             .usage = rhi::texture_usage::sampled | rhi::texture_usage::transfer_dst,
             .name = "ImGui Font Texture",
         };
-        font_texture = dev->create_texture(tex_desc);
+        auto font_tex_res = dev->create_texture(tex_desc);
+        if (!font_tex_res.has_value())
+        {
+            return;
+        }
+        font_texture = *font_tex_res;
 
         auto upload_desc = rhi::buffer_desc{
             .size = upload_size,
@@ -488,7 +493,14 @@ namespace tempest::editor
             .usage = rhi::buffer_usage::transfer_src,
             .name = "ImGui Font Upload Buffer",
         };
-        auto upload_buf = dev->create_buffer(upload_desc);
+        auto upload_buf_res = dev->create_buffer(upload_desc);
+        if (!upload_buf_res.has_value())
+        {
+            dev->destroy_texture(font_texture);
+            font_texture = {};
+            return;
+        }
+        const auto upload_buf = *upload_buf_res;
         tempest::memcpy(upload_buf.cpu_address, pixels, upload_size);
 
         auto& graphics_port = dev->get_graphics_execution_port();
@@ -549,7 +561,15 @@ namespace tempest::editor
 
         cmd.end();
 
-        auto timeline_sem = dev->create_timeline_semaphore();
+        auto timeline_sem_res = dev->create_timeline_semaphore();
+        if (!timeline_sem_res.has_value())
+        {
+            dev->destroy_buffer(upload_buf);
+            dev->destroy_texture(font_texture);
+            font_texture = {};
+            return;
+        }
+        const auto timeline_sem = *timeline_sem_res;
         auto signal_point = rhi::device_sync_point{
             .semaphore = timeline_sem,
             .value = 1,
@@ -567,8 +587,18 @@ namespace tempest::editor
         dev->destroy_semaphore(timeline_sem);
         dev->destroy_buffer(upload_buf);
 
-        font_view = dev->create_texture_view(font_texture, rhi::texture_view_desc{});
-        font_descriptor = dev->allocate_descriptor(rhi::descriptor_type::sampled_image);
+        auto font_view_res = dev->create_texture_view(font_texture, rhi::texture_view_desc{});
+        if (!font_view_res.has_value())
+        {
+            return;
+        }
+        font_view = *font_view_res;
+        auto font_descriptor_res = dev->allocate_descriptor(rhi::descriptor_type::sampled_image);
+        if (!font_descriptor_res.has_value())
+        {
+            return;
+        }
+        font_descriptor = *font_descriptor_res;
         dev->write_sampled_image_descriptor(font_descriptor, font_view, rhi::image_layout::general);
 
         io.Fonts->SetTexID(static_cast<ImTextureID>(static_cast<uintptr_t>(font_descriptor.index)));
@@ -591,9 +621,17 @@ namespace tempest::editor
             .address_w = rhi::address_mode::clamp_to_edge,
             .name = "ImGui Linear Sampler",
         };
-        linear_sampler = dev->create_sampler(samp_desc);
-        linear_sampler_descriptor = dev->allocate_descriptor(rhi::descriptor_type::sampler);
-        dev->write_sampler_descriptor(linear_sampler_descriptor, linear_sampler);
+        auto sampler_res = dev->create_sampler(samp_desc);
+        if (sampler_res.has_value())
+        {
+            linear_sampler = *sampler_res;
+            auto sampler_desc_res = dev->allocate_descriptor(rhi::descriptor_type::sampler);
+            if (sampler_desc_res.has_value())
+            {
+                linear_sampler_descriptor = *sampler_desc_res;
+                dev->write_sampler_descriptor(linear_sampler_descriptor, linear_sampler);
+            }
+        }
 
         // Load Slang-compiled shaders
         auto vs_bytes = (asset_db != nullptr) ? load_shader_bytecode(*asset_db, "imgui.vert.spv") : vector<byte>{};
@@ -644,7 +682,11 @@ namespace tempest::editor
                 .name = "ImGui Graphics Pipeline",
             };
 
-            pipeline = dev->create_graphics_pipeline(pipe_desc);
+            auto pipeline_res = dev->create_graphics_pipeline(pipe_desc);
+            if (pipeline_res.has_value())
+            {
+                pipeline = *pipeline_res;
+            }
         }
 
         // Initialize font texture
@@ -799,16 +841,24 @@ namespace tempest::editor
             {
                 _impl->dev->wait_idle();
                 _impl->dev->destroy_buffer(fb.vertex_buffer);
+                fb.vertex_buffer = {};
+                fb.vertex_count = 0;
             }
-            fb.vertex_count = required_vtx_count + 1024;
+            const auto new_vertex_count = required_vtx_count + 1024;
             auto vtx_desc = rhi::buffer_desc{
-                .size = fb.vertex_count * sizeof(ImDrawVert),
+                .size = new_vertex_count * sizeof(ImDrawVert),
                 .memory_usage = rhi::memory_usage::upload,
                 .usage = rhi::buffer_usage::vertex_buffer | rhi::buffer_usage::storage_buffer |
                          rhi::buffer_usage::device_address,
                 .name = "ImGui Vertex Buffer",
             };
-            fb.vertex_buffer = _impl->dev->create_buffer(vtx_desc);
+            auto vtx_buf_res = _impl->dev->create_buffer(vtx_desc);
+            if (!vtx_buf_res.has_value())
+            {
+                return;
+            }
+            fb.vertex_buffer = *vtx_buf_res;
+            fb.vertex_count = new_vertex_count;
         }
 
         if (fb.index_count < required_idx_count || fb.index_buffer.handle == 0)
@@ -817,16 +867,24 @@ namespace tempest::editor
             {
                 _impl->dev->wait_idle();
                 _impl->dev->destroy_buffer(fb.index_buffer);
+                fb.index_buffer = {};
+                fb.index_count = 0;
             }
-            fb.index_count = required_idx_count + 2048;
+            const auto new_index_count = required_idx_count + 2048;
             auto idx_desc = rhi::buffer_desc{
-                .size = fb.index_count * sizeof(ImDrawIdx),
+                .size = new_index_count * sizeof(ImDrawIdx),
                 .memory_usage = rhi::memory_usage::upload,
                 .usage = rhi::buffer_usage::index_buffer | rhi::buffer_usage::storage_buffer |
                          rhi::buffer_usage::device_address,
                 .name = "ImGui Index Buffer",
             };
-            fb.index_buffer = _impl->dev->create_buffer(idx_desc);
+            auto idx_buf_res = _impl->dev->create_buffer(idx_desc);
+            if (!idx_buf_res.has_value())
+            {
+                return;
+            }
+            fb.index_buffer = *idx_buf_res;
+            fb.index_count = new_index_count;
         }
 
         auto* vtx_dst = static_cast<ImDrawVert*>(fb.vertex_buffer.cpu_address);

@@ -2,7 +2,10 @@
 #define tempest_render_system_pbr_opaque_pass_hpp
 
 #include <tempest/api.hpp>
+#include <tempest/checked.hpp>
+#include <tempest/expected.hpp>
 #include <tempest/render_graph/render_graph.hpp>
+#include <tempest/render_system/passes/pass_error.hpp>
 #include <tempest/render_system/resource_pool.hpp>
 #include <tempest/render_system/shader_manager.hpp>
 
@@ -41,7 +44,7 @@ namespace tempest::render_system
         rhi::data_format color_format = rhi::data_format::rgba16_float,
         rhi::data_format depth_format = rhi::data_format::depth32_float,
         enum_mask<rhi::pipeline_statistic_flags> pipeline_stats = rhi::pipeline_statistic_flags::none)
-        -> const pbr_opaque_pass_data&;
+        -> expected<const pbr_opaque_pass_data&, pass_setup_error>;
 } // namespace tempest::render_system
 
 #endif // tempest_render_system_pbr_opaque_pass_hpp

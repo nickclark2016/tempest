@@ -1,6 +1,7 @@
 #include <tempest/render_system/passes/depth_prepass.hpp>
 
 #include <tempest/array.hpp>
+#include <tempest/assert.hpp>
 #include <tempest/format.hpp>
 
 namespace tempest::render_system
@@ -9,17 +10,28 @@ namespace tempest::render_system
                            render_graph::rg_texture_id depth_tex, uint32_t opaque_draw_count,
                            uint32_t opaque_draw_offset, uint32_t alpha_masked_draw_count,
                            uint32_t alpha_masked_draw_offset, rhi::data_format depth_format,
-                           enum_mask<rhi::pipeline_statistic_flags> pipeline_stats) -> const depth_prepass_data&
+                           enum_mask<rhi::pipeline_statistic_flags> pipeline_stats)
+        -> expected<const depth_prepass_data&, pass_setup_error>
     {
         const auto opaque_key = tempest::format("zprepass_opaque_pipeline_d{}", static_cast<uint32_t>(depth_format));
         const auto opaque_key_view = string_view{opaque_key.data(), opaque_key.size()};
         auto opaque_pipe_h = shaders.find_graphics_pipeline(opaque_key_view);
-        if (!opaque_pipe_h.has_value())
+        if (!opaque_pipe_h.has_value()) [[unlikely]]
         {
-            auto vert_shader = shaders.register_shader_module("zprepass_opaque.vert.spv", rhi::shader_stage::vertex, "VSMain");
-            auto stages = array{vert_shader};
+            if (opaque_pipe_h.error() != shader_error::not_found)
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
 
-            auto tmpl = graphics_pipeline_template{
+            const auto vert_shader_res =
+                shaders.register_shader_module("zprepass_opaque.vert.spv", rhi::shader_stage::vertex, "VSMain");
+            if (!vert_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+            const auto stages = array{*vert_shader_res};
+
+            const auto tmpl = graphics_pipeline_template{
                 .shader_modules = span<const shader_module_handle>{stages.data(), stages.size()},
                 .color_attachment_formats = {},
                 .depth_stencil_attachment_format = depth_format,
@@ -38,18 +50,37 @@ namespace tempest::render_system
                     },
             };
             opaque_pipe_h = shaders.register_graphics_pipeline(opaque_key_view, tmpl);
+            if (!opaque_pipe_h.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
         }
 
         const auto masked_key = tempest::format("zprepass_masked_pipeline_d{}", static_cast<uint32_t>(depth_format));
         const auto masked_key_view = string_view{masked_key.data(), masked_key.size()};
         auto masked_pipe_h = shaders.find_graphics_pipeline(masked_key_view);
-        if (!masked_pipe_h.has_value())
+        if (!masked_pipe_h.has_value()) [[unlikely]]
         {
-            auto vert_shader = shaders.register_shader_module("zprepass_masked.vert.spv", rhi::shader_stage::vertex, "VSMain");
-            auto frag_shader = shaders.register_shader_module("zprepass_masked.frag.spv", rhi::shader_stage::fragment, "FSMain");
-            auto stages = array{vert_shader, frag_shader};
+            if (masked_pipe_h.error() != shader_error::not_found)
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
 
-            auto tmpl = graphics_pipeline_template{
+            const auto vert_shader_res =
+                shaders.register_shader_module("zprepass_masked.vert.spv", rhi::shader_stage::vertex, "VSMain");
+            if (!vert_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+            const auto frag_shader_res =
+                shaders.register_shader_module("zprepass_masked.frag.spv", rhi::shader_stage::fragment, "FSMain");
+            if (!frag_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+            const auto stages = array{*vert_shader_res, *frag_shader_res};
+
+            const auto tmpl = graphics_pipeline_template{
                 .shader_modules = span<const shader_module_handle>{stages.data(), stages.size()},
                 .color_attachment_formats = {},
                 .depth_stencil_attachment_format = depth_format,
@@ -68,12 +99,16 @@ namespace tempest::render_system
                     },
             };
             masked_pipe_h = shaders.register_graphics_pipeline(masked_key_view, tmpl);
+            if (!masked_pipe_h.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
         }
 
         const auto opaque_pipe = *opaque_pipe_h;
         const auto masked_pipe = *masked_pipe_h;
 
-        return graph.add_graphics_pass<depth_prepass_data>(
+        const auto& pass_data = graph.add_graphics_pass<depth_prepass_data>(
             "DepthPrepass",
             [&pool, depth_tex, opaque_draw_count, opaque_draw_offset, alpha_masked_draw_count,
              alpha_masked_draw_offset, pipeline_stats](render_graph::pass_builder& builder,
@@ -119,8 +154,8 @@ namespace tempest::render_system
                     return;
                 }
 
-                auto rhi_opaque_pipe = shaders.get_rhi_pipeline(opaque_pipe);
-                auto rhi_masked_pipe = shaders.get_rhi_pipeline(masked_pipe);
+                const auto rhi_opaque_pipe = tempest::unwrap(shaders.get_rhi_pipeline(opaque_pipe));
+                const auto rhi_masked_pipe = tempest::unwrap(shaders.get_rhi_pipeline(masked_pipe));
 
                 pass_cmd.bind_index_buffer(pool.get_vertex_buffer(), rhi::index_type::uint32, 0);
 
@@ -131,7 +166,7 @@ namespace tempest::render_system
                     .linear_sampler_index = static_cast<int32_t>(pool.get_linear_sampler_descriptor().index),
                 };
 
-                if (data.opaque_draw_count > 0 && rhi_opaque_pipe.handle != 0)
+                if (data.opaque_draw_count > 0)
                 {
                     pass_cmd.bind_pipeline(rhi_opaque_pipe);
                     pass_cmd.push_constants(
@@ -145,7 +180,7 @@ namespace tempest::render_system
                                                    sizeof(indexed_indirect_command));
                 }
 
-                if (data.alpha_masked_draw_count > 0 && rhi_masked_pipe.handle != 0)
+                if (data.alpha_masked_draw_count > 0)
                 {
                     pass_cmd.bind_pipeline(rhi_masked_pipe);
                     pass_cmd.push_constants(
@@ -159,5 +194,7 @@ namespace tempest::render_system
                                                    data.alpha_masked_draw_count, sizeof(indexed_indirect_command));
                 }
             });
+
+        return pass_data;
     }
 } // namespace tempest::render_system

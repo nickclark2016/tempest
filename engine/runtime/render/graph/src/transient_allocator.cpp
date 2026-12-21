@@ -206,14 +206,14 @@ namespace tempest::render_graph
             else
             {
                 const auto mip_count = tempest::max(req_desc.mip_levels, 1U);
-                const auto h = dev.create_texture(req_desc);
-                const auto v = dev.create_texture_view(h, rhi::texture_view_desc{
-                                                              .override_format = nullopt,
-                                                              .base_mip_level = 0,
-                                                              .mip_level_count = mip_count,
-                                                              .base_array_layer = 0,
-                                                              .array_layer_count = req_desc.array_layers,
-                                                          });
+                const auto h = tempest::unwrap(dev.create_texture(req_desc));
+                const auto v = tempest::unwrap(dev.create_texture_view(h, rhi::texture_view_desc{
+                                                                              .override_format = nullopt,
+                                                                              .base_mip_level = 0,
+                                                                              .mip_level_count = mip_count,
+                                                                              .base_array_layer = 0,
+                                                                              .array_layer_count = req_desc.array_layers,
+                                                                          }));
 
                 const auto allocate_sampled = static_cast<bool>(req_desc.usage & rhi::texture_usage::sampled);
                 const auto allocate_storage = static_cast<bool>(req_desc.usage & rhi::texture_usage::storage);
@@ -224,16 +224,16 @@ namespace tempest::render_graph
                 {
                     if (rhi::is_depth_stencil_format(req_desc.format))
                     {
-                        sampled_view = dev.create_texture_view(h, rhi::texture_view_desc{
-                                                                      .override_format = nullopt,
-                                                                      .base_mip_level = 0,
-                                                                      .mip_level_count = mip_count,
-                                                                      .base_array_layer = 0,
-                                                                      .array_layer_count = req_desc.array_layers,
-                                                                      .aspect = rhi::texture_aspect::depth,
-                                                                  });
+                        sampled_view = tempest::unwrap(dev.create_texture_view(h, rhi::texture_view_desc{
+                                                                                      .override_format = nullopt,
+                                                                                      .base_mip_level = 0,
+                                                                                      .mip_level_count = mip_count,
+                                                                                      .base_array_layer = 0,
+                                                                                      .array_layer_count = req_desc.array_layers,
+                                                                                      .aspect = rhi::texture_aspect::depth,
+                                                                                  }));
                     }
-                    sampled_desc = dev.allocate_descriptor(rhi::descriptor_type::sampled_image);
+                    sampled_desc = tempest::unwrap(dev.allocate_descriptor(rhi::descriptor_type::sampled_image));
                     dev.write_sampled_image_descriptor(sampled_desc, sampled_view, rhi::image_layout::general);
                 }
 
@@ -246,18 +246,19 @@ namespace tempest::render_graph
                     auto target_mip_view = v;
                     if (mip_count > 1)
                     {
-                        target_mip_view = dev.create_texture_view(h, rhi::texture_view_desc{
-                                                                         .override_format = nullopt,
-                                                                         .base_mip_level = mip,
-                                                                         .mip_level_count = 1,
-                                                                         .base_array_layer = 0,
-                                                                         .array_layer_count = req_desc.array_layers,
-                                                                     });
+                        target_mip_view = tempest::unwrap(dev.create_texture_view(h, rhi::texture_view_desc{
+                                                                                         .override_format = nullopt,
+                                                                                         .base_mip_level = mip,
+                                                                                         .mip_level_count = 1,
+                                                                                         .base_array_layer = 0,
+                                                                                         .array_layer_count = req_desc.array_layers,
+                                                                                     }));
                         mip_views.push_back(target_mip_view);
 
                         if (allocate_sampled)
                         {
-                            const auto mip_sampled_desc = dev.allocate_descriptor(rhi::descriptor_type::sampled_image);
+                            const auto mip_sampled_desc =
+                                tempest::unwrap(dev.allocate_descriptor(rhi::descriptor_type::sampled_image));
                             dev.write_sampled_image_descriptor(mip_sampled_desc, target_mip_view,
                                                                rhi::image_layout::general);
                             mip_sampled_descriptors.push_back(mip_sampled_desc);
@@ -266,7 +267,8 @@ namespace tempest::render_graph
 
                     if (allocate_storage)
                     {
-                        const auto mip_storage_desc = dev.allocate_descriptor(rhi::descriptor_type::storage_image);
+                        const auto mip_storage_desc =
+                            tempest::unwrap(dev.allocate_descriptor(rhi::descriptor_type::storage_image));
                         dev.write_storage_image_descriptor(mip_storage_desc, target_mip_view,
                                                            rhi::image_layout::general);
                         mip_storage_descriptors.push_back(mip_storage_desc);
@@ -402,7 +404,7 @@ namespace tempest::render_graph
             }
             else
             {
-                const auto h = dev.create_buffer(req_desc);
+                const auto h = tempest::unwrap(dev.create_buffer(req_desc));
 
                 _buffer_pool.push_back(pooled_buffer{
                     .handle = h,
@@ -575,23 +577,25 @@ namespace tempest::render_graph
         _texture_pool = tempest::move(remaining_textures);
     }
 
-    auto transient_allocator::get_texture(uint32_t texture_id) const noexcept -> const physical_texture_allocation*
+    auto transient_allocator::get_texture(uint32_t texture_id) const noexcept
+        -> expected<const physical_texture_allocation&, resource_lookup_error>
     {
         const auto it = _active_textures.find(texture_id);
         if (it != _active_textures.end())
         {
-            return &it->second;
+            return it->second;
         }
-        return nullptr;
+        return unexpected(resource_lookup_error::not_found);
     }
 
-    auto transient_allocator::get_buffer(uint32_t buffer_id) const noexcept -> const physical_buffer_allocation*
+    auto transient_allocator::get_buffer(uint32_t buffer_id) const noexcept
+        -> expected<const physical_buffer_allocation&, resource_lookup_error>
     {
         const auto it = _active_buffers.find(buffer_id);
         if (it != _active_buffers.end())
         {
-            return &it->second;
+            return it->second;
         }
-        return nullptr;
+        return unexpected(resource_lookup_error::not_found);
     }
 } // namespace tempest::render_graph

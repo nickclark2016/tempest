@@ -1,4 +1,5 @@
 #include <tempest/algorithm.hpp>
+#include <tempest/assert.hpp>
 #include <tempest/math.hpp>
 #include <tempest/render_graph/types.hpp>
 #include <tempest/render_system/passes/linear_depth_pass.hpp>
@@ -31,23 +32,36 @@ namespace tempest::render_system
     auto add_linear_depth_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
                                render_graph::rg_texture_id depth_tex, render_graph::rg_texture_id linear_depth_tex,
                                const render_graph::temporal_texture* linear_depth_temporal,
-                               enum_mask<rhi::pipeline_statistic_flags> statistics) -> const linear_depth_pass_data&
+                               enum_mask<rhi::pipeline_statistic_flags> statistics)
+        -> expected<const linear_depth_pass_data&, pass_setup_error>
     {
         auto pipe_h = shaders.find_compute_pipeline("linearize_depth_pipeline");
-        if (!pipe_h.has_value())
+        if (!pipe_h.has_value()) [[unlikely]]
         {
-            const auto cs =
+            if (pipe_h.error() != shader_error::not_found)
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
+
+            const auto cs_res =
                 shaders.register_shader_module("linearize_depth.comp.spv", rhi::shader_stage::compute, "CSMain");
+            if (!cs_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
             const auto tmpl = compute_pipeline_template{
-                .shader_module = cs,
+                .shader_module = *cs_res,
             };
             pipe_h = shaders.register_compute_pipeline("linearize_depth_pipeline", tmpl);
+            if (!pipe_h.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
         }
 
-        TEMPEST_ASSERT(pipe_h.has_value() && "Failed to find or register linearize_depth_pipeline");
         const auto pipeline_handle = *pipe_h;
 
-        return graph.add_compute_pass<linear_depth_pass_data>(
+        const auto& pass_data = graph.add_compute_pass<linear_depth_pass_data>(
             "LinearDepthMipPass",
             [&pool, depth_tex, linear_depth_tex, statistics](render_graph::pass_builder& builder,
                                                              linear_depth_pass_data& data) -> void {
@@ -85,12 +99,19 @@ namespace tempest::render_system
             [&shaders, &pool, linear_depth_temporal, pipeline_handle](
                 const linear_depth_pass_data& data, render_graph::pass_execution_context& ctx,
                 rhi::command_list& cmd) -> void {
-                const auto rhi_pipeline = shaders.get_rhi_pipeline(pipeline_handle);
-                const auto depth_desc = ctx.get_texture_descriptor(data.depth_texture);
-                const auto base_size = ctx.get_resolved_size(data.linear_depth);
+                const auto rhi_pipeline = tempest::unwrap(shaders.get_rhi_pipeline(pipeline_handle));
+                const auto depth_desc_res = ctx.get_texture_descriptor(data.depth_texture);
+                const auto base_size_res = ctx.get_resolved_size(data.linear_depth);
                 const auto scene_constants_bda = pool.get_scene_constants_address();
-                if (rhi_pipeline.handle == 0 || depth_desc == ~0U || base_size.width == 0U ||
-                    base_size.height == 0U || scene_constants_bda == 0ULL)
+                if (!depth_desc_res.has_value() || !base_size_res.has_value()) [[unlikely]]
+                {
+                    return;
+                }
+
+                const auto depth_desc = *depth_desc_res;
+                const auto base_size = *base_size_res;
+                if (depth_desc == ~0U || base_size.width == 0U || base_size.height == 0U ||
+                    scene_constants_bda == 0ULL)
                 {
                     return;
                 }
@@ -103,7 +124,12 @@ namespace tempest::render_system
                 if (use_temporal)
                 {
                     mip_count = linear_depth_temporal->get_mip_count();
-                    target_texture = linear_depth_temporal->get_write_texture();
+                    const auto target_texture_res = linear_depth_temporal->get_write_texture();
+                    if (!target_texture_res.has_value()) [[unlikely]]
+                    {
+                        return;
+                    }
+                    target_texture = *target_texture_res;
                 }
                 else
                 {
@@ -111,7 +137,12 @@ namespace tempest::render_system
                     const auto max_possible_mips =
                         static_cast<uint32_t>(math::floor(math::log2(static_cast<float>(max_dim)))) + 1U;
                     mip_count = tempest::min(max_linear_depth_mips, max_possible_mips);
-                    target_texture = ctx.get_texture(data.linear_depth);
+                    const auto target_texture_res = ctx.get_texture(data.linear_depth);
+                    if (!target_texture_res.has_value()) [[unlikely]]
+                    {
+                        return;
+                    }
+                    target_texture = *target_texture_res;
                 }
 
                 if (mip_count == 0U || target_texture.handle == 0)
@@ -132,14 +163,45 @@ namespace tempest::render_system
                     auto src_desc = depth_desc;
                     if (mip > 0U)
                     {
-                        src_desc = use_temporal
-                                       ? linear_depth_temporal->get_write_mip_sampled_descriptor(mip - 1U).index
-                                       : ctx.get_texture_mip_descriptor(data.linear_depth, mip - 1U);
+                        if (use_temporal)
+                        {
+                            const auto src_desc_res = linear_depth_temporal->get_write_mip_sampled_descriptor(mip - 1U);
+                            if (!src_desc_res.has_value()) [[unlikely]]
+                            {
+                                break;
+                            }
+                            src_desc = src_desc_res->index;
+                        }
+                        else
+                        {
+                            const auto src_desc_res = ctx.get_texture_mip_descriptor(data.linear_depth, mip - 1U);
+                            if (!src_desc_res.has_value()) [[unlikely]]
+                            {
+                                break;
+                            }
+                            src_desc = *src_desc_res;
+                        }
                     }
 
-                    const auto dst_desc = use_temporal
-                                              ? linear_depth_temporal->get_write_mip_storage_descriptor(mip).index
-                                              : ctx.get_storage_texture_mip_descriptor(data.linear_depth, mip);
+                    auto dst_desc = ~0U;
+                    if (use_temporal)
+                    {
+                        const auto dst_desc_res = linear_depth_temporal->get_write_mip_storage_descriptor(mip);
+                        if (!dst_desc_res.has_value()) [[unlikely]]
+                        {
+                            break;
+                        }
+                        dst_desc = dst_desc_res->index;
+                    }
+                    else
+                    {
+                        const auto dst_desc_res = ctx.get_storage_texture_mip_descriptor(data.linear_depth, mip);
+                        if (!dst_desc_res.has_value()) [[unlikely]]
+                        {
+                            break;
+                        }
+                        dst_desc = *dst_desc_res;
+                    }
 
                     if (src_desc == ~0U || dst_desc == ~0U)
                     {
@@ -193,5 +255,7 @@ namespace tempest::render_system
                     src_height = dst_height;
                 }
             });
+
+        return pass_data;
     }
 } // namespace tempest::render_system

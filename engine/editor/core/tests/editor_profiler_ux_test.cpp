@@ -51,11 +51,12 @@ namespace tempest::editor::tests
                 return {};
             }
 
-            auto dev = context->create_device(devices[0].device_uuid);
-            if (!dev)
+            auto dev_res = context->create_device(devices[0].device_uuid);
+            if (!dev_res.has_value())
             {
                 return {};
             }
+            auto dev = tempest::move(dev_res).value();
 
             auto asset_db = assets::asset_database{};
             assets::mount_default_shader_roots(asset_db);

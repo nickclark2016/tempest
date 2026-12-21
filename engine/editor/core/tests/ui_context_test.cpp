@@ -47,11 +47,12 @@ namespace tempest::editor::tests
                 return {};
             }
 
-            auto dev = context->create_device(devices[0].device_uuid);
-            if (!dev)
+            auto dev_res = context->create_device(devices[0].device_uuid);
+            if (!dev_res.has_value())
             {
                 return {};
             }
+            auto dev = tempest::move(dev_res).value();
 
             auto asset_db = assets::asset_database{};
             assets::mount_default_shader_roots(asset_db);
@@ -133,8 +134,12 @@ namespace tempest::editor::tests
                 .usage = rhi::texture_usage::color_attachment,
                 .name = "UI Test Color Target",
             };
-            auto tex = env.dev->create_texture(tex_desc);
-            auto view = env.dev->create_texture_view(tex, rhi::texture_view_desc{});
+            auto tex_res = env.dev->create_texture(tex_desc);
+            ASSERT_TRUE(tex_res.has_value());
+            auto tex = *tex_res;
+            auto view_res = env.dev->create_texture_view(tex, rhi::texture_view_desc{});
+            ASSERT_TRUE(view_res.has_value());
+            auto view = *view_res;
 
             auto color_att = rhi::color_attachment{
                 .view = view,
@@ -176,9 +181,15 @@ namespace tempest::editor::tests
             .usage = rhi::texture_usage::sampled,
             .name = "Test Image",
         };
-        auto tex = env.dev->create_texture(tex_desc);
-        auto view = env.dev->create_texture_view(tex, rhi::texture_view_desc{});
-        auto descriptor = env.dev->allocate_descriptor(rhi::descriptor_type::sampled_image);
+        auto tex_res = env.dev->create_texture(tex_desc);
+        ASSERT_TRUE(tex_res.has_value());
+        auto tex = *tex_res;
+        auto view_res = env.dev->create_texture_view(tex, rhi::texture_view_desc{});
+        ASSERT_TRUE(view_res.has_value());
+        auto view = *view_res;
+        auto descriptor_res = env.dev->allocate_descriptor(rhi::descriptor_type::sampled_image);
+        ASSERT_TRUE(descriptor_res.has_value());
+        auto descriptor = *descriptor_res;
         env.dev->write_sampled_image_descriptor(descriptor, view, rhi::image_layout::general);
 
         {

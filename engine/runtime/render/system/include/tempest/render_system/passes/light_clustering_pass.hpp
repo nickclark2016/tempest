@@ -2,9 +2,12 @@
 #define tempest_render_system_light_clustering_pass_hpp
 
 #include <tempest/api.hpp>
+#include <tempest/checked.hpp>
+#include <tempest/expected.hpp>
 #include <tempest/mat4.hpp>
 #include <tempest/render_graph/render_graph.hpp>
 #include <tempest/render_system/camera_system.hpp>
+#include <tempest/render_system/passes/pass_error.hpp>
 #include <tempest/render_system/resource_pool.hpp>
 #include <tempest/render_system/shader_manager.hpp>
 #include <tempest/vec4.hpp>
@@ -45,7 +48,7 @@ namespace tempest::render_system
         uint32_t cluster_count_x = 0, uint32_t cluster_count_y = 0,
         uint32_t cluster_count_z = 0,
         enum_mask<rhi::pipeline_statistic_flags> pipeline_stats = rhi::pipeline_statistic_flags::none)
-        -> const light_clustering_pass_data&;
+        -> expected<const light_clustering_pass_data&, pass_setup_error>;
 } // namespace tempest::render_system
 
 #endif // tempest_render_system_light_clustering_pass_hpp

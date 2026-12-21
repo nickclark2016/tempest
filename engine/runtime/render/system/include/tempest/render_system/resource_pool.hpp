@@ -2,6 +2,7 @@
 #define tempest_render_system_resource_pool_hpp
 
 #include <tempest/api.hpp>
+#include <tempest/expected.hpp>
 #include <tempest/flat_unordered_map.hpp>
 #include <tempest/guid.hpp>
 #include <tempest/material.hpp>
@@ -68,6 +69,15 @@ namespace tempest::render_system
         float padding[2]{0.0F, 0.0F};
     };
 
+    enum class resource_pool_error : uint8_t
+    {
+        not_found,
+        capacity_exceeded,
+        device_not_initialized,
+        creation_failed,
+        invalid_data,
+    };
+
     enum class mipmap_generation_mode : uint8_t
     {
         none,       // Do not generate mipmaps; use only mips provided by the asset (1 or more levels).
@@ -108,24 +118,31 @@ namespace tempest::render_system
         resource_pool& operator=(resource_pool&&) noexcept;
 
         // Static resource loading & upload
-        void load_meshes(span<const guid> mesh_ids, const core::mesh_registry& registry,
-                         render_graph::render_graph& graph);
-        void load_materials(span<const guid> material_ids, const core::material_registry& registry,
-                            render_graph::render_graph& graph);
-        void load_textures(span<const guid> texture_ids, const core::texture_registry& registry,
+        auto load_meshes(span<const guid> mesh_ids, const core::mesh_registry& registry,
+                         render_graph::render_graph& graph) -> expected<void, resource_pool_error>;
+        auto load_materials(span<const guid> material_ids, const core::material_registry& registry,
+                            render_graph::render_graph& graph) -> expected<void, resource_pool_error>;
+        auto load_textures(span<const guid> texture_ids, const core::texture_registry& registry,
                            render_graph::render_graph& graph,
-                           mipmap_generation_mode mip_mode = mipmap_generation_mode::if_missing);
+                           mipmap_generation_mode mip_mode = mipmap_generation_mode::if_missing)
+            -> expected<void, resource_pool_error>;
 
         // Address resolution for BDA
         [[nodiscard]] auto get_vertex_buffer_address() const noexcept -> uint64_t;
         [[nodiscard]] auto get_mesh_table_address() const noexcept -> uint64_t;
         [[nodiscard]] auto get_material_table_address() const noexcept -> uint64_t;
-        [[nodiscard]] auto get_mesh_address(const guid& id) const noexcept -> uint64_t;
-        [[nodiscard]] auto get_material_address(const guid& id) const noexcept -> uint64_t;
-        [[nodiscard]] auto get_mesh_layout(const guid& id) const noexcept -> optional<mesh_layout>;
-        [[nodiscard]] auto get_material_type(const guid& id) const noexcept -> optional<material_type>;
-        [[nodiscard]] auto get_material(const guid& id) const noexcept -> optional<material_payload>;
-        [[nodiscard]] auto get_texture_descriptor_index(const guid& id) const noexcept -> int16_t;
+        [[nodiscard]] auto get_mesh_address(const guid& id) const noexcept
+            -> expected<uint64_t, resource_pool_error>;
+        [[nodiscard]] auto get_material_address(const guid& id) const noexcept
+            -> expected<uint64_t, resource_pool_error>;
+        [[nodiscard]] auto get_mesh_layout(const guid& id) const noexcept
+            -> expected<mesh_layout, resource_pool_error>;
+        [[nodiscard]] auto get_material_type(const guid& id) const noexcept
+            -> expected<material_type, resource_pool_error>;
+        [[nodiscard]] auto get_material(const guid& id) const noexcept
+            -> expected<material_payload, resource_pool_error>;
+        [[nodiscard]] auto get_texture_descriptor_index(const guid& id) const noexcept
+            -> expected<int16_t, resource_pool_error>;
         [[nodiscard]] auto get_scene_constants_address() const noexcept -> uint64_t;
         [[nodiscard]] auto get_directional_shadow_address(uint32_t history_delta = 0) const noexcept -> uint64_t;
         [[nodiscard]] auto get_lights_buffer_address() const noexcept -> uint64_t;
@@ -151,12 +168,12 @@ namespace tempest::render_system
 
         // Frame progression & Per-frame host writes
         void advance_frame() noexcept;
-        void write_scene_constants(const scene_constants& constants);
-        void write_directional_shadow_data(const directional_shadow_data& data);
-        void write_lights(span<const light_payload> lights);
-        void write_objects(span<const object_payload> objects);
-        void write_instances(span<const uint32_t> instances);
-        void write_draw_commands(span<const indexed_indirect_command> commands);
+        auto write_scene_constants(const scene_constants& constants) -> expected<void, resource_pool_error>;
+        auto write_directional_shadow_data(const directional_shadow_data& data) -> expected<void, resource_pool_error>;
+        auto write_lights(span<const light_payload> lights) -> expected<void, resource_pool_error>;
+        auto write_objects(span<const object_payload> objects) -> expected<void, resource_pool_error>;
+        auto write_instances(span<const uint32_t> instances) -> expected<void, resource_pool_error>;
+        auto write_draw_commands(span<const indexed_indirect_command> commands) -> expected<void, resource_pool_error>;
 
         // Static buffer access
         [[nodiscard]] auto get_vertex_buffer() const noexcept -> rhi::buffer_handle

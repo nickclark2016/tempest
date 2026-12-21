@@ -1,6 +1,7 @@
 #include <tempest/render_system/passes/transparency_gather_pass.hpp>
 
 #include <tempest/array.hpp>
+#include <tempest/assert.hpp>
 #include <tempest/format.hpp>
 #include <tempest/rhi.hpp>
 
@@ -26,20 +27,35 @@ namespace tempest::render_system
     auto add_transparency_gather_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
                                       transparency_gather_inputs inputs, rhi::data_format depth_format,
                                       enum_mask<rhi::pipeline_statistic_flags> pipeline_stats)
-        -> const transparency_gather_pass_data&
+        -> expected<const transparency_gather_pass_data&, pass_setup_error>
     {
         const auto pipeline_key = tempest::format("pbr_oit_gather_pipeline_d{}", static_cast<uint32_t>(depth_format));
         const auto pipeline_key_view = string_view{pipeline_key.data(), pipeline_key.size()};
         auto pipe_h = shaders.find_graphics_pipeline(pipeline_key_view);
-        if (!pipe_h.has_value())
+        if (!pipe_h.has_value()) [[unlikely]]
         {
-            auto vert_shader =
+            if (pipe_h.error() != shader_error::not_found)
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            const auto vert_shader_res =
                 shaders.register_shader_module("pbr_oit_gather.vert.spv", rhi::shader_stage::vertex, "VSMain");
-            auto frag_shader =
+            if (!vert_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
+            const auto frag_shader_res =
                 shaders.register_shader_module("pbr_oit_gather.frag.spv", rhi::shader_stage::fragment, "FSMain");
+            if (!frag_shader_res.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::shader_setup_failed);
+            }
+
             auto stages = array{
-                vert_shader,
-                frag_shader,
+                *vert_shader_res,
+                *frag_shader_res,
             };
 
             auto tmpl = graphics_pipeline_template{
@@ -61,11 +77,15 @@ namespace tempest::render_system
                     },
             };
             pipe_h = shaders.register_graphics_pipeline(pipeline_key_view, tmpl);
+            if (!pipe_h.has_value()) [[unlikely]]
+            {
+                return unexpected(pass_setup_error::pipeline_creation_failed);
+            }
         }
 
         const auto pipe = *pipe_h;
 
-        return graph.add_graphics_pass<transparency_gather_pass_data>(
+        const auto& pass_data = graph.add_graphics_pass<transparency_gather_pass_data>(
             "TransparencyGatherPass",
             [&pool, inputs, pipeline_stats](render_graph::pass_builder& builder,
                                             transparency_gather_pass_data& data) -> void {
@@ -121,26 +141,32 @@ namespace tempest::render_system
                     return;
                 }
 
-                auto rhi_pipe = shaders.get_rhi_pipeline(pipe);
-                if (rhi_pipe.handle == 0)
-                {
-                    return;
-                }
+                const auto rhi_pipe = tempest::unwrap(shaders.get_rhi_pipeline(pipe));
 
                 pass_cmd.bind_pipeline(rhi_pipe);
                 pass_cmd.bind_index_buffer(pool.get_vertex_buffer(), rhi::index_type::uint32, 0);
 
-                const auto moments_desc_idx = ctx.get_storage_texture_descriptor(data.moments_texture);
-                const auto moments_idx = (moments_desc_idx != ~0U) ? static_cast<int32_t>(moments_desc_idx) : -1;
+                const auto moments_desc_res = ctx.get_storage_texture_descriptor(data.moments_texture);
+                const auto moments_idx =
+                    (moments_desc_res.has_value() && *moments_desc_res != ~0U)
+                        ? static_cast<int32_t>(*moments_desc_res)
+                        : -1;
 
-                const auto zeroth_desc_idx = ctx.get_storage_texture_descriptor(data.zeroth_moment_texture);
-                const auto zeroth_idx = (zeroth_desc_idx != ~0U) ? static_cast<int32_t>(zeroth_desc_idx) : -1;
+                const auto zeroth_desc_res = ctx.get_storage_texture_descriptor(data.zeroth_moment_texture);
+                const auto zeroth_idx =
+                    (zeroth_desc_res.has_value() && *zeroth_desc_res != ~0U)
+                        ? static_cast<int32_t>(*zeroth_desc_res)
+                        : -1;
 
-                const auto shadow_desc_idx = ctx.get_texture_descriptor(inputs.shadow_atlas);
-                const auto shadow_idx = (shadow_desc_idx != ~0U) ? static_cast<int32_t>(shadow_desc_idx) : -1;
+                const auto shadow_desc_res = ctx.get_texture_descriptor(inputs.shadow_atlas);
+                const auto shadow_idx =
+                    (shadow_desc_res.has_value() && *shadow_desc_res != ~0U)
+                        ? static_cast<int32_t>(*shadow_desc_res)
+                        : -1;
 
-                const auto ao_desc_idx = ctx.get_texture_descriptor(data.ao_texture);
-                const auto ao_idx = (ao_desc_idx != ~0U) ? static_cast<int32_t>(ao_desc_idx) : -1;
+                const auto ao_desc_res = ctx.get_texture_descriptor(data.ao_texture);
+                const auto ao_idx =
+                    (ao_desc_res.has_value() && *ao_desc_res != ~0U) ? static_cast<int32_t>(*ao_desc_res) : -1;
 
                 const auto constants = transparency_gather_push_constants{
                     .scene_constants_address = pool.get_scene_constants_address(),
@@ -163,5 +189,7 @@ namespace tempest::render_system
                 pass_cmd.draw_indexed_indirect(pool.get_draw_commands_buffer(), byte_offset, data.draw_count,
                                                sizeof(indexed_indirect_command));
             });
+
+        return pass_data;
     }
 } // namespace tempest::render_system

@@ -3,6 +3,8 @@
 
 #include <tempest/algorithm.hpp>
 #include <tempest/api.hpp>
+#include <tempest/expected.hpp>
+#include <tempest/memory.hpp>
 #include <tempest/render_graph/types.hpp>
 #include <tempest/rhi.hpp>
 #include <tempest/span.hpp>
@@ -27,8 +29,9 @@ namespace tempest::render_graph
     class TEMPEST_API temporal_texture
     {
       public:
-        temporal_texture(rhi::device& dev, const temporal_texture_desc& desc, uint32_t surface_width,
-                         uint32_t surface_height, uint32_t min_slots = 2);
+        [[nodiscard]] static auto create(rhi::device& dev, const temporal_texture_desc& desc, uint32_t surface_width,
+                                         uint32_t surface_height, uint32_t min_slots = 2)
+            -> expected<unique_ptr<temporal_texture>, rhi::resource_creation_error>;
 
         temporal_texture(const temporal_texture&) = delete;
         temporal_texture(temporal_texture&&) noexcept = default;
@@ -105,24 +108,35 @@ namespace tempest::render_graph
         }
 
         /// \brief Access physical texture handle for current write target (Frame N).
-        [[nodiscard]] auto get_write_texture() const noexcept -> rhi::texture_handle
+        [[nodiscard]] auto get_write_texture() const noexcept
+            -> expected<rhi::texture_handle, resource_lookup_error>
         {
-            return _textures.empty() ? rhi::texture_handle{} : _textures[_current_slot];
+            if (_textures.empty())
+            {
+                return unexpected(resource_lookup_error::unallocated);
+            }
+            return _textures[_current_slot];
         }
 
         /// \brief Access physical texture view handle for current write target (Frame N).
-        [[nodiscard]] auto get_write_view() const noexcept -> rhi::texture_view_handle
+        [[nodiscard]] auto get_write_view() const noexcept
+            -> expected<rhi::texture_view_handle, resource_lookup_error>
         {
-            return _views.empty() ? rhi::texture_view_handle{} : _views[_current_slot];
+            if (_views.empty())
+            {
+                return unexpected(resource_lookup_error::unallocated);
+            }
+            return _views[_current_slot];
         }
 
         /// \brief Access physical texture handle for history from frame N - frame_delta.
         /// \param frame_delta 1 = Frame N-1, 2 = Frame N-2, etc.
-        [[nodiscard]] auto get_history_texture(uint32_t frame_delta = 1) const noexcept -> rhi::texture_handle
+        [[nodiscard]] auto get_history_texture(uint32_t frame_delta = 1) const noexcept
+            -> expected<rhi::texture_handle, resource_lookup_error>
         {
             if (_textures.empty())
             {
-                return rhi::texture_handle{};
+                return unexpected(resource_lookup_error::unallocated);
             }
             const auto count = static_cast<uint32_t>(_textures.size());
             const auto slot = (_current_slot + count - (frame_delta % count)) % count;
@@ -131,11 +145,12 @@ namespace tempest::render_graph
 
         /// \brief Access physical texture view handle for history from frame N - frame_delta.
         /// \param frame_delta 1 = Frame N-1, 2 = Frame N-2, etc.
-        [[nodiscard]] auto get_history_view(uint32_t frame_delta = 1) const noexcept -> rhi::texture_view_handle
+        [[nodiscard]] auto get_history_view(uint32_t frame_delta = 1) const noexcept
+            -> expected<rhi::texture_view_handle, resource_lookup_error>
         {
             if (_views.empty())
             {
-                return rhi::texture_view_handle{};
+                return unexpected(resource_lookup_error::unallocated);
             }
             const auto count = static_cast<uint32_t>(_views.size());
             const auto slot = (_current_slot + count - (frame_delta % count)) % count;
@@ -155,19 +170,24 @@ namespace tempest::render_graph
         }
 
         /// \brief Access sampled image descriptor for current write target (Frame N).
-        [[nodiscard]] auto get_write_sampled_descriptor() const noexcept -> rhi::descriptor_handle
+        [[nodiscard]] auto get_write_sampled_descriptor() const noexcept
+            -> expected<rhi::descriptor_handle, resource_lookup_error>
         {
-            return _sampled_descriptors.empty() ? rhi::descriptor_handle{} : _sampled_descriptors[_current_slot];
+            if (_sampled_descriptors.empty())
+            {
+                return unexpected(resource_lookup_error::unallocated);
+            }
+            return _sampled_descriptors[_current_slot];
         }
 
         /// \brief Access sampled image descriptor for history from frame N - frame_delta.
         /// \param frame_delta 1 = Frame N-1, 2 = Frame N-2, etc.
         [[nodiscard]] auto get_history_sampled_descriptor(uint32_t frame_delta = 1) const noexcept
-            -> rhi::descriptor_handle
+            -> expected<rhi::descriptor_handle, resource_lookup_error>
         {
             if (_sampled_descriptors.empty())
             {
-                return rhi::descriptor_handle{};
+                return unexpected(resource_lookup_error::unallocated);
             }
             const auto count = static_cast<uint32_t>(_sampled_descriptors.size());
             const auto slot = (_current_slot + count - (frame_delta % count)) % count;
@@ -187,17 +207,23 @@ namespace tempest::render_graph
         }
 
         /// \brief Access single-level mip-0 attachment view for current write target (Frame N).
-        [[nodiscard]] auto get_write_attachment_view() const noexcept -> rhi::texture_view_handle
+        [[nodiscard]] auto get_write_attachment_view() const noexcept
+            -> expected<rhi::texture_view_handle, resource_lookup_error>
         {
             return get_write_mip_view(0);
         }
 
         /// \brief Access single-level view for a specific mip of the current write target (Frame N).
-        [[nodiscard]] auto get_write_mip_view(uint32_t mip) const noexcept -> rhi::texture_view_handle
+        [[nodiscard]] auto get_write_mip_view(uint32_t mip) const noexcept
+            -> expected<rhi::texture_view_handle, resource_lookup_error>
         {
-            if (_textures.empty() || mip >= _mip_count)
+            if (_textures.empty())
             {
-                return rhi::texture_view_handle{};
+                return unexpected(resource_lookup_error::unallocated);
+            }
+            if (mip >= _mip_count)
+            {
+                return unexpected(resource_lookup_error::invalid_mip);
             }
             if (_mip_count <= 1)
             {
@@ -207,11 +233,16 @@ namespace tempest::render_graph
         }
 
         /// \brief Access per-mip sampled image descriptor for a specific mip of the current write target (Frame N).
-        [[nodiscard]] auto get_write_mip_sampled_descriptor(uint32_t mip) const noexcept -> rhi::descriptor_handle
+        [[nodiscard]] auto get_write_mip_sampled_descriptor(uint32_t mip) const noexcept
+            -> expected<rhi::descriptor_handle, resource_lookup_error>
         {
-            if (_sampled_descriptors.empty() || mip >= _mip_count)
+            if (_sampled_descriptors.empty())
             {
-                return rhi::descriptor_handle{};
+                return unexpected(resource_lookup_error::unallocated);
+            }
+            if (mip >= _mip_count)
+            {
+                return unexpected(resource_lookup_error::invalid_mip);
             }
             if (_mip_count <= 1)
             {
@@ -221,11 +252,16 @@ namespace tempest::render_graph
         }
 
         /// \brief Access per-mip storage image descriptor for a specific mip of the current write target (Frame N).
-        [[nodiscard]] auto get_write_mip_storage_descriptor(uint32_t mip) const noexcept -> rhi::descriptor_handle
+        [[nodiscard]] auto get_write_mip_storage_descriptor(uint32_t mip) const noexcept
+            -> expected<rhi::descriptor_handle, resource_lookup_error>
         {
-            if (_mip_storage_descriptors.empty() || mip >= _mip_count)
+            if (_mip_storage_descriptors.empty())
             {
-                return rhi::descriptor_handle{};
+                return unexpected(resource_lookup_error::unallocated);
+            }
+            if (mip >= _mip_count)
+            {
+                return unexpected(resource_lookup_error::invalid_mip);
             }
             return _mip_storage_descriptors[_current_slot * _mip_count + mip];
         }
@@ -243,6 +279,8 @@ namespace tempest::render_graph
         }
 
       private:
+        temporal_texture() noexcept = default;
+
         temporal_texture_desc _desc{};
         uint32_t _current_slot{0};
         uint32_t _valid_history_frames{0};
@@ -258,7 +296,7 @@ namespace tempest::render_graph
 
         /// \brief Allocate K physical GPU textures and views according to the descriptor.
         auto _init(rhi::device& dev, const temporal_texture_desc& desc, uint32_t surface_width, uint32_t surface_height,
-                   uint32_t min_slots) -> bool;
+                   uint32_t min_slots) -> expected<void, rhi::resource_creation_error>;
     };
 } // namespace tempest::render_graph
 

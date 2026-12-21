@@ -3,7 +3,9 @@
 
 #include <tempest/algorithm.hpp>
 #include <tempest/api.hpp>
+#include <tempest/expected.hpp>
 #include <tempest/inplace_vector.hpp>
+#include <tempest/memory.hpp>
 #include <tempest/render_graph/types.hpp>
 #include <tempest/rhi.hpp>
 #include <tempest/span.hpp>
@@ -26,7 +28,9 @@ namespace tempest::render_graph
     class TEMPEST_API flight_texture
     {
       public:
-        flight_texture(rhi::device& dev, const flight_texture_desc& desc, uint32_t surface_width, uint32_t surface_height);
+        [[nodiscard]] static auto create(rhi::device& dev, const flight_texture_desc& desc, uint32_t surface_width,
+                                         uint32_t surface_height)
+            -> expected<unique_ptr<flight_texture>, rhi::resource_creation_error>;
 
         flight_texture(const flight_texture&) = delete;
         flight_texture(flight_texture&&) noexcept = default;
@@ -68,31 +72,34 @@ namespace tempest::render_graph
         }
 
         /// \brief Access physical texture handle for a specific flight slot.
-        [[nodiscard]] auto get_texture(uint32_t slot) const noexcept -> rhi::texture_handle
+        [[nodiscard]] auto get_texture(uint32_t slot) const noexcept
+            -> expected<rhi::texture_handle, resource_lookup_error>
         {
             if (_textures.empty())
             {
-                return rhi::texture_handle{};
+                return unexpected(resource_lookup_error::unallocated);
             }
             return _textures[slot % _textures.size()];
         }
 
         /// \brief Access physical texture view handle for a specific flight slot.
-        [[nodiscard]] auto get_view(uint32_t slot) const noexcept -> rhi::texture_view_handle
+        [[nodiscard]] auto get_view(uint32_t slot) const noexcept
+            -> expected<rhi::texture_view_handle, resource_lookup_error>
         {
             if (_views.empty())
             {
-                return rhi::texture_view_handle{};
+                return unexpected(resource_lookup_error::unallocated);
             }
             return _views[slot % _views.size()];
         }
 
         /// \brief Access sampled image descriptor handle for a specific flight slot.
-        [[nodiscard]] auto get_sampled_descriptor(uint32_t slot) const noexcept -> rhi::descriptor_handle
+        [[nodiscard]] auto get_sampled_descriptor(uint32_t slot) const noexcept
+            -> expected<rhi::descriptor_handle, resource_lookup_error>
         {
             if (_sampled_descriptors.empty())
             {
-                return rhi::descriptor_handle{};
+                return unexpected(resource_lookup_error::unallocated);
             }
             return _sampled_descriptors[slot % _sampled_descriptors.size()];
         }
@@ -122,6 +129,8 @@ namespace tempest::render_graph
         }
 
       private:
+        flight_texture() noexcept = default;
+
         flight_texture_desc _desc{};
 
         inplace_vector<rhi::texture_handle, max_flight_slots> _textures;
@@ -135,7 +144,7 @@ namespace tempest::render_graph
         /// \param surface_height Current surface/window height for relative texture sizing.
         /// \return True on successful allocation of all physical slots.
         auto _init(rhi::device& dev, const flight_texture_desc& desc, uint32_t surface_width, uint32_t surface_height)
-            -> bool;
+            -> expected<void, rhi::resource_creation_error>;
     };
 } // namespace tempest::render_graph
 
