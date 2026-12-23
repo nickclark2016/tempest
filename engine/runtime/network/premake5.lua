@@ -1,5 +1,4 @@
 project('network', function()
-    kind 'StaticLib'
 
     files {
         'include/**.hpp',
@@ -18,6 +17,10 @@ project('network', function()
     end)
 
     tempest_runtime_module_api('TEMPEST_NETWORK_API')
+
+    filter({ 'options:engine-linkage=shared-libs', 'system:windows' }, function()
+        links { 'ws2_32' }
+    end)
 
     usage('PUBLIC', function()
         uses { 'core' }

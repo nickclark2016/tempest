@@ -282,7 +282,7 @@ namespace tempest
     using std::noop_coroutine;
 
     /// \brief A type that can be used to indicate that a coroutine should never suspend.
-    struct TEMPEST_CORE_API suspend_never
+    struct suspend_never
     {
         [[nodiscard]] constexpr auto await_ready() const noexcept -> bool
         {
@@ -299,7 +299,7 @@ namespace tempest
     };
 
     /// \brief A type that can be used to indicate that a coroutine should always suspend.
-    struct TEMPEST_CORE_API suspend_always
+    struct suspend_always
     {
         [[nodiscard]] constexpr auto await_ready() const noexcept -> bool
         {

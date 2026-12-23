@@ -1,5 +1,4 @@
 project('render-system', function()
-    kind 'StaticLib'
 
     files {
         'include/**.hpp',

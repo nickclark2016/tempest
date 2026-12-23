@@ -10,7 +10,6 @@ tempest_runtime_module_api_macros = {
     'TEMPEST_PROFILER_API',
     'TEMPEST_RENDER_GRAPH_API',
     'TEMPEST_RENDER_SYSTEM_API',
-    'TEMPEST_RHI_API_API',
     'TEMPEST_RHI_VK_API',
     'TEMPEST_SCENE_API',
     'TEMPEST_SERIALIZATION_API',
@@ -51,6 +50,24 @@ function tempest_module_api(macro_name)
 end
 
 function tempest_runtime_module_api(macro_name)
+    filter('options:engine-linkage=shared-libs', function()
+        kind 'SharedLib'
+
+        filter('toolset:clang*', function()
+            linker 'lld'
+        end)
+
+        filter({ 'toolset:clang', 'system:windows' }, function()
+            linkoptions {
+                '-Wl,/implib:%{binaries}/%{prj.name}.lib',
+            }
+        end)
+    end)
+
+    filter('not options:engine-linkage=shared-libs', function()
+        kind 'StaticLib'
+    end)
+
     filter({ 'not options:engine-linkage=static', 'system:windows' }, function()
         defines {
             macro_name .. '=__declspec(dllexport)',

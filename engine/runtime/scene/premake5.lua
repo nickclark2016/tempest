@@ -1,5 +1,4 @@
 project('scene', function()
-    kind 'StaticLib'
 
     files {
         'include/**.hpp',

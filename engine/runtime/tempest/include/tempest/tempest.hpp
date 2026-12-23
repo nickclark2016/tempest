@@ -23,6 +23,12 @@
 #include <tempest/chrono.hpp>
 #include <tempest/fixed_timestep_accumulator.hpp>
 
+namespace tempest::rhi
+{
+    TEMPEST_TEMPEST_API auto create_context(const context_desc& desc, logger& log)
+        -> expected<unique_ptr<context>, context_creation_error>;
+} // namespace tempest::rhi
+
 namespace tempest
 {
     /// \brief Configuration options for initializing standalone_engine_context.

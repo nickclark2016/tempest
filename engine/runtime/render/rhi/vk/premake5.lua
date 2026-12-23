@@ -1,5 +1,4 @@
 project('rhi-vk', function()
-    kind 'StaticLib'
 
     files {
         'include/**.hpp',

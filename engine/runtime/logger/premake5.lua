@@ -1,5 +1,4 @@
 project('logger', function()
-    kind 'StaticLib'
 
     files {
         'include/**.hpp',

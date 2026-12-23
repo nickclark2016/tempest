@@ -1,17 +1,13 @@
 project('rhi-api', function()
-    kind 'StaticLib'
+    kind 'None'
 
     files {
         'include/**.hpp',
-        'src/**.cpp',
-        'src/**.hpp',
     }
 
     includedirs {
         'include',
     }
-
-    tempest_runtime_module_api('TEMPEST_RHI_API_API')
 
     usage('rhi-api:includedirs', function()
         externalincludedirs {
@@ -25,10 +21,6 @@ project('rhi-api', function()
         }
 
         dependson {
-            'rhi-api',
-        }
-
-        links {
             'rhi-api',
         }
     end)

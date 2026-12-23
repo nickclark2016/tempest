@@ -1,11 +1,11 @@
 project('tempest', function()
     tempest_module_api('TEMPEST_TEMPEST_API')
 
-    filter('options:engine-linkage=shared-monolith', function()
+    filter('not options:engine-linkage=static', function()
         kind 'SharedLib'
     end)
 
-    filter('not options:engine-linkage=shared-monolith', function()
+    filter('options:engine-linkage=static', function()
         kind 'StaticLib'
     end)
 
@@ -78,35 +78,35 @@ project('tempest', function()
             'profiler',
             'render-graph',
             'render-system',
-            'rhi-api',
             'rhi-vk',
             'scene',
             'serialization',
         }
     end)
 
-    wholearchive {
-        'assets',
-        'core',
-        'ecs',
-        'event',
-        'job',
-        'logger',
-        'network',
-        'physics',
-        'profiler',
-        'render-graph',
-        'render-system',
-        'rhi-api',
-        'rhi-vk',
-        'scene',
-        'serialization',
+    filter('options:engine-linkage=shared-monolith', function()
+        wholearchive {
+            'assets',
+            'core',
+            'ecs',
+            'event',
+            'job',
+            'logger',
+            'network',
+            'physics',
+            'profiler',
+            'render-graph',
+            'render-system',
+            'rhi-vk',
+            'scene',
+            'serialization',
 
-        'miniz',
-        'yyjson',
-        'tinyexr',
-        'tlsf',
-    }
+            'miniz',
+            'yyjson',
+            'tinyexr',
+            'tlsf',
+        }
+    end)
 
     usage('INTERFACE', function()
         externalincludedirs {
@@ -114,6 +114,26 @@ project('tempest', function()
         }
 
         tempest_monolith_interface_apis()
+
+        filter('options:engine-linkage=shared-libs', function()
+            uses {
+                'assets',
+                'core',
+                'ecs',
+                'event',
+                'job',
+                'logger',
+                'network',
+                'physics',
+                'profiler',
+                'render-graph',
+                'render-system',
+                'rhi-api',
+                'rhi-vk',
+                'scene',
+                'serialization',
+            }
+        end)
 
         uses {
             'assets:includedirs',
@@ -154,7 +174,6 @@ project('tempest', function()
                 'network',
                 'physics',
                 'profiler',
-                'rhi-api',
                 'scene',
                 'serialization',
 

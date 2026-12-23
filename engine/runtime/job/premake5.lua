@@ -1,5 +1,4 @@
 project('job', function()
-    kind 'StaticLib'
 
     files {
         'include/**.hpp',
@@ -12,6 +11,10 @@ project('job', function()
     }
 
     tempest_runtime_module_api('TEMPEST_JOB_API')
+
+    filter({ 'options:engine-linkage=shared-libs', 'system:windows' }, function()
+        links { 'Synchronization' }
+    end)
 
     usage('PUBLIC', function()
         uses {

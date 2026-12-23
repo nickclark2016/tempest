@@ -1,5 +1,4 @@
 project('ecs', function()
-    kind 'StaticLib'
 
     files {
         'include/**.hpp',

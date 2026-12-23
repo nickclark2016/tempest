@@ -1,5 +1,4 @@
 project('assets', function()
-    kind 'StaticLib'
 
     files {
         'include/**.hpp',

@@ -1,7 +1,6 @@
 include 'shim/premake5.lua'
 
 project('physics', function()
-    kind 'StaticLib'
 
     files {
         'include/**.hpp',

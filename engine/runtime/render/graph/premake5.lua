@@ -1,5 +1,4 @@
 project('render-graph', function()
-    kind 'StaticLib'
 
     files {
         'include/**.hpp',

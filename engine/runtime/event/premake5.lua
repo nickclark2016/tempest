@@ -1,5 +1,4 @@
 project('event', function()
-    kind 'StaticLib'
 
     files {
         'include/**.hpp',

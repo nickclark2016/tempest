@@ -1,5 +1,4 @@
 project('profiler', function()
-    kind 'StaticLib'
 
     files {
         'include/**.hpp',
@@ -35,6 +34,10 @@ project('profiler', function()
     end)
 
     tempest_runtime_module_api('TEMPEST_PROFILER_API')
+
+    filter({ 'options:engine-linkage=shared-libs', 'system:windows' }, function()
+        links { 'ws2_32' }
+    end)
 
     usage('PUBLIC', function()
         uses { 'core', 'miniz' }

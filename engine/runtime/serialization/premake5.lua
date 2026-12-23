@@ -1,5 +1,4 @@
 project('serialization', function()
-    kind 'StaticLib'
 
     files {
         'include/**.hpp',

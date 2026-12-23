@@ -124,7 +124,7 @@ namespace tempest::rhi::vk
         }
     } // namespace
 
-    auto create_context(const context_desc& desc, logger& log)
+    TEMPEST_RHI_VK_API auto create_context(const context_desc& desc, logger& log)
         -> expected<unique_ptr<rhi::context>, context_creation_error>
     {
         return context::create(desc, log);

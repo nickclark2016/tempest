@@ -10,7 +10,7 @@
 
 namespace tempest::ecs
 {
-    class TEMPEST_ECS_API transform_component
+    class transform_component
     {
         friend struct reflect<transform_component>;
         friend class type_builder<transform_component>;

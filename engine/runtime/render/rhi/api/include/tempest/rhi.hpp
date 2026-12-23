@@ -755,7 +755,7 @@ namespace tempest::rhi
         error,
     };
 
-    class TEMPEST_RHI_API_API command_list
+    class command_list
     {
       public:
         command_list(const command_list&) = delete;
@@ -976,7 +976,7 @@ namespace tempest::rhi
         unknown,
     };
 
-    class TEMPEST_RHI_API_API context
+    class context
     {
       public:
         context(const context&) = delete;
@@ -993,9 +993,6 @@ namespace tempest::rhi
       protected:
         context() = default;
     };
-
-    TEMPEST_RHI_API_API auto create_context(const context_desc& desc, logger& log)
-        -> expected<unique_ptr<context>, context_creation_error>;
 
     enum class surface_color_space : uint8_t
     {
@@ -1044,7 +1041,7 @@ namespace tempest::rhi
         render_surface* old_surface = nullptr;
     };
 
-    class TEMPEST_RHI_API_API device
+    class device
     {
       public:
         device(const device&) = delete;
@@ -1210,7 +1207,7 @@ namespace tempest::rhi
         long_lived,
     };
 
-    class TEMPEST_RHI_API_API execution_port
+    class execution_port
     {
       public:
         execution_port(const execution_port&) = delete;
@@ -1263,7 +1260,7 @@ namespace tempest::rhi
         unspecified,
     };
 
-    class TEMPEST_RHI_API_API render_surface
+    class render_surface
     {
       public:
         render_surface(const render_surface&) = delete;
