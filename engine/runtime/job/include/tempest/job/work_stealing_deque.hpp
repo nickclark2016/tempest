@@ -1,7 +1,6 @@
 #ifndef tempest_job_work_stealing_deque_hpp
 #define tempest_job_work_stealing_deque_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/atomic.hpp>
 #include <tempest/int.hpp>

@@ -1,7 +1,6 @@
 #ifndef tempest_editor_core_property_grid_hpp
 #define tempest_editor_core_property_grid_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/command_history.hpp>

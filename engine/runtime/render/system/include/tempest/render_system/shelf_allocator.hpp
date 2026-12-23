@@ -1,7 +1,6 @@
 #ifndef tempest_render_system_shelf_allocator_hpp
 #define tempest_render_system_shelf_allocator_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/int.hpp>
 #include <tempest/vector.hpp>
@@ -23,7 +22,7 @@ namespace tempest::render_system
         uint32_t height{0};
     };
 
-    class TEMPEST_API shelf_allocator
+    class TEMPEST_RENDER_SYSTEM_API shelf_allocator
     {
       public:
         shelf_allocator() = default;

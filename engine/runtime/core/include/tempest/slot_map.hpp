@@ -1,7 +1,6 @@
 #ifndef tempest_core_slot_map_hpp
 #define tempest_core_slot_map_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/memory.hpp>
 #include <tempest/type_traits.hpp>

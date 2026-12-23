@@ -1,7 +1,6 @@
 #ifndef tempest_core_charconv_hpp
 #define tempest_core_charconv_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/string.hpp>
 #include <tempest/string_view.hpp>
@@ -62,11 +61,11 @@ namespace tempest
 
     namespace detail
     {
-        TEMPEST_API auto to_chars_i64(char* first, char* last, int64_t value, int base) noexcept -> to_chars_result;
-        TEMPEST_API auto to_chars_u64(char* first, char* last, uint64_t value, int base) noexcept -> to_chars_result;
-        TEMPEST_API auto to_chars_f32(char* first, char* last, float value, chars_format fmt, int precision) noexcept
+        TEMPEST_CORE_API auto to_chars_i64(char* first, char* last, int64_t value, int base) noexcept -> to_chars_result;
+        TEMPEST_CORE_API auto to_chars_u64(char* first, char* last, uint64_t value, int base) noexcept -> to_chars_result;
+        TEMPEST_CORE_API auto to_chars_f32(char* first, char* last, float value, chars_format fmt, int precision) noexcept
             -> to_chars_result;
-        TEMPEST_API auto to_chars_f64(char* first, char* last, double value, chars_format fmt, int precision) noexcept
+        TEMPEST_CORE_API auto to_chars_f64(char* first, char* last, double value, chars_format fmt, int precision) noexcept
             -> to_chars_result;
     } // namespace detail
 
@@ -94,30 +93,30 @@ namespace tempest
     }
 
     /// @brief Converts a 32-bit float to a character sequence using default general format.
-    TEMPEST_API auto to_chars(char* first, char* last, float value) noexcept -> to_chars_result;
+    TEMPEST_CORE_API auto to_chars(char* first, char* last, float value) noexcept -> to_chars_result;
 
     /// @brief Converts a 32-bit float to a character sequence using specified format.
-    TEMPEST_API auto to_chars(char* first, char* last, float value, chars_format fmt) noexcept -> to_chars_result;
+    TEMPEST_CORE_API auto to_chars(char* first, char* last, float value, chars_format fmt) noexcept -> to_chars_result;
 
     /// @brief Converts a 32-bit float to a character sequence using specified format and precision.
-    TEMPEST_API auto to_chars(char* first, char* last, float value, chars_format fmt, int precision) noexcept
+    TEMPEST_CORE_API auto to_chars(char* first, char* last, float value, chars_format fmt, int precision) noexcept
         -> to_chars_result;
 
     /// @brief Converts a 64-bit double to a character sequence using default general format.
-    TEMPEST_API auto to_chars(char* first, char* last, double value) noexcept -> to_chars_result;
+    TEMPEST_CORE_API auto to_chars(char* first, char* last, double value) noexcept -> to_chars_result;
 
     /// @brief Converts a 64-bit double to a character sequence using specified format.
-    TEMPEST_API auto to_chars(char* first, char* last, double value, chars_format fmt) noexcept -> to_chars_result;
+    TEMPEST_CORE_API auto to_chars(char* first, char* last, double value, chars_format fmt) noexcept -> to_chars_result;
 
     /// @brief Converts a 64-bit double to a character sequence using specified format and precision.
-    TEMPEST_API auto to_chars(char* first, char* last, double value, chars_format fmt, int precision) noexcept
+    TEMPEST_CORE_API auto to_chars(char* first, char* last, double value, chars_format fmt, int precision) noexcept
         -> to_chars_result;
 
     /// @brief Converts a wide string to a narrow UTF-8 string.
-    [[nodiscard]] TEMPEST_API auto convert_wide_to_narrow(tempest::wstring_view wide_str) -> string;
+    [[nodiscard]] TEMPEST_CORE_API auto convert_wide_to_narrow(tempest::wstring_view wide_str) -> string;
 
     /// @brief Converts a narrow UTF-8 string to a wide string.
-    [[nodiscard]] TEMPEST_API auto convert_narrow_to_wide(tempest::string_view narrow_str) -> wstring;
+    [[nodiscard]] TEMPEST_CORE_API auto convert_narrow_to_wide(tempest::string_view narrow_str) -> wstring;
 
 } // namespace tempest
 

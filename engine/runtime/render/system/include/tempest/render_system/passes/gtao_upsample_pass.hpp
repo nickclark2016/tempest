@@ -1,7 +1,6 @@
 #ifndef TEMPEST_RENDER_SYSTEM_PASSES_GTAO_UPSAMPLE_PASS_HPP
 #define TEMPEST_RENDER_SYSTEM_PASSES_GTAO_UPSAMPLE_PASS_HPP
 
-#include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/render_graph/render_graph.hpp>
@@ -22,7 +21,7 @@ namespace tempest::render_system
 
     inline constexpr float default_upsample_depth_discontinuity_threshold = 0.05F;
 
-    TEMPEST_API auto add_gtao_upsample_pass(
+    TEMPEST_RENDER_SYSTEM_API auto add_gtao_upsample_pass(
         render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
         render_graph::rg_texture_id low_res_tex, render_graph::rg_texture_id linear_depth_tex,
         float depth_discontinuity_threshold = default_upsample_depth_discontinuity_threshold,

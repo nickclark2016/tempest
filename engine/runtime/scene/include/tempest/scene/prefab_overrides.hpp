@@ -1,7 +1,6 @@
 #ifndef tempest_scene_prefab_overrides_hpp
 #define tempest_scene_prefab_overrides_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/format.hpp>
 #include <tempest/inplace_vector.hpp>
@@ -161,7 +160,7 @@ namespace tempest::scene
     }
 
     /// @brief Field-level override targeting a component field on an entity in a prefab instance.
-    struct TEMPEST_API field_override
+    struct TEMPEST_SCENE_API field_override
     {
         id_path target;
         string component_name;
@@ -172,7 +171,7 @@ namespace tempest::scene
     };
 
     /// @brief Specification of a component to be removed from an entity in a prefab instance.
-    struct TEMPEST_API removed_component
+    struct TEMPEST_SCENE_API removed_component
     {
         id_path target;
         string component_name;
@@ -181,14 +180,14 @@ namespace tempest::scene
     };
 
     /// @brief Specification of a component to be added to an entity in a prefab instance.
-    struct TEMPEST_API added_component
+    struct TEMPEST_SCENE_API added_component
     {
         id_path target;
         staged_component component = {};
     };
 
     /// @brief Collection of structural and field-level overrides applied to a prefab instance.
-    struct TEMPEST_API prefab_overrides
+    struct TEMPEST_SCENE_API prefab_overrides
     {
         vector<field_override> field_overrides;
         vector<removed_component> removed_components;

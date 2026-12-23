@@ -1,7 +1,6 @@
 #ifndef tempest_render_system_resource_pool_hpp
 #define tempest_render_system_resource_pool_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/flat_unordered_map.hpp>
 #include <tempest/guid.hpp>
@@ -16,7 +15,7 @@
 
 namespace tempest::render_system
 {
-    struct TEMPEST_API scene_constants
+    struct TEMPEST_RENDER_SYSTEM_API scene_constants
     {
         static constexpr uint32_t default_indirect_lighting_flags = 0U;
         static constexpr uint32_t indirect_flag_prev_hdr_valid = 1U << 0U;
@@ -50,7 +49,7 @@ namespace tempest::render_system
         math::vec4<float> cluster_depth_params{0.1F, 1000.0F, 0.0F, 0.0F}; // near, far, log(far/near), pad
     };
 
-    struct TEMPEST_API shadow_cascade_data
+    struct TEMPEST_RENDER_SYSTEM_API shadow_cascade_data
     {
         math::mat4<float> view_proj{1.0F};
         math::vec4<float> uv_offset_scale{0.0F, 0.0F, 1.0F, 1.0F}; // xy = offset, zw = scale in atlas
@@ -58,7 +57,7 @@ namespace tempest::render_system
         float padding[3]{0.0F, 0.0F, 0.0F};
     };
 
-    struct TEMPEST_API directional_shadow_data
+    struct TEMPEST_RENDER_SYSTEM_API directional_shadow_data
     {
         shadow_cascade_data cascades[4];
         uint32_t cascade_count{4};
@@ -85,7 +84,7 @@ namespace tempest::render_system
         force,      // Force generation of the complete mip chain from level 0 down to 1x1.
     };
 
-    struct TEMPEST_API resource_pool_config
+    struct TEMPEST_RENDER_SYSTEM_API resource_pool_config
     {
         uint32_t initial_vertex_buffer_size{128 * 1024 * 1024};
         uint32_t max_mesh_count{65536};
@@ -99,14 +98,14 @@ namespace tempest::render_system
         mipmap_generation_mode default_mipmap_mode{mipmap_generation_mode::if_missing};
     };
 
-    struct TEMPEST_API texture_entry
+    struct TEMPEST_RENDER_SYSTEM_API texture_entry
     {
         rhi::texture_handle texture{};
         rhi::texture_view_handle view{};
         rhi::descriptor_handle descriptor{};
     };
 
-    class TEMPEST_API resource_pool
+    class TEMPEST_RENDER_SYSTEM_API resource_pool
     {
       public:
         explicit resource_pool(rhi::device& dev, resource_pool_config cfg = {});

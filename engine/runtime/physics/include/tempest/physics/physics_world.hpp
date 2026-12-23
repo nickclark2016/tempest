@@ -1,7 +1,6 @@
 #ifndef TEMPEST_PHYSICS_PHYSICS_WORLD_HPP
 #define TEMPEST_PHYSICS_PHYSICS_WORLD_HPP
 
-#include <tempest/api.hpp>
 #include <tempest/chrono.hpp>
 #include <tempest/int.hpp>
 #include <tempest/memory.hpp>
@@ -19,7 +18,7 @@ namespace tempest::physics
         jolt::shim::shape_handle shape = nullptr;
     };
 
-    class TEMPEST_API physics_world
+    class TEMPEST_PHYSICS_API physics_world
     {
       public:
         using character_record = character_entry;

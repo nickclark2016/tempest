@@ -1,7 +1,6 @@
 #ifndef tempest_render_system_light_culling_pass_hpp
 #define tempest_render_system_light_culling_pass_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/optional.hpp>
@@ -40,7 +39,7 @@ namespace tempest::render_system
         uint32_t padding{0};
     };
 
-    TEMPEST_API auto add_light_culling_pass(
+    TEMPEST_RENDER_SYSTEM_API auto add_light_culling_pass(
         render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
         render_graph::rg_buffer_id cluster_bounds_buf, render_graph::rg_buffer_id lights_buf,
         const cluster_grid_create_info& create_info, uint32_t light_count,

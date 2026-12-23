@@ -1,7 +1,6 @@
 #ifndef tempest_core_functional_hpp
 #define tempest_core_functional_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/comparators.hpp>
 #include <tempest/invoke.hpp>
 #include <tempest/memory.hpp>

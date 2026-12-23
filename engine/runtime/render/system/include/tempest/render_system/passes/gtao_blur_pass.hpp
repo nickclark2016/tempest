@@ -1,7 +1,6 @@
 #ifndef TEMPEST_RENDER_SYSTEM_PASSES_GTAO_BLUR_PASS_HPP
 #define TEMPEST_RENDER_SYSTEM_PASSES_GTAO_BLUR_PASS_HPP
 
-#include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/render_graph/render_graph.hpp>
@@ -23,7 +22,7 @@ namespace tempest::render_system
     static constexpr float default_depth_discontinuity_threshold = 0.05F;
     static constexpr float default_blur_resolution_scale = 1.0F;
 
-    TEMPEST_API auto add_gtao_blur_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
+    TEMPEST_RENDER_SYSTEM_API auto add_gtao_blur_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
                                         render_graph::rg_texture_id gtao_raw_tex,
                                         render_graph::rg_texture_id linear_depth_tex,
                                         float depth_discontinuity_threshold = default_depth_discontinuity_threshold,

@@ -1,7 +1,6 @@
 #ifndef tempest_profiler_types_hpp
 #define tempest_profiler_types_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/inplace_vector.hpp>
 #include <tempest/int.hpp>
 #include <tempest/optional.hpp>

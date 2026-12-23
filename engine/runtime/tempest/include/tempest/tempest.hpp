@@ -1,7 +1,6 @@
 #ifndef tempest_tempest_engine_h
 #define tempest_tempest_engine_h
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/asset_database.hpp>
 #include <tempest/asset_type_registry.hpp>
@@ -27,7 +26,7 @@
 namespace tempest
 {
     /// \brief Configuration options for initializing standalone_engine_context.
-    struct TEMPEST_API engine_config
+    struct TEMPEST_TEMPEST_API engine_config
     {
         bool headless{false};
         float fixed_timestep{1.0F / 60.0F};
@@ -39,7 +38,7 @@ namespace tempest
     /// callbacks.
     /// \brief The engine context is the main interface for interacting with the engine core and simulation systems.
     /// It provides access to entities, events, logging, jobs, profiler, and runs the master template method loop.
-    class TEMPEST_API engine_context
+    class TEMPEST_TEMPEST_API engine_context
     {
       public:
         static constexpr bool default_single_step_requested = false;
@@ -165,11 +164,11 @@ namespace tempest
     };
 
     /// \brief Context interface providing access to presentation, rendering, and asset registries.
-    class TEMPEST_API client_context : public engine_context
+    class TEMPEST_TEMPEST_API client_context : public engine_context
     {
       public:
         /// \brief Information about a registered window, containing its handle and input group.
-        struct TEMPEST_API window_registration_info
+        struct TEMPEST_TEMPEST_API window_registration_info
         {
             window_handle handle{null_window_handle};
             core::input_group inputs{};
@@ -221,10 +220,10 @@ namespace tempest
         [[nodiscard]] virtual auto has_renderer() const noexcept -> bool = 0;
     };
 
-    class TEMPEST_API standalone_engine_context : public client_context
+    class TEMPEST_TEMPEST_API standalone_engine_context : public client_context
     {
       public:
-        struct TEMPEST_API window_context
+        struct TEMPEST_TEMPEST_API window_context
         {
             window_handle handle{null_window_handle};
             rhi::raw_surface_handle raw_surface{};

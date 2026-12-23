@@ -1,7 +1,6 @@
 #ifndef tempest_scene_prefab_instance_component_hpp
 #define tempest_scene_prefab_instance_component_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/guid.hpp>
 #include <tempest/int.hpp>
 #include <tempest/scene/prefab_overrides.hpp>
@@ -11,7 +10,7 @@
 namespace tempest::scene
 {
     /// @brief Attached to the root entity of an instantiated prefab to identify its source asset and overrides.
-    struct TEMPEST_API prefab_instance_component
+    struct TEMPEST_SCENE_API prefab_instance_component
     {
         static constexpr guid default_prefab_guid = {};
         static constexpr entity_local_id default_instance_local_id = {};
@@ -22,7 +21,7 @@ namespace tempest::scene
     };
 
     /// @brief Attached to each member entity of an instantiated prefab to record its local ID within the template.
-    struct TEMPEST_API prefab_member_component
+    struct TEMPEST_SCENE_API prefab_member_component
     {
         static constexpr entity_local_id default_template_local_id = {};
 

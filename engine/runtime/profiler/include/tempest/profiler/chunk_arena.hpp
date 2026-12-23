@@ -1,7 +1,6 @@
 #ifndef tempest_profiler_chunk_arena_hpp
 #define tempest_profiler_chunk_arena_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/memory.hpp>
 #include <tempest/mutex.hpp>
@@ -11,7 +10,7 @@
 
 namespace tempest::profiler
 {
-    class TEMPEST_API event_chunk
+    class TEMPEST_PROFILER_API event_chunk
     {
       public:
         static constexpr size_t chunk_capacity_bytes = 64 * 1024; // 64 KB
@@ -51,7 +50,7 @@ namespace tempest::profiler
         uint64_t _thread_id{0};
     };
 
-    class TEMPEST_API chunk_pool
+    class TEMPEST_PROFILER_API chunk_pool
     {
       public:
         chunk_pool() = default;

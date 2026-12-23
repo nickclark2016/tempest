@@ -1,7 +1,6 @@
 #ifndef tempest_job_main_thread_executor_hpp
 #define tempest_job_main_thread_executor_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/coroutine.hpp>
 #include <tempest/functional.hpp>
@@ -16,7 +15,7 @@ namespace tempest::job
 
     /// @brief Represents a unit of work to be dispatched on the main thread,
     ///        wrapping either an executable callback or a suspended coroutine handle.
-    struct TEMPEST_API main_thread_task
+    struct TEMPEST_JOB_API main_thread_task
     {
         enum class task_kind : uint8_t
         {
@@ -56,7 +55,7 @@ namespace tempest::job
 
     /// @brief Lock-free bounded multi-producer, single-consumer executor confined to the main thread.
     ///        Allows any worker or thread to post callbacks or schedule suspended coroutines for main-thread execution.
-    class TEMPEST_API main_thread_executor
+    class TEMPEST_JOB_API main_thread_executor
     {
       public:
         static constexpr size_t default_capacity = 2048;
@@ -97,7 +96,7 @@ namespace tempest::job
 
     /// @brief Coroutine awaiter that suspends the active coroutine and enqueues its resumption
     ///        onto the specified main_thread_executor.
-    struct TEMPEST_API resume_on_main_thread
+    struct TEMPEST_JOB_API resume_on_main_thread
     {
         explicit resume_on_main_thread(main_thread_executor& executor) noexcept
             : _executor{executor}

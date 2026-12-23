@@ -1,7 +1,6 @@
 #ifndef tempest_scene_scene_codec_hpp
 #define tempest_scene_scene_codec_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/json.hpp>
 #include <tempest/scene/scene_entity_component.hpp>
@@ -14,7 +13,7 @@
 namespace tempest::scene
 {
     /// @brief Formatting and encoding options for scene serialization.
-    struct TEMPEST_API scene_serialize_options
+    struct TEMPEST_SCENE_API scene_serialize_options
     {
         static constexpr json_format default_format = json_format::pretty;
 
@@ -22,7 +21,7 @@ namespace tempest::scene
     };
 
     /// @brief Output result of deserializing a scene document into an entity registry.
-    struct TEMPEST_API scene_deserialize_result
+    struct TEMPEST_SCENE_API scene_deserialize_result
     {
         static constexpr bool default_success = false;
 
@@ -36,7 +35,7 @@ namespace tempest::scene
     class prefab_cache;
 
     /// @brief Serialization and deserialization codec for Tempest scene documents (.tscene).
-    class TEMPEST_API scene_codec
+    class TEMPEST_SCENE_API scene_codec
     {
       public:
         /// @brief Serializes a hierarchy of root entities and their descendants to a .tscene JSON string.

@@ -12,12 +12,6 @@ project('rhi-examples', function()
         '%{cfg.objdir}/shaders',
     }
 
-    filter('options:shared-engine', function()
-        defines {
-            'TEMPEST_SHARED_LIB',
-        }
-    end)
-
     local function touch_cmd(file)
         if _ACTION and _ACTION:startswith('vs') then
             return 'powershell -NoProfile -Command "(Get-Item \'' .. file .. '\').LastWriteTime = Get-Date"'

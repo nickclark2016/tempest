@@ -1,7 +1,6 @@
 #ifndef tempest_editor_core_render_settings_window_hpp
 #define tempest_editor_core_render_settings_window_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/int.hpp>
 #include <tempest/optional.hpp>

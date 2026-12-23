@@ -1,7 +1,6 @@
 #ifndef tempest_editor_core_project_tree_model_hpp
 #define tempest_editor_core_project_tree_model_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/asset_type_id.hpp>
 #include <tempest/file_watcher.hpp>
 #include <tempest/filesystem.hpp>

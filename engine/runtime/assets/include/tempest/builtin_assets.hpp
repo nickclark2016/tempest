@@ -1,7 +1,6 @@
 #ifndef tempest_assets_builtin_assets_hpp
 #define tempest_assets_builtin_assets_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/asset_database.hpp>
 #include <tempest/guid.hpp>
@@ -70,35 +69,35 @@ namespace tempest::assets::builtin
     // Canonical Geometry Generators
     // =========================================================================
 
-    [[nodiscard]] TEMPEST_API auto create_plane_mesh(float size = 1.0f) -> core::mesh;
-    [[nodiscard]] TEMPEST_API auto create_box_mesh(float size = 1.0f) -> core::mesh;
-    [[nodiscard]] TEMPEST_API auto create_sphere_mesh(float radius = 0.5f, uint32_t rings = 16, uint32_t sectors = 32)
+    [[nodiscard]] TEMPEST_ASSETS_API auto create_plane_mesh(float size = 1.0f) -> core::mesh;
+    [[nodiscard]] TEMPEST_ASSETS_API auto create_box_mesh(float size = 1.0f) -> core::mesh;
+    [[nodiscard]] TEMPEST_ASSETS_API auto create_sphere_mesh(float radius = 0.5f, uint32_t rings = 16, uint32_t sectors = 32)
         -> core::mesh;
-    [[nodiscard]] TEMPEST_API auto create_capsule_mesh(float radius = 0.25f, float height = 1.0f, uint32_t rings = 8,
+    [[nodiscard]] TEMPEST_ASSETS_API auto create_capsule_mesh(float radius = 0.25f, float height = 1.0f, uint32_t rings = 8,
                                                        uint32_t sectors = 16) -> core::mesh;
-    [[nodiscard]] TEMPEST_API auto create_cylinder_mesh(float radius = 0.5f, float height = 1.0f,
+    [[nodiscard]] TEMPEST_ASSETS_API auto create_cylinder_mesh(float radius = 0.5f, float height = 1.0f,
                                                         uint32_t sectors = 32) -> core::mesh;
 
     // =========================================================================
     // Canonical Texture Generators
     // =========================================================================
 
-    [[nodiscard]] TEMPEST_API auto create_missing_texture() -> core::texture;
-    [[nodiscard]] TEMPEST_API auto create_white_texture() -> core::texture;
-    [[nodiscard]] TEMPEST_API auto create_normal_flat_texture() -> core::texture;
+    [[nodiscard]] TEMPEST_ASSETS_API auto create_missing_texture() -> core::texture;
+    [[nodiscard]] TEMPEST_ASSETS_API auto create_white_texture() -> core::texture;
+    [[nodiscard]] TEMPEST_ASSETS_API auto create_normal_flat_texture() -> core::texture;
 
     // =========================================================================
     // Canonical Material Generators
     // =========================================================================
 
-    [[nodiscard]] TEMPEST_API auto create_default_material() -> core::material;
-    [[nodiscard]] TEMPEST_API auto create_missing_material() -> core::material;
+    [[nodiscard]] TEMPEST_ASSETS_API auto create_default_material() -> core::material;
+    [[nodiscard]] TEMPEST_ASSETS_API auto create_missing_material() -> core::material;
 
     // =========================================================================
     // Registration
     // =========================================================================
 
-    TEMPEST_API auto register_builtin_assets(asset_database& database, core::mesh_registry* mesh_reg = nullptr,
+    TEMPEST_ASSETS_API auto register_builtin_assets(asset_database& database, core::mesh_registry* mesh_reg = nullptr,
                                              core::texture_registry* texture_reg = nullptr,
                                              core::material_registry* material_reg = nullptr) -> void;
 } // namespace tempest::assets::builtin

@@ -2,7 +2,6 @@
 #define tempest_job_job_system_hpp
 
 #include <tempest/algorithm.hpp>
-#include <tempest/api.hpp>
 #include <tempest/atomic.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/coroutine.hpp>
@@ -40,7 +39,7 @@ namespace tempest::job
         optional<cpu_topology> topology = nullopt;
     };
 
-    class TEMPEST_API job_system
+    class TEMPEST_JOB_API job_system
     {
       public:
         struct queue_item

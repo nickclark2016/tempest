@@ -1,7 +1,6 @@
 #ifndef tempest_editor_core_editor_log_sink_hpp
 #define tempest_editor_core_editor_log_sink_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/atomic.hpp>
 #include <tempest/int.hpp>
 #include <tempest/intrusive_stack.hpp>

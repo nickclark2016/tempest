@@ -1,7 +1,6 @@
 #ifndef tempest_logger_logger_hpp
 #define tempest_logger_logger_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/concepts.hpp>
 #include <tempest/int.hpp>
 #include <tempest/mutex.hpp>
@@ -32,7 +31,7 @@ namespace tempest
         source_location source;
     };
 
-    class TEMPEST_API log_sink
+    class TEMPEST_LOGGER_API log_sink
     {
       public:
         explicit log_sink(log_level min_level = log_level::trace, log_level max_level = log_level::fatal);
@@ -54,7 +53,7 @@ namespace tempest
         log_level _max_level;
     };
 
-    class TEMPEST_API stdout_log_sink : public log_sink
+    class TEMPEST_LOGGER_API stdout_log_sink : public log_sink
     {
       public:
         using log_sink::log_sink;
@@ -63,7 +62,7 @@ namespace tempest
         void do_log(const log_record& record) override;
     };
 
-    class TEMPEST_API mt_stdout_log_sink final : public stdout_log_sink
+    class TEMPEST_LOGGER_API mt_stdout_log_sink final : public stdout_log_sink
     {
       public:
         using stdout_log_sink::stdout_log_sink;
@@ -77,10 +76,10 @@ namespace tempest
 
     namespace detail
     {
-        TEMPEST_API auto capture_wall_clock_base() noexcept -> int64_t;
+        TEMPEST_LOGGER_API auto capture_wall_clock_base() noexcept -> int64_t;
     }
 
-    class TEMPEST_API logger
+    class TEMPEST_LOGGER_API logger
     {
       public:
         logger();

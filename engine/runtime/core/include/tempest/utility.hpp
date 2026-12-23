@@ -1,7 +1,6 @@
 #ifndef tempest_core_utility_hpp
 #define tempest_core_utility_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/compare.hpp>
 #include <tempest/concepts.hpp>
 #include <tempest/forward.hpp>
@@ -444,7 +443,7 @@ namespace tempest
     template <auto V>
     inline constexpr nontype_t<V> nontype{};
 
-    struct TEMPEST_API in_place_t
+    struct TEMPEST_CORE_API in_place_t
     {
         constexpr explicit in_place_t() = default;
     };
@@ -509,13 +508,13 @@ namespace tempest
     template <typename... Ts>
     using make_sequence_for = make_index_sequence<sizeof...(Ts)>;
 
-    TEMPEST_API
+    TEMPEST_CORE_API
     auto memcpy(void* dst, const void* src, size_t count) noexcept -> void*;
 
-    TEMPEST_API
+    TEMPEST_CORE_API
     auto memset(void* dst, int ch, size_t count) noexcept -> void*;
 
-    struct TEMPEST_API init_list_t
+    struct TEMPEST_CORE_API init_list_t
     {
     };
 

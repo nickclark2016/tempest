@@ -1,7 +1,6 @@
 #ifndef tempest_core_flat_unordered_map_hpp
 #define tempest_core_flat_unordered_map_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/assert.hpp>
 #include <tempest/bit.hpp>
@@ -26,7 +25,7 @@ namespace tempest
         constexpr metadata_entry deleted_entry = 0b1000'0000;
 
         /// @brief Strategy for metadata entry operations.
-        struct TEMPEST_API metadata_entry_strategy
+        struct TEMPEST_CORE_API metadata_entry_strategy
         {
             /// @brief Fetches if the metadata entry represents an empty slot.
             /// @param e Entry to check.
@@ -44,7 +43,7 @@ namespace tempest
             [[nodiscard]] auto is_deleted(metadata_entry e) const noexcept -> bool;
         };
 
-        struct TEMPEST_API metadata_group
+        struct TEMPEST_CORE_API metadata_group
         {
             static constexpr size_t group_size = 16;
 

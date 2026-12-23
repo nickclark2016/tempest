@@ -1,7 +1,6 @@
 #ifndef tempest_core_json_hpp
 #define tempest_core_json_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/int.hpp>
 #include <tempest/memory.hpp>
@@ -36,7 +35,7 @@ namespace tempest
     class json_array_mut;
     class json_writer;
 
-    class TEMPEST_API json_value
+    class TEMPEST_CORE_API json_value
     {
       public:
         constexpr json_value() noexcept = default;
@@ -121,7 +120,7 @@ namespace tempest
         json_value value;
     };
 
-    class TEMPEST_API json_object_iterator
+    class TEMPEST_CORE_API json_object_iterator
     {
       public:
         using value_type = json_member;
@@ -152,7 +151,7 @@ namespace tempest
         size_t _max{0};
     };
 
-    class TEMPEST_API json_array_iterator
+    class TEMPEST_CORE_API json_array_iterator
     {
       public:
         using value_type = json_value;
@@ -183,7 +182,7 @@ namespace tempest
         size_t _max{0};
     };
 
-    class TEMPEST_API json_object
+    class TEMPEST_CORE_API json_object
     {
       public:
         constexpr json_object() noexcept = default;
@@ -225,7 +224,7 @@ namespace tempest
         const void* _val{nullptr};
     };
 
-    class TEMPEST_API json_array
+    class TEMPEST_CORE_API json_array
     {
       public:
         constexpr json_array() noexcept = default;
@@ -274,7 +273,7 @@ namespace tempest
     {
     }
 
-    class TEMPEST_API json_document
+    class TEMPEST_CORE_API json_document
     {
       public:
         json_document() noexcept = default;
@@ -309,7 +308,7 @@ namespace tempest
         void* _doc{nullptr};
     };
 
-    class TEMPEST_API json_object_mut
+    class TEMPEST_CORE_API json_object_mut
     {
       public:
         constexpr json_object_mut() noexcept = default;
@@ -359,7 +358,7 @@ namespace tempest
         void* _val{nullptr};
     };
 
-    class TEMPEST_API json_array_mut
+    class TEMPEST_CORE_API json_array_mut
     {
       public:
         constexpr json_array_mut() noexcept = default;
@@ -409,7 +408,7 @@ namespace tempest
         void* _val{nullptr};
     };
 
-    class TEMPEST_API json_writer
+    class TEMPEST_CORE_API json_writer
     {
       public:
         struct impl;

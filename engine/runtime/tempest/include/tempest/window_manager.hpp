@@ -1,7 +1,6 @@
 #ifndef tempest_window_manager_hpp
 #define tempest_window_manager_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/functional.hpp>
 #include <tempest/input.hpp>
 #include <tempest/int.hpp>
@@ -35,7 +34,7 @@ namespace tempest
     };
 
     /// \brief Manages OS windows, GLFW encapsulation, event dispatching, and WSI handle generation.
-    class TEMPEST_API window_manager
+    class TEMPEST_TEMPEST_API window_manager
     {
       public:
         window_manager();

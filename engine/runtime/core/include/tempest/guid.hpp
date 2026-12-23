@@ -2,7 +2,6 @@
 #define tempest_guid_hpp
 
 #include <tempest/algorithm.hpp>
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/hash.hpp>
 #include <tempest/int.hpp>
@@ -12,7 +11,7 @@
 
 namespace tempest
 {
-    struct TEMPEST_API guid
+    struct TEMPEST_CORE_API guid
     {
         static constexpr size_t size = 16;
 
@@ -21,13 +20,13 @@ namespace tempest
         static auto generate_random_guid() -> guid;
     };
 
-    TEMPEST_API
+    TEMPEST_CORE_API
     inline bool operator==(const guid& lhs, const guid& rhs) noexcept // NOLINT(modernize-use-trailing-return-type)
     {
         return lhs.data == rhs.data;
     }
 
-    TEMPEST_API
+    TEMPEST_CORE_API
     inline bool operator!=(const guid& lhs, const guid& rhs) noexcept // NOLINT(modernize-use-trailing-return-type)
     {
         return !(lhs == rhs);
@@ -44,8 +43,8 @@ namespace tempest
         }
     };
 
-    [[nodiscard]] TEMPEST_API auto to_string(const guid& uid) -> string;
-    [[nodiscard]] TEMPEST_API auto parse_guid(string_view str) noexcept -> optional<guid>;
+    [[nodiscard]] TEMPEST_CORE_API auto to_string(const guid& uid) -> string;
+    [[nodiscard]] TEMPEST_CORE_API auto parse_guid(string_view str) noexcept -> optional<guid>;
 }; // namespace tempest
 
 #endif // tempest_guid_hpp

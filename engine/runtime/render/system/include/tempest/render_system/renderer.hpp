@@ -2,7 +2,6 @@
 #define tempest_render_system_renderer_hpp
 
 #include <tempest/algorithm.hpp>
-#include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/ecs_events.hpp>
 #include <tempest/flat_unordered_map.hpp>
@@ -175,7 +174,7 @@ namespace tempest::render_system
         far_field_gi_mode far_field_mode = default_far_field_mode;
     };
 
-    struct TEMPEST_API renderer_config
+    struct TEMPEST_RENDER_SYSTEM_API renderer_config
     {
         static constexpr float default_cluster_far_plane = 1000.0F;
         static constexpr uint32_t default_max_shadow_atlas_dimension = 16384U;
@@ -207,7 +206,7 @@ namespace tempest::render_system
         slot_out_of_bounds,
     };
 
-    struct TEMPEST_API renderer_inputs
+    struct TEMPEST_RENDER_SYSTEM_API renderer_inputs
     {
         ecs::registry* entity_registry{nullptr};
         camera_system* camera_sys{nullptr};
@@ -218,10 +217,10 @@ namespace tempest::render_system
         profiler::profiler_session* profiler{nullptr};
     };
 
-    class TEMPEST_API renderer
+    class TEMPEST_RENDER_SYSTEM_API renderer
     {
       public:
-        class TEMPEST_API builder
+        class TEMPEST_RENDER_SYSTEM_API builder
         {
           public:
             builder() = default;

@@ -2,7 +2,6 @@
 #define tempest_render_graph_flight_texture_hpp
 
 #include <tempest/algorithm.hpp>
-#include <tempest/api.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/inplace_vector.hpp>
 #include <tempest/memory.hpp>
@@ -25,7 +24,7 @@ namespace tempest::render_graph
     ///
     /// Manages K physical texture allocations (matching frames in flight) in an explicit slot ring.
     /// Resources persist across frame graph compilation/execution and are indexed directly by flight slot.
-    class TEMPEST_API flight_texture
+    class TEMPEST_RENDER_GRAPH_API flight_texture
     {
       public:
         [[nodiscard]] static auto create(rhi::device& dev, const flight_texture_desc& desc, uint32_t surface_width,

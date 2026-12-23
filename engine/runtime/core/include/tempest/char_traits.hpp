@@ -2,7 +2,6 @@
 #define tempest_core_char_traits_hpp
 
 #include <tempest/algorithm.hpp>
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/int.hpp>
 #include <tempest/iterator.hpp>

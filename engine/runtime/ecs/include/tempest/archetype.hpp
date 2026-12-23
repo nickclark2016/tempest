@@ -2,7 +2,6 @@
 #define tempest_ecs_archetype_hpp
 
 #include <tempest/algorithm.hpp>
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/assert.hpp>
 #include <tempest/bit.hpp>
@@ -89,7 +88,7 @@ namespace tempest::ecs
         return registry.type_info(idx);
     }
 
-    class TEMPEST_API basic_archetype_storage
+    class TEMPEST_ECS_API basic_archetype_storage
     {
       public:
         basic_archetype_storage(basic_archetype_type_info info, size_t initial_capacity = 0);
@@ -124,7 +123,7 @@ namespace tempest::ecs
         return _size;
     }
 
-    struct TEMPEST_API basic_archetype_key
+    struct TEMPEST_ECS_API basic_archetype_key
     {
         uint32_t index;
         uint32_t generation;
@@ -140,7 +139,7 @@ namespace tempest::ecs
         return !(lhs == rhs);
     }
 
-    class TEMPEST_API basic_archetype
+    class TEMPEST_ECS_API basic_archetype
     {
       public:
         using key_type = basic_archetype_key;
@@ -959,7 +958,7 @@ namespace tempest::ecs
     class registry_snapshot;
     class raw_registry_access;
 
-    class TEMPEST_API basic_archetype_registry
+    class TEMPEST_ECS_API basic_archetype_registry
     {
       public:
         static constexpr size_t max_component_types = component_type_registry::max_component_types;
@@ -1116,7 +1115,7 @@ namespace tempest::ecs
 
     /// @brief Opaque snapshot capturing all archetype storage data, entity store versions,
     /// free list state, entity mappings, and name tables for Play Mode restoration.
-    class TEMPEST_API registry_snapshot
+    class TEMPEST_ECS_API registry_snapshot
     {
       public:
         registry_snapshot() = default;
@@ -1144,7 +1143,7 @@ namespace tempest::ecs
     /// @brief Friended system-level accessor for type-erased component manipulation.
     /// Exposes raw storage operations needed by serializers, inspectors, and tools
     /// without polluting the type-safe public interface of basic_archetype_registry.
-    class TEMPEST_API raw_registry_access
+    class TEMPEST_ECS_API raw_registry_access
     {
       public:
         [[nodiscard]] static auto has(const basic_archetype_registry& registry,
@@ -1199,7 +1198,7 @@ namespace tempest::ecs
         }
     };
 
-    struct TEMPEST_API self_component
+    struct TEMPEST_ECS_API self_component
     {
         basic_archetype_registry::entity_type entity;
     };
@@ -2051,26 +2050,26 @@ namespace tempest::ecs
         return {*_registry, tombstone};
     }
 
-    TEMPEST_API auto reparent(basic_archetype_registry& reg, basic_archetype_registry::entity_type child,
+    TEMPEST_ECS_API auto reparent(basic_archetype_registry& reg, basic_archetype_registry::entity_type child,
                               basic_archetype_registry::entity_type new_parent,
                               basic_archetype_registry::entity_type insert_before = tombstone) -> bool;
 
-    TEMPEST_API auto reparent_head(basic_archetype_registry& reg, basic_archetype_registry::entity_type child,
+    TEMPEST_ECS_API auto reparent_head(basic_archetype_registry& reg, basic_archetype_registry::entity_type child,
                                    basic_archetype_registry::entity_type new_parent) -> bool;
 
-    TEMPEST_API auto reparent_children(basic_archetype_registry& reg,
+    TEMPEST_ECS_API auto reparent_children(basic_archetype_registry& reg,
                                        span<const basic_archetype_registry::entity_type> children,
                                        basic_archetype_registry::entity_type new_parent,
                                        basic_archetype_registry::entity_type insert_before = tombstone) -> bool;
 
-    TEMPEST_API void unlink(basic_archetype_registry& reg, basic_archetype_registry::entity_type child);
+    TEMPEST_ECS_API void unlink(basic_archetype_registry& reg, basic_archetype_registry::entity_type child);
 
-    TEMPEST_API void destroy_recursive(basic_archetype_registry& reg, basic_archetype_registry::entity_type root);
+    TEMPEST_ECS_API void destroy_recursive(basic_archetype_registry& reg, basic_archetype_registry::entity_type root);
 
-    TEMPEST_API void destroy_and_reparent_children(basic_archetype_registry& reg,
+    TEMPEST_ECS_API void destroy_and_reparent_children(basic_archetype_registry& reg,
                                                    basic_archetype_registry::entity_type target);
 
-    TEMPEST_API void create_parent_child_relationship(basic_archetype_registry& reg,
+    TEMPEST_ECS_API void create_parent_child_relationship(basic_archetype_registry& reg,
                                                       basic_archetype_registry::entity_type parent,
                                                       basic_archetype_registry::entity_type child);
 

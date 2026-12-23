@@ -1,7 +1,6 @@
 #ifndef tempest_render_graph_gpu_sync_point_hpp
 #define tempest_render_graph_gpu_sync_point_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/coroutine.hpp>
 #include <tempest/expected.hpp>
@@ -45,7 +44,7 @@ namespace tempest::render_graph
         atomic<wait_state> state{wait_state::pending};
     };
 
-    class TEMPEST_API gpu_sync_point
+    class TEMPEST_RENDER_GRAPH_API gpu_sync_point
     {
       public:
         gpu_sync_point(gpu_timeline_monitor& monitor, rhi::host_sync_point sync_point,

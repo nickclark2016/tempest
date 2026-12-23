@@ -1,7 +1,6 @@
 #ifndef tempest_job_when_all_hpp
 #define tempest_job_when_all_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/atomic.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/int.hpp>

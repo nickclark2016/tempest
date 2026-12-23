@@ -17,15 +17,10 @@ project('scene', function()
         }
     end)
 
-    filter('options:shared-engine', function()
-        defines {
-            'TEMPEST_API_EXPORT',
-        }
-    end)
+    tempest_runtime_module_api('TEMPEST_SCENE_API')
 
     usage('PUBLIC', function()
         uses {
-            'api',
             'assets',
             'core',
             'ecs',

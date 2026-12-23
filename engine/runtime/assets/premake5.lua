@@ -16,15 +16,10 @@ project('assets', function()
         'tinyexr',
     }
 
-    filter('options:shared-engine', function()
-        defines {
-            'TEMPEST_API_EXPORT',
-        }
-    end)
+    tempest_runtime_module_api('TEMPEST_ASSETS_API')
 
     usage('PUBLIC', function()
         uses {
-            'api',
             'core',
             'ecs',
             'logger',

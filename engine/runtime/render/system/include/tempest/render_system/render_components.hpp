@@ -1,7 +1,6 @@
 #ifndef tempest_render_system_render_components_hpp
 #define tempest_render_system_render_components_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/guid.hpp>
 #include <tempest/int.hpp>
@@ -16,7 +15,7 @@
 
 namespace tempest::render_system
 {
-    struct TEMPEST_API mesh_layout
+    struct TEMPEST_RENDER_SYSTEM_API mesh_layout
     {
         uint64_t vertex_buffer_address{0};
         uint32_t mesh_start_offset{0};
@@ -47,7 +46,7 @@ namespace tempest::render_system
         transmissive = 3,
     };
 
-    struct TEMPEST_API material_payload
+    struct TEMPEST_RENDER_SYSTEM_API material_payload
     {
         static constexpr int32_t invalid_texture_id = -1;
 
@@ -74,7 +73,7 @@ namespace tempest::render_system
         material_type type{material_type::opaque};
     };
 
-    struct TEMPEST_API object_payload
+    struct TEMPEST_RENDER_SYSTEM_API object_payload
     {
         math::mat4<float> model{1.0F};
         math::mat4<float> inv_transpose_model{1.0F};
@@ -85,7 +84,7 @@ namespace tempest::render_system
         uint32_t padding{0};
     };
 
-    struct TEMPEST_API indirect_command
+    struct TEMPEST_RENDER_SYSTEM_API indirect_command
     {
         uint32_t vertex_count{0};
         uint32_t instance_count{0};
@@ -93,7 +92,7 @@ namespace tempest::render_system
         uint32_t first_instance{0};
     };
 
-    struct TEMPEST_API indexed_indirect_command
+    struct TEMPEST_RENDER_SYSTEM_API indexed_indirect_command
     {
         uint32_t index_count{0};
         uint32_t instance_count{0};
@@ -108,7 +107,7 @@ namespace tempest::render_system
         render_texture = 1,
     };
 
-    struct TEMPEST_API camera_component
+    struct TEMPEST_RENDER_SYSTEM_API camera_component
     {
         static constexpr float default_aspect_ratio = 16.0F / 9.0F;
         static constexpr float default_vertical_fov = 1.04719755F; // ~60 degrees
@@ -127,11 +126,11 @@ namespace tempest::render_system
         bool is_active = default_is_active;
     };
 
-    struct TEMPEST_API active_camera_component
+    struct TEMPEST_RENDER_SYSTEM_API active_camera_component
     {
     };
 
-    struct TEMPEST_API directional_light_component
+    struct TEMPEST_RENDER_SYSTEM_API directional_light_component
     {
         static constexpr math::vec3<float> default_color = {1.0F, 1.0F, 1.0F};
         static constexpr float default_intensity = 1.0F;
@@ -140,7 +139,7 @@ namespace tempest::render_system
         float intensity = default_intensity;
     };
 
-    struct TEMPEST_API point_light_component
+    struct TEMPEST_RENDER_SYSTEM_API point_light_component
     {
         static constexpr math::vec3<float> default_color = {1.0F, 1.0F, 1.0F};
         static constexpr float default_intensity = 1.0F;
@@ -151,7 +150,7 @@ namespace tempest::render_system
         float range = default_range;
     };
 
-    struct TEMPEST_API light_payload
+    struct TEMPEST_RENDER_SYSTEM_API light_payload
     {
         math::vec4<float> color_intensity{1.0F, 1.0F, 1.0F, 1.0F};   // rgb = color, w = intensity
         math::vec4<float> position_falloff{0.0F, 0.0F, 0.0F, 10.0F}; // xyz = world position, w = range/radius
@@ -170,7 +169,7 @@ namespace tempest::render_system
         scene_cascade_tint = 4,
     };
 
-    struct TEMPEST_API shadow_caster_component
+    struct TEMPEST_RENDER_SYSTEM_API shadow_caster_component
     {
         static constexpr uint32_t default_resolution = 2048;
         static constexpr uint32_t default_num_cascades = 4;

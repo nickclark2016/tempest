@@ -1,7 +1,6 @@
 #ifndef tempest_game_module_hpp
 #define tempest_game_module_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/span.hpp>
 #include <tempest/string_view.hpp>

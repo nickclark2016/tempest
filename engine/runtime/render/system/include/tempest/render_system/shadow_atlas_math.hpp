@@ -1,7 +1,6 @@
 #ifndef tempest_render_system_shadow_atlas_math_hpp
 #define tempest_render_system_shadow_atlas_math_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/vec2.hpp>
 
@@ -15,7 +14,7 @@ namespace tempest::render_system
         does_not_fit,
     };
 
-    struct TEMPEST_API shadow_atlas_plan
+    struct TEMPEST_RENDER_SYSTEM_API shadow_atlas_plan
     {
         math::vec2<uint32_t> atlas_size{0, 0};
         uint32_t effective_cascade_resolution{0};
@@ -28,7 +27,7 @@ namespace tempest::render_system
     /// @param max_atlas_dim The maximum supported texture dimension (e.g. from device limits).
     /// @param padding Border padding around each cascade tile in pixels.
     /// @return The maximum number of cascades that can be packed.
-    [[nodiscard]] TEMPEST_API auto compute_max_cascades_for_resolution(uint32_t cascade_res, uint32_t max_atlas_dim,
+    [[nodiscard]] TEMPEST_RENDER_SYSTEM_API auto compute_max_cascades_for_resolution(uint32_t cascade_res, uint32_t max_atlas_dim,
                                                                        uint32_t padding = 4) noexcept
         -> expected<uint32_t, shadow_atlas_error>;
 
@@ -37,7 +36,7 @@ namespace tempest::render_system
     /// @param max_atlas_dim The maximum supported texture dimension.
     /// @param padding Border padding around each cascade tile in pixels.
     /// @return The largest power-of-two resolution (e.g. 512, 1024, 2048, 4096) such that num_cascades fit.
-    [[nodiscard]] TEMPEST_API auto compute_max_cascade_resolution(uint32_t num_cascades, uint32_t max_atlas_dim,
+    [[nodiscard]] TEMPEST_RENDER_SYSTEM_API auto compute_max_cascade_resolution(uint32_t num_cascades, uint32_t max_atlas_dim,
                                                                   uint32_t padding = 4) noexcept
         -> expected<uint32_t, shadow_atlas_error>;
 
@@ -48,7 +47,7 @@ namespace tempest::render_system
     /// @param padding Border padding around each cascade tile in pixels.
     /// @return A shadow_atlas_plan containing the power-of-two atlas dimensions, effective resolution, and clamping
     /// status.
-    [[nodiscard]] TEMPEST_API auto calculate_directional_shadow_atlas_plan(uint32_t cascade_res, uint32_t num_cascades,
+    [[nodiscard]] TEMPEST_RENDER_SYSTEM_API auto calculate_directional_shadow_atlas_plan(uint32_t cascade_res, uint32_t num_cascades,
                                                                            uint32_t max_atlas_dim,
                                                                            uint32_t padding = 4) noexcept
         -> expected<shadow_atlas_plan, shadow_atlas_error>;

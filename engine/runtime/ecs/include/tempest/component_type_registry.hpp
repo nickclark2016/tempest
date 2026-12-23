@@ -1,7 +1,6 @@
 #ifndef tempest_ecs_component_type_registry_hpp
 #define tempest_ecs_component_type_registry_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/assert.hpp>
 #include <tempest/bit.hpp>
@@ -41,7 +40,7 @@ namespace tempest::ecs
         return !(lhs == rhs);
     }
 
-    struct TEMPEST_API component_type_info
+    struct TEMPEST_ECS_API component_type_info
     {
         static constexpr uint16_t default_size = 0;
         static constexpr uint16_t default_alignment = 0;
@@ -147,7 +146,7 @@ namespace tempest::ecs
         }
     } // namespace detail
 
-    class TEMPEST_API component_type_registry
+    class TEMPEST_ECS_API component_type_registry
     {
       public:
         static constexpr size_t max_component_types = 256;

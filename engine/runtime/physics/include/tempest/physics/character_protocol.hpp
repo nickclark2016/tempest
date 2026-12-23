@@ -1,7 +1,6 @@
 #ifndef TEMPEST_PHYSICS_CHARACTER_PROTOCOL_HPP
 #define TEMPEST_PHYSICS_CHARACTER_PROTOCOL_HPP
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/network/bit_stream.hpp>
 #include <tempest/optional.hpp>
@@ -32,16 +31,16 @@ namespace tempest::physics
     };
 
     /// @brief Writes a character_snapshot to the bitstream with full 32-bit floating point precision.
-    TEMPEST_API auto write_character_snapshot(network::bit_writer& writer, const character_snapshot& snapshot) -> void;
+    TEMPEST_PHYSICS_API auto write_character_snapshot(network::bit_writer& writer, const character_snapshot& snapshot) -> void;
 
     /// @brief Reads a character_snapshot from the bitstream.
-    TEMPEST_API auto read_character_snapshot(network::bit_reader& reader) -> optional<character_snapshot>;
+    TEMPEST_PHYSICS_API auto read_character_snapshot(network::bit_reader& reader) -> optional<character_snapshot>;
 
     /// @brief Writes a world_snapshot_packet to the bitstream.
-    TEMPEST_API auto write_world_snapshot(network::bit_writer& writer, const world_snapshot_packet& packet) -> void;
+    TEMPEST_PHYSICS_API auto write_world_snapshot(network::bit_writer& writer, const world_snapshot_packet& packet) -> void;
 
     /// @brief Reads a world_snapshot_packet from the bitstream.
-    TEMPEST_API auto read_world_snapshot(network::bit_reader& reader, world_snapshot_packet& out_packet) -> bool;
+    TEMPEST_PHYSICS_API auto read_world_snapshot(network::bit_reader& reader, world_snapshot_packet& out_packet) -> bool;
 } // namespace tempest::physics
 
 #endif // TEMPEST_PHYSICS_CHARACTER_PROTOCOL_HPP

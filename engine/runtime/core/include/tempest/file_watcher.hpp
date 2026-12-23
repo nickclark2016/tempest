@@ -1,7 +1,6 @@
 #ifndef tempest_core_file_watcher_hpp
 #define tempest_core_file_watcher_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/chrono.hpp>
 #include <tempest/filesystem.hpp>
 #include <tempest/int.hpp>
@@ -134,7 +133,7 @@ namespace tempest
     class file_watcher_impl;
 
     /// @brief Cross-platform RAII background directory watcher with debounced event coalescing.
-    class TEMPEST_API file_watcher
+    class TEMPEST_CORE_API file_watcher
     {
       public:
         explicit file_watcher(file_watcher_options options);

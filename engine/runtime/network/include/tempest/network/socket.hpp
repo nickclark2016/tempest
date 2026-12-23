@@ -1,7 +1,6 @@
 #ifndef tempest_network_socket_hpp
 #define tempest_network_socket_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/network/endpoint.hpp>
 #include <tempest/optional.hpp>
@@ -23,7 +22,7 @@ namespace tempest::network
     };
 
     /// @brief Engine-compliant RAII network context managing platform socket subsystem initialization.
-    class TEMPEST_API network_context
+    class TEMPEST_NETWORK_API network_context
     {
       public:
         network_context();
@@ -43,7 +42,7 @@ namespace tempest::network
         bool _initialized = false;
     };
 
-    class TEMPEST_API udp_socket
+    class TEMPEST_NETWORK_API udp_socket
     {
       public:
         udp_socket() noexcept;

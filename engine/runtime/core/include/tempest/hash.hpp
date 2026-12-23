@@ -1,7 +1,6 @@
 #ifndef tempest_core_hash_hpp
 #define tempest_core_hash_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/bit.hpp>
 #include <tempest/int.hpp>
 
@@ -13,7 +12,7 @@ namespace tempest
         ///        the splitmix64 hashing mechanism.
         /// @param v Value to hash
         /// @return Hashed value
-        TEMPEST_API
+        TEMPEST_CORE_API
         inline auto i64_hash(int64_t v) noexcept -> int64_t
         {
             v = (v ^ (v >> 30)) * 0xbf58476d1ce4e5b9;
@@ -26,7 +25,7 @@ namespace tempest
         ///        from the splitmix64 hashing mechanism.
         /// @param v Value to hash
         /// @return Hashed value
-        TEMPEST_API
+        TEMPEST_CORE_API
         inline auto u64_hash(uint64_t v) noexcept -> uint64_t
         {
             v = (v ^ (v >> 30)) * 0xbf58476d1ce4e5b9;
@@ -35,7 +34,7 @@ namespace tempest
             return v;
         }
 
-        TEMPEST_API
+        TEMPEST_CORE_API
         inline auto i8_hash(int8_t v) noexcept -> int64_t
         {
             auto full_hash = i64_hash(v);
@@ -45,7 +44,7 @@ namespace tempest
             return masked_hash | shifted_input;
         }
 
-        TEMPEST_API
+        TEMPEST_CORE_API
         inline auto u8_hash(uint8_t v) noexcept -> uint64_t
         {
             auto full_hash = u64_hash(v);
@@ -55,25 +54,25 @@ namespace tempest
             return masked_hash | shifted_input;
         }
 
-        TEMPEST_API
+        TEMPEST_CORE_API
         inline auto i16_hash(int16_t v) noexcept -> int64_t
         {
             return i64_hash(v);
         }
 
-        TEMPEST_API
+        TEMPEST_CORE_API
         inline auto u16_hash(uint16_t v) noexcept -> uint64_t
         {
             return u64_hash(v);
         }
 
-        TEMPEST_API
+        TEMPEST_CORE_API
         inline auto i32_hash(int32_t v) noexcept -> int64_t
         {
             return i64_hash(v);
         }
 
-        TEMPEST_API
+        TEMPEST_CORE_API
         inline auto u32_hash(uint32_t v) noexcept -> uint64_t
         {
             return u64_hash(v);

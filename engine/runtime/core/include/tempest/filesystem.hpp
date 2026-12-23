@@ -1,7 +1,6 @@
 #ifndef tempest_filesystem_hpp
 #define tempest_filesystem_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/charconv.hpp>
 #include <tempest/chrono.hpp>
 #include <tempest/concepts.hpp>
@@ -101,7 +100,7 @@ namespace tempest::filesystem
     class path;
     class file_status;
 
-    class TEMPEST_API path_iterator
+    class TEMPEST_CORE_API path_iterator
     {
       public:
         using value_type = basic_string_view<detail::native_path_char_type>;
@@ -134,7 +133,7 @@ namespace tempest::filesystem
         return !(lhs == rhs);
     }
 
-    class TEMPEST_API path
+    class TEMPEST_CORE_API path
     {
       public:
         using value_type = detail::native_path_char_type;
@@ -308,12 +307,12 @@ namespace tempest::filesystem
         friend auto operator/(const path& lhs, const path& rhs) noexcept -> path;
     };
 
-    TEMPEST_API auto operator==(const path& lhs, const path& rhs) noexcept -> bool;
-    TEMPEST_API auto operator!=(const path& lhs, const path& rhs) noexcept -> bool;
-    TEMPEST_API auto operator<(const path& lhs, const path& rhs) noexcept -> bool;
-    TEMPEST_API auto operator<=(const path& lhs, const path& rhs) noexcept -> bool;
-    TEMPEST_API auto operator>(const path& lhs, const path& rhs) noexcept -> bool;
-    TEMPEST_API auto operator>=(const path& lhs, const path& rhs) noexcept -> bool;
+    TEMPEST_CORE_API auto operator==(const path& lhs, const path& rhs) noexcept -> bool;
+    TEMPEST_CORE_API auto operator!=(const path& lhs, const path& rhs) noexcept -> bool;
+    TEMPEST_CORE_API auto operator<(const path& lhs, const path& rhs) noexcept -> bool;
+    TEMPEST_CORE_API auto operator<=(const path& lhs, const path& rhs) noexcept -> bool;
+    TEMPEST_CORE_API auto operator>(const path& lhs, const path& rhs) noexcept -> bool;
+    TEMPEST_CORE_API auto operator>=(const path& lhs, const path& rhs) noexcept -> bool;
 
     inline auto operator/(const path& lhs, const path& rhs) noexcept -> path
     {
@@ -366,7 +365,7 @@ namespace tempest::filesystem
         unknown = 0xFFFF
     };
 
-    class TEMPEST_API file_status
+    class TEMPEST_CORE_API file_status
     {
       public:
         file_status() noexcept;
@@ -405,52 +404,52 @@ namespace tempest::filesystem
         permissions _permissions = permissions::unknown;
     };
 
-    [[nodiscard]] TEMPEST_API auto is_block_file(const file_status& status) -> bool;
-    [[nodiscard]] TEMPEST_API auto is_block_file(const path& p) -> bool;
-    [[nodiscard]] TEMPEST_API auto is_character_file(const file_status& status) -> bool;
-    [[nodiscard]] TEMPEST_API auto is_character_file(const path& p) -> bool;
-    [[nodiscard]] TEMPEST_API auto is_directory(const file_status& status) -> bool;
-    [[nodiscard]] TEMPEST_API auto is_directory(const path& p) -> bool;
-    [[nodiscard]] TEMPEST_API auto is_empty(const path& p) -> bool;
-    [[nodiscard]] TEMPEST_API auto is_fifo(const file_status& status) -> bool;
-    [[nodiscard]] TEMPEST_API auto is_fifo(const path& p) -> bool;
-    [[nodiscard]] TEMPEST_API auto is_other(const file_status& status) -> bool;
-    [[nodiscard]] TEMPEST_API auto is_other(const path& p) -> bool;
-    [[nodiscard]] TEMPEST_API auto is_regular_file(const file_status& status) -> bool;
-    [[nodiscard]] TEMPEST_API auto is_regular_file(const path& p) -> bool;
-    [[nodiscard]] TEMPEST_API auto is_socket(const file_status& status) -> bool;
-    [[nodiscard]] TEMPEST_API auto is_socket(const path& p) -> bool;
-    [[nodiscard]] TEMPEST_API auto is_symlink(const file_status& status) -> bool;
-    [[nodiscard]] TEMPEST_API auto is_symlink(const path& p) -> bool;
-    [[nodiscard]] TEMPEST_API auto status_known(const file_status& status) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto is_block_file(const file_status& status) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto is_block_file(const path& p) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto is_character_file(const file_status& status) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto is_character_file(const path& p) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto is_directory(const file_status& status) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto is_directory(const path& p) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto is_empty(const path& p) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto is_fifo(const file_status& status) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto is_fifo(const path& p) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto is_other(const file_status& status) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto is_other(const path& p) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto is_regular_file(const file_status& status) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto is_regular_file(const path& p) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto is_socket(const file_status& status) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto is_socket(const path& p) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto is_symlink(const file_status& status) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto is_symlink(const path& p) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto status_known(const file_status& status) -> bool;
 
-    [[nodiscard]] TEMPEST_API auto status(const path& p) -> file_status;
-    [[nodiscard]] TEMPEST_API auto symlink_status(const path& p) -> file_status;
+    [[nodiscard]] TEMPEST_CORE_API auto status(const path& p) -> file_status;
+    [[nodiscard]] TEMPEST_CORE_API auto symlink_status(const path& p) -> file_status;
 
-    [[nodiscard]] TEMPEST_API auto exists(const file_status& status) -> bool;
-    [[nodiscard]] TEMPEST_API auto exists(const path& p) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto exists(const file_status& status) -> bool;
+    [[nodiscard]] TEMPEST_CORE_API auto exists(const path& p) -> bool;
 
-    [[nodiscard]] TEMPEST_API auto current_path() -> path;
-    TEMPEST_API void current_path(const path& p);
+    [[nodiscard]] TEMPEST_CORE_API auto current_path() -> path;
+    TEMPEST_CORE_API void current_path(const path& p);
 
-    [[nodiscard]] TEMPEST_API auto temp_directory_path() -> path;
+    [[nodiscard]] TEMPEST_CORE_API auto temp_directory_path() -> path;
 
-    TEMPEST_API auto create_directory(const path& p) -> bool;
-    TEMPEST_API auto create_directories(const path& p) -> bool;
+    TEMPEST_CORE_API auto create_directory(const path& p) -> bool;
+    TEMPEST_CORE_API auto create_directories(const path& p) -> bool;
 
-    TEMPEST_API auto remove(const path& p) -> bool;
-    TEMPEST_API auto remove_all(const path& p) -> uintmax_t;
-    TEMPEST_API auto rename(const path& old_p, const path& new_p) -> bool;
+    TEMPEST_CORE_API auto remove(const path& p) -> bool;
+    TEMPEST_CORE_API auto remove_all(const path& p) -> uintmax_t;
+    TEMPEST_CORE_API auto rename(const path& old_p, const path& new_p) -> bool;
 
-    [[nodiscard]] TEMPEST_API auto file_size(const path& p) -> size_t;
+    [[nodiscard]] TEMPEST_CORE_API auto file_size(const path& p) -> size_t;
 
     using file_time_type = chrono::time_point<chrono::system_clock, chrono::nanoseconds>;
 
-    [[nodiscard]] TEMPEST_API auto last_write_time(const path& p) -> file_time_type;
-    [[nodiscard]] TEMPEST_API auto canonical(const path& p) -> path;
-    [[nodiscard]] TEMPEST_API auto weakly_canonical(const path& p) -> path;
+    [[nodiscard]] TEMPEST_CORE_API auto last_write_time(const path& p) -> file_time_type;
+    [[nodiscard]] TEMPEST_CORE_API auto canonical(const path& p) -> path;
+    [[nodiscard]] TEMPEST_CORE_API auto weakly_canonical(const path& p) -> path;
 
-    class TEMPEST_API directory_entry
+    class TEMPEST_CORE_API directory_entry
     {
       public:
         directory_entry() = default;
@@ -483,7 +482,7 @@ namespace tempest::filesystem
     };
 
     // Filesystem Iterators
-    class TEMPEST_API directory_iterator
+    class TEMPEST_CORE_API directory_iterator
     {
       public:
         using value_type = directory_entry;
@@ -527,46 +526,46 @@ namespace tempest::filesystem
         return lhs._dir == rhs._dir && lhs._index == rhs._index;
     }
 
-    TEMPEST_API
+    TEMPEST_CORE_API
     inline auto begin(directory_iterator it) noexcept -> directory_iterator
     {
         return it;
     }
 
-    TEMPEST_API
+    TEMPEST_CORE_API
     inline auto end([[maybe_unused]] const directory_iterator& it) noexcept -> directory_iterator
     {
         return {};
     }
 
-    [[nodiscard]] TEMPEST_API auto relative(const path& p) -> path;
-    [[nodiscard]] TEMPEST_API auto relative(const path& p, const path& base) -> path;
+    [[nodiscard]] TEMPEST_CORE_API auto relative(const path& p) -> path;
+    [[nodiscard]] TEMPEST_CORE_API auto relative(const path& p, const path& base) -> path;
 
-    TEMPEST_API
+    TEMPEST_CORE_API
     inline void swap(path& lhs, path& rhs) noexcept
     {
         lhs.swap(rhs);
     }
 
-    TEMPEST_API
+    TEMPEST_CORE_API
     inline auto begin(const path& p) noexcept -> path::iterator
     {
         return p.begin();
     }
 
-    TEMPEST_API
+    TEMPEST_CORE_API
     inline auto cbegin(const path& p) noexcept -> path::iterator
     {
         return p.cbegin();
     }
 
-    TEMPEST_API
+    TEMPEST_CORE_API
     inline auto end(const path& p) noexcept -> path::iterator
     {
         return p.end();
     }
 
-    TEMPEST_API
+    TEMPEST_CORE_API
     inline auto cend(const path& p) noexcept -> path::iterator
     {
         return p.cend();

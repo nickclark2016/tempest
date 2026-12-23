@@ -1,7 +1,6 @@
 #ifndef tempest_render_graph_render_graph_hpp
 #define tempest_render_graph_render_graph_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/flat_unordered_map.hpp>
 #include <tempest/functional.hpp>
@@ -22,7 +21,7 @@ namespace tempest::job
 
 namespace tempest::render_graph
 {
-    class TEMPEST_API render_graph
+    class TEMPEST_RENDER_GRAPH_API render_graph
     {
       public:
         render_graph(uint32_t surface_width, uint32_t surface_height) noexcept;

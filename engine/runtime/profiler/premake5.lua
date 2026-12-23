@@ -34,14 +34,10 @@ project('profiler', function()
         }
     end)
 
-    filter('options:shared-engine', function()
-        defines {
-            'TEMPEST_API_EXPORT',
-        }
-    end)
+    tempest_runtime_module_api('TEMPEST_PROFILER_API')
 
     usage('PUBLIC', function()
-        uses { 'api', 'core', 'miniz' }
+        uses { 'core', 'miniz' }
     end)
 
     usage('profiler:includedirs', function()

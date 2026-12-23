@@ -1,7 +1,6 @@
 #ifndef TEMPEST_NETWORK_PROTOCOL_HPP
 #define TEMPEST_NETWORK_PROTOCOL_HPP
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/network/bit_stream.hpp>
 #include <tempest/network/packet.hpp>
@@ -55,22 +54,22 @@ namespace tempest::network
     };
 
     /// @brief Serializes a connection request payload into a bit_writer.
-    TEMPEST_API auto write_connect_request(bit_writer& writer, const connect_request_payload& payload) -> void;
+    TEMPEST_NETWORK_API auto write_connect_request(bit_writer& writer, const connect_request_payload& payload) -> void;
 
     /// @brief Deserializes a connection request payload from a bit_reader.
-    TEMPEST_API auto read_connect_request(bit_reader& reader) -> optional<connect_request_payload>;
+    TEMPEST_NETWORK_API auto read_connect_request(bit_reader& reader) -> optional<connect_request_payload>;
 
     /// @brief Serializes a connection accepted payload into a bit_writer.
-    TEMPEST_API auto write_connect_accepted(bit_writer& writer, const connect_accepted_payload& payload) -> void;
+    TEMPEST_NETWORK_API auto write_connect_accepted(bit_writer& writer, const connect_accepted_payload& payload) -> void;
 
     /// @brief Deserializes a connection accepted payload from a bit_reader.
-    TEMPEST_API auto read_connect_accepted(bit_reader& reader) -> optional<connect_accepted_payload>;
+    TEMPEST_NETWORK_API auto read_connect_accepted(bit_reader& reader) -> optional<connect_accepted_payload>;
 
     /// @brief Serializes a disconnect payload into a bit_writer.
-    TEMPEST_API auto write_disconnect(bit_writer& writer, const disconnect_payload& payload) -> void;
+    TEMPEST_NETWORK_API auto write_disconnect(bit_writer& writer, const disconnect_payload& payload) -> void;
 
     /// @brief Deserializes a disconnect payload from a bit_reader.
-    TEMPEST_API auto read_disconnect(bit_reader& reader) -> optional<disconnect_payload>;
+    TEMPEST_NETWORK_API auto read_disconnect(bit_reader& reader) -> optional<disconnect_payload>;
 } // namespace tempest::network
 
 #endif // TEMPEST_NETWORK_PROTOCOL_HPP

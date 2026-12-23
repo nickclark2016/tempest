@@ -1,7 +1,6 @@
 #ifndef tempest_render_system_transparency_gather_pass_hpp
 #define tempest_render_system_transparency_gather_pass_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/int.hpp>
@@ -40,7 +39,7 @@ namespace tempest::render_system
         uint32_t draw_offset;
     };
 
-    TEMPEST_API auto add_transparency_gather_pass(
+    TEMPEST_RENDER_SYSTEM_API auto add_transparency_gather_pass(
         render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
         transparency_gather_inputs inputs, rhi::data_format depth_format = rhi::data_format::depth32_float,
         enum_mask<rhi::pipeline_statistic_flags> pipeline_stats = rhi::pipeline_statistic_flags::none)

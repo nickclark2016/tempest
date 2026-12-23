@@ -1,7 +1,6 @@
 #ifndef tempest_editor_core_editor_command_hpp
 #define tempest_editor_core_editor_command_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/dynamic_entity_id_component.hpp>

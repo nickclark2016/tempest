@@ -1,7 +1,6 @@
 #ifndef tempest_ecs_transform_component_hpp
 #define tempest_ecs_transform_component_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/mat4.hpp>
 #include <tempest/reflection.hpp>
 #include <tempest/traits.hpp>
@@ -11,7 +10,7 @@
 
 namespace tempest::ecs
 {
-    class TEMPEST_API transform_component
+    class TEMPEST_ECS_API transform_component
     {
         friend struct reflect<transform_component>;
         friend class type_builder<transform_component>;

@@ -1,7 +1,6 @@
 #ifndef tempest_core_material_hpp
 #define tempest_core_material_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/functional.hpp>
 #include <tempest/flat_unordered_map.hpp>
 #include <tempest/guid.hpp>
@@ -14,7 +13,7 @@
 
 namespace tempest::core
 {
-    class TEMPEST_API material
+    class TEMPEST_CORE_API material
     {
       public:
         static constexpr string_view base_color_factor_name = "t__base_color_factor";
@@ -68,7 +67,7 @@ namespace tempest::core
         flat_unordered_map<string, string> _strings;
     };
 
-    class TEMPEST_API material_registry
+    class TEMPEST_CORE_API material_registry
     {
       public:
         material_registry() = default;
@@ -92,7 +91,7 @@ namespace tempest::core
         flat_unordered_map<guid, material> _materials;
     };
 
-    struct TEMPEST_API material_component
+    struct TEMPEST_CORE_API material_component
     {
         guid material_id;
     };

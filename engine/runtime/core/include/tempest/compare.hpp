@@ -1,7 +1,6 @@
 #ifndef tempest_core_compare_hpp
 #define tempest_core_compare_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/concepts.hpp>
 #include <tempest/forward.hpp>
 #include <tempest/int.hpp>

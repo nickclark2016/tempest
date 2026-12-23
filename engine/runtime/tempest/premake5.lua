@@ -1,12 +1,11 @@
 project('tempest', function()
-    filter('options:shared-engine', function()
+    tempest_module_api('TEMPEST_TEMPEST_API')
+
+    filter('options:engine-linkage=shared-monolith', function()
         kind 'SharedLib'
-        defines {
-            'TEMPEST_API_EXPORT',
-        }
     end)
 
-    filter('not options:shared-engine', function()
+    filter('not options:engine-linkage=shared-monolith', function()
         kind 'StaticLib'
     end)
 
@@ -67,7 +66,6 @@ project('tempest', function()
 
     usage('PRIVATE', function()
         uses {
-            'api',
             'assets',
             'core',
             'ecs',
@@ -115,8 +113,9 @@ project('tempest', function()
             'include',
         }
 
+        tempest_monolith_interface_apis()
+
         uses {
-            'api',
             'assets:includedirs',
             'core:defines',
             'core:includedirs',

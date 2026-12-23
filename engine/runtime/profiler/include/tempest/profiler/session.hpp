@@ -1,7 +1,6 @@
 #ifndef tempest_profiler_session_hpp
 #define tempest_profiler_session_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/atomic.hpp>
 #include <tempest/checked.hpp>
@@ -37,7 +36,7 @@ namespace tempest::profiler
         inplace_vector<metric_record, 16> metrics{};
     };
 
-    class TEMPEST_API thread_profiler_context
+    class TEMPEST_PROFILER_API thread_profiler_context
     {
       public:
         thread_profiler_context(profiler_session& session, uint64_t thread_id, string_view thread_name);
@@ -96,7 +95,7 @@ namespace tempest::profiler
         unique_ptr<thread_profiler_context> context{};
     };
 
-    class TEMPEST_API profiler_session
+    class TEMPEST_PROFILER_API profiler_session
     {
       public:
         static constexpr size_t max_thread_slots = 64;

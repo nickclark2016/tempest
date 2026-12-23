@@ -1,7 +1,6 @@
 #ifndef TEMPEST_SERVER_SERVER_CONTEXT_HPP
 #define TEMPEST_SERVER_SERVER_CONTEXT_HPP
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/atomic.hpp>
 #include <tempest/chrono.hpp>

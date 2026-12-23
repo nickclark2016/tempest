@@ -29,7 +29,6 @@
 ///
 /// Non-copyable, non-moveable: destroying the registry destroys all owned dispatchers.
 
-#include <tempest/api.hpp>
 #include <tempest/event_dispatcher.hpp>
 #include <tempest/memory.hpp>
 #include <tempest/meta.hpp>
@@ -39,7 +38,7 @@
 namespace tempest::event
 {
     /// @brief Owns one event_dispatcher<T> per event type, created on first access.
-    class TEMPEST_API event_registry
+    class TEMPEST_EVENT_API event_registry
     {
       public:
         event_registry() noexcept = default;

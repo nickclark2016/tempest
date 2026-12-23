@@ -1,7 +1,6 @@
 #ifndef tempest_scene_scene_load_handle_hpp
 #define tempest_scene_scene_load_handle_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/optional.hpp>
 #include <tempest/scene/scene_types.hpp>
@@ -24,7 +23,7 @@ namespace tempest::scene
     };
 
     /// @brief Generational handle referencing an active or completed asynchronous scene load operation.
-    class TEMPEST_API scene_load_handle
+    class TEMPEST_SCENE_API scene_load_handle
     {
       public:
         static constexpr uint32_t invalid_index = ~uint32_t{0};

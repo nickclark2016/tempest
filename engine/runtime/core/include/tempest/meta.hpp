@@ -2,7 +2,6 @@
 #define tempest_core_meta_hpp
 
 #include <tempest/algorithm.hpp>
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/int.hpp>
 #include <tempest/source_location.hpp>
@@ -903,7 +902,7 @@ namespace tempest::core
         }
     };
 
-    class TEMPEST_API type_info final
+    class TEMPEST_CORE_API type_info final
     {
       public:
         template <typename T>

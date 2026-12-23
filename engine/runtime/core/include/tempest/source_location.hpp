@@ -1,7 +1,6 @@
 #ifndef tempest_core_source_location_hpp
 #define tempest_core_source_location_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -22,7 +21,7 @@ namespace std
 
 namespace tempest
 {
-    struct TEMPEST_API source_location
+    struct TEMPEST_CORE_API source_location
     {
       public:
 #if defined(_MSC_VER)

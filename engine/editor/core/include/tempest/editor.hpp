@@ -1,7 +1,6 @@
 #ifndef tempest_editor_core_editor_hpp
 #define tempest_editor_core_editor_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/concepts.hpp>
 #include <tempest/editor_selection.hpp>
 #include <tempest/functional.hpp>

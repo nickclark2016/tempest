@@ -11,15 +11,10 @@ project('serialization', function()
         'include',
     }
 
-    filter('options:shared-engine', function()
-        defines {
-            'TEMPEST_API_EXPORT',
-        }
-    end)
+    tempest_runtime_module_api('TEMPEST_SERIALIZATION_API')
 
     usage('PUBLIC', function()
         uses {
-            'api',
             'core',
             'logger',
         }

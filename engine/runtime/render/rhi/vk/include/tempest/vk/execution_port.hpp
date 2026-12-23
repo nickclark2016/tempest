@@ -19,7 +19,7 @@ namespace tempest::rhi::vk
     class device;
     class render_surface;
 
-    class TEMPEST_API command_list final : public rhi::command_list
+    class TEMPEST_RHI_VK_API command_list final : public rhi::command_list
     {
       public:
         command_list(VkCommandBuffer command_buffer, const dispatch_table& dispatch_table, const vk::device& device,
@@ -433,7 +433,7 @@ namespace tempest::rhi::vk
     };
 
     // Thread safe assuming that the thread_id is unique per thread
-    class TEMPEST_API execution_port final : public rhi::execution_port
+    class TEMPEST_RHI_VK_API execution_port final : public rhi::execution_port
     {
       public:
         execution_port(vk::device& parent_device, uint32_t queue_family_index, queue_type queue_type, VkQueue queue,

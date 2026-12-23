@@ -1,7 +1,6 @@
 #ifndef tempest_render_system_transparency_clear_pass_hpp
 #define tempest_render_system_transparency_clear_pass_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/int.hpp>
@@ -27,7 +26,7 @@ namespace tempest::render_system
         uint32_t height{0};
     };
 
-    TEMPEST_API auto add_transparency_clear_pass(
+    TEMPEST_RENDER_SYSTEM_API auto add_transparency_clear_pass(
         render_graph::render_graph& graph,
         shader_manager& shaders,
         render_graph::rg_texture_id moments_tex,

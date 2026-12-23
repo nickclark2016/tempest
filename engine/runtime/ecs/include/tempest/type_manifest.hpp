@@ -1,7 +1,6 @@
 #ifndef tempest_ecs_type_manifest_hpp
 #define tempest_ecs_type_manifest_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/json.hpp>
 #include <tempest/reflection.hpp>
@@ -10,7 +9,7 @@
 
 namespace tempest::ecs
 {
-    struct TEMPEST_API type_manifest_field
+    struct TEMPEST_ECS_API type_manifest_field
     {
         static constexpr field_kind default_kind = field_kind::boolean;
         static constexpr field_flags default_flags = field_flags::none;
@@ -24,7 +23,7 @@ namespace tempest::ecs
         size_t size = default_size;
     };
 
-    struct TEMPEST_API type_manifest_entry
+    struct TEMPEST_ECS_API type_manifest_entry
     {
         static constexpr size_t default_size = 0;
         static constexpr size_t default_alignment = 0;
@@ -41,7 +40,7 @@ namespace tempest::ecs
         vector<type_manifest_field> fields;
     };
 
-    struct TEMPEST_API type_manifest
+    struct TEMPEST_ECS_API type_manifest
     {
         static constexpr uint64_t default_schema_hash = 0;
 

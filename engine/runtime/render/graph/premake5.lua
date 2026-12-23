@@ -11,11 +11,7 @@ project('render-graph', function()
         'include',
     }
 
-    filter('options:shared-engine', function()
-        defines {
-            'TEMPEST_API_EXPORT',
-        }
-    end)
+    tempest_runtime_module_api('TEMPEST_RENDER_GRAPH_API')
 
     usage('render-graph:includedirs', function()
         externalincludedirs {
@@ -39,7 +35,6 @@ project('render-graph', function()
 
     usage('PUBLIC', function()
         uses {
-            'api',
             'core',
             'job',
             'logger',

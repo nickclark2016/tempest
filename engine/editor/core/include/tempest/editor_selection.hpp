@@ -1,7 +1,6 @@
 #ifndef tempest_editor_core_editor_selection_hpp
 #define tempest_editor_core_editor_selection_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/ecs_events.hpp>
 #include <tempest/editor_command.hpp>

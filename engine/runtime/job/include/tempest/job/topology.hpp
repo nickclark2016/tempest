@@ -1,7 +1,6 @@
 #ifndef tempest_job_topology_hpp
 #define tempest_job_topology_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/bitset.hpp>
 #include <tempest/int.hpp>
 #include <tempest/job/types.hpp>
@@ -84,11 +83,11 @@ namespace tempest::job
         }
     };
 
-    TEMPEST_API auto discover_cpu_topology() -> cpu_topology;
-    TEMPEST_API auto set_thread_affinity(tempest::thread& thr, const core_info& core) -> bool;
-    TEMPEST_API auto set_thread_affinity(tempest::thread& thr, const cpu_mask& mask) -> bool;
-    TEMPEST_API auto set_current_thread_affinity(const core_info& core) -> bool;
-    TEMPEST_API auto set_current_thread_affinity(const cpu_mask& mask) -> bool;
+    TEMPEST_JOB_API auto discover_cpu_topology() -> cpu_topology;
+    TEMPEST_JOB_API auto set_thread_affinity(tempest::thread& thr, const core_info& core) -> bool;
+    TEMPEST_JOB_API auto set_thread_affinity(tempest::thread& thr, const cpu_mask& mask) -> bool;
+    TEMPEST_JOB_API auto set_current_thread_affinity(const core_info& core) -> bool;
+    TEMPEST_JOB_API auto set_current_thread_affinity(const cpu_mask& mask) -> bool;
 } // namespace tempest::job
 
 #endif // tempest_job_topology_hpp

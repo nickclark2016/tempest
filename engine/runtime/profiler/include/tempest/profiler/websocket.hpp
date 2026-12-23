@@ -1,7 +1,6 @@
 #ifndef tempest_profiler_websocket_hpp
 #define tempest_profiler_websocket_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/inplace_vector.hpp>
 #include <tempest/int.hpp>
@@ -74,16 +73,16 @@ namespace tempest::profiler
         vector<metric_record> metrics{};
     };
 
-    TEMPEST_API auto compute_websocket_accept_key(string_view client_key) -> string;
-    TEMPEST_API auto encode_websocket_frame(ws_opcode opcode, span<const byte> payload) -> vector<byte>;
-    TEMPEST_API auto encode_websocket_client_frame(ws_opcode opcode, span<const byte> payload,
+    TEMPEST_PROFILER_API auto compute_websocket_accept_key(string_view client_key) -> string;
+    TEMPEST_PROFILER_API auto encode_websocket_frame(ws_opcode opcode, span<const byte> payload) -> vector<byte>;
+    TEMPEST_PROFILER_API auto encode_websocket_client_frame(ws_opcode opcode, span<const byte> payload,
                                                    uint32_t mask_key = 0x12345678) -> vector<byte>;
-    TEMPEST_API auto decode_websocket_frame(span<const byte> data) -> expected<ws_message, ws_error>;
-    TEMPEST_API auto decode_websocket_frame(span<const byte> data, size_t& bytes_consumed)
+    TEMPEST_PROFILER_API auto decode_websocket_frame(span<const byte> data) -> expected<ws_message, ws_error>;
+    TEMPEST_PROFILER_API auto decode_websocket_frame(span<const byte> data, size_t& bytes_consumed)
         -> expected<ws_message, ws_error>;
 
-    TEMPEST_API auto serialize_telemetry_frame_json(const telemetry_frame& frame) -> string;
-    TEMPEST_API auto create_telemetry_frame_from_capture(uint64_t frame_index, const capture_session_data& data)
+    TEMPEST_PROFILER_API auto serialize_telemetry_frame_json(const telemetry_frame& frame) -> string;
+    TEMPEST_PROFILER_API auto create_telemetry_frame_from_capture(uint64_t frame_index, const capture_session_data& data)
         -> telemetry_frame;
 } // namespace tempest::profiler
 

@@ -1,7 +1,6 @@
 #ifndef tempest_scene_reverse_dependency_index_hpp
 #define tempest_scene_reverse_dependency_index_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/filesystem.hpp>
 #include <tempest/flat_unordered_map.hpp>
@@ -19,7 +18,7 @@ namespace tempest::scene
     class reverse_dependency_codec;
 
     /// @brief Identifies an entity component field referencing an asset within a scene or prefab.
-    struct TEMPEST_API asset_reference_location
+    struct TEMPEST_SCENE_API asset_reference_location
     {
         guid owner_guid = {};       ///< GUID of the scene or prefab template containing the reference.
         id_path target_path = {};   ///< Hierarchical entity ID path targeting the referencing entity.
@@ -34,7 +33,7 @@ namespace tempest::scene
     ///
     /// Maintains an inverted lookup table so deletions or renames of assets can instantly identify
     /// all referencing scenes, prefabs, and entity component fields without full project file scans.
-    class TEMPEST_API reverse_dependency_index
+    class TEMPEST_SCENE_API reverse_dependency_index
     {
       public:
         reverse_dependency_index() = default;
@@ -113,7 +112,7 @@ namespace tempest::scene
     };
 
     /// @brief Formatting and encoding configuration options for reverse dependency serialization.
-    struct TEMPEST_API reverse_dependency_serialize_options
+    struct TEMPEST_SCENE_API reverse_dependency_serialize_options
     {
         static constexpr json_format default_format = json_format::pretty;
 
@@ -121,7 +120,7 @@ namespace tempest::scene
     };
 
     /// @brief Serialization and deserialization codec for reverse dependency index documents.
-    class TEMPEST_API reverse_dependency_codec
+    class TEMPEST_SCENE_API reverse_dependency_codec
     {
       public:
         static constexpr string_view default_format_identifier = "tempest.reverse_dependencies";

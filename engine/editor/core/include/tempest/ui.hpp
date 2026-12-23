@@ -1,7 +1,6 @@
 #ifndef tempest_editor_ui_ui_hpp
 #define tempest_editor_ui_ui_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/asset_database.hpp>
 #include <tempest/cstring_view.hpp>
 #include <tempest/int.hpp>

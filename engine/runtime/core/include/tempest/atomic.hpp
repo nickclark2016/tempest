@@ -1,7 +1,6 @@
 #ifndef tempest_core_atomic_hpp
 #define tempest_core_atomic_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/concepts.hpp>
 #include <tempest/enum.hpp>

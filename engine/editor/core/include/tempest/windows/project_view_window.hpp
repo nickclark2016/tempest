@@ -1,7 +1,6 @@
 #ifndef tempest_editor_core_project_view_window_hpp
 #define tempest_editor_core_project_view_window_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/editor_selection.hpp>

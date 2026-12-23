@@ -1,7 +1,6 @@
 #ifndef tempest_editor_windows_project_launcher_dialog_hpp
 #define tempest_editor_windows_project_launcher_dialog_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/functional.hpp>
 #include <tempest/int.hpp>

@@ -1,7 +1,6 @@
 #ifndef tempest_render_graph_barrier_solver_hpp
 #define tempest_render_graph_barrier_solver_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/flat_unordered_map.hpp>
 #include <tempest/render_graph/dag.hpp>
 #include <tempest/render_graph/transient_allocator.hpp>
@@ -37,7 +36,7 @@ namespace tempest::render_graph
     };
 
     /// \brief Automatic barrier deduction and hazard resolution engine.
-    class TEMPEST_API barrier_solver
+    class TEMPEST_RENDER_GRAPH_API barrier_solver
     {
       public:
         barrier_solver() = default;

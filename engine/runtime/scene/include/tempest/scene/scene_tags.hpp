@@ -1,13 +1,12 @@
 #ifndef tempest_scene_scene_tags_hpp
 #define tempest_scene_scene_tags_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/traits.hpp>
 
 namespace tempest::scene
 {
     /// @brief Tag component marking an entity as inactive during time-sliced asynchronous loading and staging.
-    struct TEMPEST_API scene_inactive_tag
+    struct TEMPEST_SCENE_API scene_inactive_tag
     {
     };
 

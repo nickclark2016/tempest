@@ -2,7 +2,6 @@
 #define tempest_core_string_hpp
 
 #include <tempest/algorithm.hpp>
-#include <tempest/api.hpp>
 #include <tempest/assert.hpp>
 #include <tempest/char_traits.hpp>
 #include <tempest/concepts.hpp>

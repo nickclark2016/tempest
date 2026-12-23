@@ -1,7 +1,6 @@
 #ifndef tempest_scene_prefab_codec_hpp
 #define tempest_scene_prefab_codec_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/guid.hpp>
@@ -29,7 +28,7 @@ namespace tempest::scene
     };
 
     /// @brief Formatting and encoding configuration options for prefab template serialization.
-    struct TEMPEST_API prefab_serialize_options
+    struct TEMPEST_SCENE_API prefab_serialize_options
     {
         static constexpr json_format default_format = json_format::pretty;
 
@@ -37,7 +36,7 @@ namespace tempest::scene
     };
 
     /// @brief Outcome of deserializing a .tprefab document into a prefab_template.
-    struct TEMPEST_API prefab_deserialize_result
+    struct TEMPEST_SCENE_API prefab_deserialize_result
     {
         static constexpr bool default_success = false;
 
@@ -48,7 +47,7 @@ namespace tempest::scene
     };
 
     /// @brief Serialization and deserialization codec for Tempest prefab documents (.tprefab).
-    class TEMPEST_API prefab_codec
+    class TEMPEST_SCENE_API prefab_codec
     {
       public:
         prefab_codec() = delete;

@@ -2,7 +2,6 @@
 #define tempest_job_channel_hpp
 
 #include <tempest/algorithm.hpp>
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/atomic.hpp>
 #include <tempest/coroutine.hpp>

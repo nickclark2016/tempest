@@ -19,11 +19,7 @@ project('physics', function()
         }
     end)
 
-    filter('options:shared-engine', function()
-        defines {
-            'TEMPEST_API_EXPORT',
-        }
-    end)
+    tempest_runtime_module_api('TEMPEST_PHYSICS_API')
 
     usage('PRIVATE', function()
         uses {
@@ -33,7 +29,7 @@ project('physics', function()
             'event',
             'logger',
             'job',
-            'network:includedirs',
+            'network',
         }
     end)
 

@@ -1,7 +1,6 @@
 #ifndef tempest_render_system_shader_manager_hpp
 #define tempest_render_system_shader_manager_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/asset_database.hpp>
 #include <tempest/compare.hpp>
 #include <tempest/expected.hpp>
@@ -93,7 +92,7 @@ namespace tempest::render_system
         shader_module_handle shader_module{};
     };
 
-    class TEMPEST_API shader_manager
+    class TEMPEST_RENDER_SYSTEM_API shader_manager
     {
       public:
         explicit shader_manager(rhi::device& dev, assets::asset_database& asset_db);

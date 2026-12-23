@@ -9,7 +9,6 @@
 #endif
 
 #include <tempest/algorithm.hpp>
-#include <tempest/api.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/int.hpp>
 #include <tempest/optional.hpp>
@@ -70,7 +69,7 @@ namespace tempest::rhi::vk
         }
     };
 
-    struct TEMPEST_API instance_dispatch_table
+    struct TEMPEST_RHI_VK_API instance_dispatch_table
     {
         VkInstance instance = VK_NULL_HANDLE;
         PFN_vkGetInstanceProcAddr fp_vkGetInstanceProcAddr = nullptr;
@@ -165,7 +164,7 @@ namespace tempest::rhi::vk
         }
     };
 
-    struct TEMPEST_API dispatch_table
+    struct TEMPEST_RHI_VK_API dispatch_table
     {
         VkDevice device = VK_NULL_HANDLE;
         PFN_vkGetDeviceProcAddr fp_vkGetDeviceProcAddr = nullptr;
@@ -1097,29 +1096,29 @@ namespace tempest::rhi::vk
         vector<VkImage> images;
     };
 
-    TEMPEST_API auto create_instance(const context_desc& desc, logger& log)
+    TEMPEST_RHI_VK_API auto create_instance(const context_desc& desc, logger& log)
         -> expected<native_instance, context_creation_error>;
-    TEMPEST_API auto destroy_instance(native_instance& inst) -> void;
+    TEMPEST_RHI_VK_API auto destroy_instance(native_instance& inst) -> void;
 
-    TEMPEST_API auto enumerate_physical_devices(const native_instance& inst)
+    TEMPEST_RHI_VK_API auto enumerate_physical_devices(const native_instance& inst)
         -> expected<vector<physical_device_info>, context_creation_error>;
 
-    TEMPEST_API auto find_queue_families(const native_instance& inst, VkPhysicalDevice physical_device,
+    TEMPEST_RHI_VK_API auto find_queue_families(const native_instance& inst, VkPhysicalDevice physical_device,
                                          VkSurfaceKHR surface = VK_NULL_HANDLE) -> queue_family_indices;
 
-    TEMPEST_API auto create_device(const native_instance& inst, const physical_device_info& phys_dev,
+    TEMPEST_RHI_VK_API auto create_device(const native_instance& inst, const physical_device_info& phys_dev,
                                    span<const char* const> extra_extensions = {})
         -> expected<native_device, context_creation_error>;
-    TEMPEST_API auto destroy_device(native_device& dev) -> void;
+    TEMPEST_RHI_VK_API auto destroy_device(native_device& dev) -> void;
 
-    TEMPEST_API auto query_swapchain_support(const instance_dispatch_table& instance_table,
+    TEMPEST_RHI_VK_API auto query_swapchain_support(const instance_dispatch_table& instance_table,
                                              VkPhysicalDevice physical_device, VkSurfaceKHR surface)
         -> swapchain_support_details;
 
-    TEMPEST_API auto create_swapchain(const instance_dispatch_table& inst_table, const dispatch_table& dev_table,
+    TEMPEST_RHI_VK_API auto create_swapchain(const instance_dispatch_table& inst_table, const dispatch_table& dev_table,
                                       const swapchain_build_desc& desc) -> expected<native_swapchain, VkResult>;
 
-    TEMPEST_API auto destroy_swapchain(const dispatch_table& dev_table, VkSwapchainKHR swapchain,
+    TEMPEST_RHI_VK_API auto destroy_swapchain(const dispatch_table& dev_table, VkSwapchainKHR swapchain,
                                        const VkAllocationCallbacks* allocator = nullptr) -> void;
 } // namespace tempest::rhi::vk
 

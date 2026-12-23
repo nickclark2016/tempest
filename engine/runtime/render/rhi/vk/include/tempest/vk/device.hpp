@@ -74,7 +74,7 @@ namespace tempest::rhi::vk
         uint32_t active_swapchain_count = 0;
     };
 
-    class TEMPEST_API device final : public rhi::device
+    class TEMPEST_RHI_VK_API device final : public rhi::device
     {
       public:
         static auto create(const native_instance& instance, const physical_device_info& physical_device,

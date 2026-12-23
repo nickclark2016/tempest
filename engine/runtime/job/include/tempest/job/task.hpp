@@ -1,7 +1,6 @@
 #ifndef tempest_job_task_hpp
 #define tempest_job_task_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/assert.hpp>
 #include <tempest/coroutine.hpp>
 #include <tempest/expected.hpp>

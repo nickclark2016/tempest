@@ -1,7 +1,6 @@
 #ifndef tempest_assets_project_workspace_hpp
 #define tempest_assets_project_workspace_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/asset_type_id.hpp>
 #include <tempest/flat_unordered_map.hpp>
 #include <tempest/guid.hpp>
@@ -14,7 +13,7 @@
 
 namespace tempest::assets
 {
-    struct TEMPEST_API mount_point
+    struct TEMPEST_ASSETS_API mount_point
     {
         static constexpr int32_t default_priority = 0;
 
@@ -25,7 +24,7 @@ namespace tempest::assets
         auto operator==(const mount_point& rhs) const noexcept -> bool = default;
     };
 
-    struct TEMPEST_API bake_settings
+    struct TEMPEST_ASSETS_API bake_settings
     {
         static constexpr string_view default_output_directory = "baked";
         static constexpr bool default_compress_textures = false;
@@ -37,7 +36,7 @@ namespace tempest::assets
         auto operator==(const bake_settings& rhs) const noexcept -> bool = default;
     };
 
-    struct TEMPEST_API startup_scene_info
+    struct TEMPEST_ASSETS_API startup_scene_info
     {
         optional<guid> scene_guid = nullopt;
         string scene_path = {};
@@ -45,7 +44,7 @@ namespace tempest::assets
         auto operator==(const startup_scene_info& rhs) const noexcept -> bool = default;
     };
 
-    struct TEMPEST_API sidecar_meta
+    struct TEMPEST_ASSETS_API sidecar_meta
     {
         static constexpr uint32_t default_importer_version = 1;
 
@@ -71,7 +70,7 @@ namespace tempest::assets
         auto operator==(const sidecar_meta& rhs) const noexcept -> bool = default;
     };
 
-    class TEMPEST_API project_workspace
+    class TEMPEST_ASSETS_API project_workspace
     {
       public:
         string name{};

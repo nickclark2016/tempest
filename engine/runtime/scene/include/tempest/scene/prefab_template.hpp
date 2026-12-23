@@ -1,7 +1,6 @@
 #ifndef tempest_scene_prefab_template_hpp
 #define tempest_scene_prefab_template_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/flat_unordered_map.hpp>
 #include <tempest/guid.hpp>
@@ -16,7 +15,7 @@
 namespace tempest::scene
 {
     /// @brief Identifies a nested prefab instance within a prefab entity record.
-    struct TEMPEST_API nested_prefab_descriptor
+    struct TEMPEST_SCENE_API nested_prefab_descriptor
     {
         guid prefab_guid{};
         entity_local_id instance_local_id{};
@@ -26,7 +25,7 @@ namespace tempest::scene
     };
 
     /// @brief Staged definition of an entity within a prefab template.
-    struct TEMPEST_API prefab_entity_record
+    struct TEMPEST_SCENE_API prefab_entity_record
     {
         static constexpr entity_local_id default_local_id = {};
 
@@ -38,7 +37,7 @@ namespace tempest::scene
     };
 
     /// @brief Immutable template containing entity records for instantiating prefabs into an ECS world.
-    class TEMPEST_API prefab_template
+    class TEMPEST_SCENE_API prefab_template
     {
       public:
         prefab_template() = default;
@@ -74,7 +73,7 @@ namespace tempest::scene
     };
 
     /// @brief Programmatic builder for constructing prefab templates.
-    class TEMPEST_API prefab_template_builder
+    class TEMPEST_SCENE_API prefab_template_builder
     {
       public:
         auto add_entity(entity_local_id local_id, string name = {}, optional<size_t> parent_index = nullopt) -> size_t;

@@ -1,7 +1,6 @@
 #ifndef tempest_scene_scene_staging_hpp
 #define tempest_scene_scene_staging_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/int.hpp>
 #include <tempest/optional.hpp>
@@ -12,7 +11,7 @@
 namespace tempest::scene
 {
     /// @brief Staged representation of a recognized component instance prior to ECS entity instantiation.
-    struct TEMPEST_API staged_component
+    struct TEMPEST_SCENE_API staged_component
     {
         static constexpr const ecs::component_type_info* default_type_info = nullptr;
 
@@ -21,7 +20,7 @@ namespace tempest::scene
     };
 
     /// @brief Staged representation of an entity decoded from a scene document.
-    struct TEMPEST_API staged_entity
+    struct TEMPEST_SCENE_API staged_entity
     {
         static constexpr entity_local_id default_local_id = {};
 
@@ -32,7 +31,7 @@ namespace tempest::scene
     };
 
     /// @brief Complete intermediate staging state for a decoded scene document prior to time-sliced commit.
-    struct TEMPEST_API scene_staging
+    struct TEMPEST_SCENE_API scene_staging
     {
         static constexpr bool default_success = false;
 

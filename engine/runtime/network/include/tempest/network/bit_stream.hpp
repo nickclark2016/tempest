@@ -1,7 +1,6 @@
 #ifndef tempest_network_bit_stream_hpp
 #define tempest_network_bit_stream_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/quat.hpp>
 #include <tempest/span.hpp>
@@ -10,7 +9,7 @@
 
 namespace tempest::network
 {
-    class TEMPEST_API bit_writer
+    class TEMPEST_NETWORK_API bit_writer
     {
       public:
         static constexpr size_t relative_position_bits_per_axis = 16;
@@ -70,7 +69,7 @@ namespace tempest::network
         size_t _bit_count = 0;
     };
 
-    class TEMPEST_API bit_reader
+    class TEMPEST_NETWORK_API bit_reader
     {
       public:
         explicit bit_reader(span<const byte> data) noexcept;

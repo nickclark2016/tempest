@@ -1,7 +1,6 @@
 #ifndef tempest_core_thread_hpp
 #define tempest_core_thread_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/bit.hpp>
 #include <tempest/chrono.hpp>
 #include <tempest/compare.hpp>
@@ -40,7 +39,7 @@ namespace tempest
         using thread_handle = uint32_t;
         using native_handle_type = void*;
 
-        struct TEMPEST_API thread_id
+        struct TEMPEST_CORE_API thread_id
         {
             void* handle;
             thread_handle id;
@@ -51,7 +50,7 @@ namespace tempest
 #endif
     } // namespace detail
 
-    class TEMPEST_API thread
+    class TEMPEST_CORE_API thread
     {
       public:
         using native_handle_type = detail::native_handle_type;
@@ -188,9 +187,9 @@ namespace tempest
 
     namespace this_thread
     {
-        TEMPEST_API auto get_id() noexcept -> thread::id;
-        TEMPEST_API void yield() noexcept;
-        TEMPEST_API void sleep_for_nanoseconds(uint64_t ns) noexcept;
+        TEMPEST_CORE_API auto get_id() noexcept -> thread::id;
+        TEMPEST_CORE_API void yield() noexcept;
+        TEMPEST_CORE_API void sleep_for_nanoseconds(uint64_t ns) noexcept;
 
         template <typename Rep, typename Period>
         void sleep_for(const chrono::duration<Rep, Period>& rel_time)
@@ -203,7 +202,7 @@ namespace tempest
         }
     }; // namespace this_thread
 
-    class TEMPEST_API thread::id
+    class TEMPEST_CORE_API thread::id
     {
       public:
         id() noexcept = default;

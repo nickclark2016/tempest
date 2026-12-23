@@ -1,7 +1,6 @@
 #ifndef tempest_network_simulator_hpp
 #define tempest_network_simulator_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/chrono.hpp>
 #include <tempest/int.hpp>
 #include <tempest/network/endpoint.hpp>
@@ -37,7 +36,7 @@ namespace tempest::network
 
     /// @brief Network condition simulator that queues packets and delivers them according to simulated
     /// latency, random jitter with realistic packet reordering, packet loss, and duplication.
-    class TEMPEST_API network_simulator
+    class TEMPEST_NETWORK_API network_simulator
     {
       public:
         network_simulator();

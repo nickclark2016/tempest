@@ -1,7 +1,6 @@
 #ifndef tempest_editor_core_command_history_hpp
 #define tempest_editor_core_command_history_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/editor_command.hpp>
 #include <tempest/flat_unordered_map.hpp>
 #include <tempest/memory.hpp>

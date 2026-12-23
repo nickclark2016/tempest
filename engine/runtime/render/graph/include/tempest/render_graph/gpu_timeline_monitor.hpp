@@ -1,7 +1,6 @@
 #ifndef tempest_render_graph_gpu_timeline_monitor_hpp
 #define tempest_render_graph_gpu_timeline_monitor_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/atomic.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/coroutine.hpp>
@@ -17,7 +16,7 @@
 
 namespace tempest::render_graph
 {
-    class TEMPEST_API gpu_timeline_monitor
+    class TEMPEST_RENDER_GRAPH_API gpu_timeline_monitor
     {
       public:
         using wait_entry = gpu_wait_entry;

@@ -1,7 +1,6 @@
 #ifndef tempest_job_spsc_channel_hpp
 #define tempest_job_spsc_channel_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/atomic.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/coroutine.hpp>

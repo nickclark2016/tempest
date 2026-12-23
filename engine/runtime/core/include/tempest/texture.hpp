@@ -1,7 +1,6 @@
 #ifndef tempest_core_texture_hpp
 #define tempest_core_texture_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/concepts.hpp>
 #include <tempest/flat_unordered_map.hpp>
 #include <tempest/guid.hpp>
@@ -48,14 +47,14 @@ namespace tempest::core
         repeat,
     };
 
-    struct TEMPEST_API texture_mip_data
+    struct TEMPEST_CORE_API texture_mip_data
     {
         vector<byte> data;
         uint32_t width{};
         uint32_t height{};
     };
 
-    struct TEMPEST_API sampler_state
+    struct TEMPEST_CORE_API sampler_state
     {
         static constexpr magnify_texture_filter default_mag_filter = magnify_texture_filter::linear;
         static constexpr minify_texture_filter default_min_filter = minify_texture_filter::linear;
@@ -70,7 +69,7 @@ namespace tempest::core
         auto operator==(const sampler_state& rhs) const noexcept -> bool = default;
     };
 
-    struct TEMPEST_API texture
+    struct TEMPEST_CORE_API texture
     {
         vector<texture_mip_data> mips{};
         uint32_t width{};
@@ -84,7 +83,7 @@ namespace tempest::core
         string name{};
     };
 
-    class TEMPEST_API texture_registry
+    class TEMPEST_CORE_API texture_registry
     {
       public:
         texture_registry() = default;
@@ -108,7 +107,7 @@ namespace tempest::core
         flat_unordered_map<guid, texture> _textures;
     };
 
-    struct TEMPEST_API texture_component
+    struct TEMPEST_CORE_API texture_component
     {
         guid texture_id;
     };

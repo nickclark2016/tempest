@@ -1,7 +1,6 @@
 #ifndef tempest_scene_scene_types_hpp
 #define tempest_scene_scene_types_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/flat_unordered_map.hpp>
 #include <tempest/format.hpp>
@@ -14,7 +13,7 @@
 namespace tempest::scene
 {
     /// @brief Strongly typed 64-bit local entity identifier within a scene or prefab.
-    struct TEMPEST_API entity_local_id
+    struct TEMPEST_SCENE_API entity_local_id
     {
         static constexpr uint64_t invalid_value = 0;
 
@@ -48,7 +47,7 @@ namespace tempest::scene
     };
 
     /// @brief Generational handle identifying a scene instance.
-    struct TEMPEST_API scene_handle
+    struct TEMPEST_SCENE_API scene_handle
     {
         static constexpr uint32_t invalid_index = ~uint32_t{0};
         static constexpr uint32_t default_generation = 0;
@@ -66,21 +65,21 @@ namespace tempest::scene
     };
 
     /// @brief Preserved payload for a component unrecognized by the active schema.
-    struct TEMPEST_API unknown_component
+    struct TEMPEST_SCENE_API unknown_component
     {
         string name;
         string json_payload;
     };
 
     /// @brief Preserved payload for an unrecognized field inside a recognized component.
-    struct TEMPEST_API unknown_field
+    struct TEMPEST_SCENE_API unknown_field
     {
         string field_name;
         string json_payload;
     };
 
     /// @brief Unknown schema data retained for a single entity.
-    struct TEMPEST_API entity_unrecognized_data
+    struct TEMPEST_SCENE_API entity_unrecognized_data
     {
         vector<unknown_component> unknown_components;
         flat_unordered_map<string, vector<unknown_field>> unknown_fields;
@@ -92,7 +91,7 @@ namespace tempest::scene
     };
 
     /// @brief Scene-wide side-table of unrecognized schema data keyed by 64-bit local entity identifier.
-    struct TEMPEST_API scene_unrecognized_data
+    struct TEMPEST_SCENE_API scene_unrecognized_data
     {
         flat_unordered_map<uint64_t, entity_unrecognized_data> entities;
 

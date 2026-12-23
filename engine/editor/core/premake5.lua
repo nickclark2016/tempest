@@ -1,6 +1,8 @@
 project('editor-core', function()
     kind 'SharedLib'
 
+    tempest_module_api('TEMPEST_EDITOR_API')
+
     files {
         'include/**.hpp',
         'src/**.cpp',
@@ -35,30 +37,6 @@ project('editor-core', function()
     usage('INTERFACE', function()
         links {
             'editor-core',
-        }
-
-        filter('system:windows', function()
-            defines {
-                'TEMPEST_EDITOR_API=__declspec(dllimport)',
-            }
-        end)
-
-        filter('system:not windows', function()
-            defines {
-                'TEMPEST_EDITOR_API=',
-            }
-        end)
-    end)
-
-    filter('system:windows', function()
-        defines {
-            'TEMPEST_EDITOR_API=__declspec(dllexport)',
-        }
-    end)
-
-    filter('system:not windows', function()
-        defines {
-            'TEMPEST_EDITOR_API=__attribute__((visibility("default")))'
         }
     end)
 

@@ -1,7 +1,6 @@
 #ifndef tempest_profiler_zone_hpp
 #define tempest_profiler_zone_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/profiler/session.hpp>
 #include <tempest/profiler/types.hpp>
@@ -14,7 +13,7 @@ namespace tempest::profiler
     class scoped_zone_impl;
 
     template <>
-    class TEMPEST_API scoped_zone_impl<true>
+    class TEMPEST_PROFILER_API scoped_zone_impl<true>
     {
       public:
         scoped_zone_impl(profiler_session& session, string_view name, source_location loc = source_location::current());

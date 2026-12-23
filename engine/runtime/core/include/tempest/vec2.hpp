@@ -1,7 +1,6 @@
 #ifndef tempest_math_vec2_hpp__
 #define tempest_math_vec2_hpp__
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/math_utils.hpp>
 #include <tempest/type_traits.hpp>

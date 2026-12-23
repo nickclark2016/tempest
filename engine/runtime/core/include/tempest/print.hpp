@@ -1,7 +1,6 @@
 #ifndef tempest_core_print_hpp
 #define tempest_core_print_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/concepts.hpp>
 #include <tempest/format.hpp>
 #include <tempest/string.hpp>
@@ -22,8 +21,8 @@ namespace tempest
     inline constexpr stdout_stream_t stdout_stream{};
     inline constexpr stderr_stream_t stderr_stream{};
 
-    TEMPEST_API auto write_stdout(string_view text) -> void;
-    TEMPEST_API auto write_stderr(string_view text) -> void;
+    TEMPEST_CORE_API auto write_stdout(string_view text) -> void;
+    TEMPEST_CORE_API auto write_stderr(string_view text) -> void;
 
     template <typename T>
     concept writable_target = requires(T& target, string_view text) { target.write(text); };

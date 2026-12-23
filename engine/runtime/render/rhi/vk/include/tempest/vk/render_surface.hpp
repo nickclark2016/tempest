@@ -1,7 +1,6 @@
 #ifndef tempest_rhi_vk_render_surface_hpp
 #define tempest_rhi_vk_render_surface_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/rhi.hpp>
 #include <tempest/vk/device.hpp>
 
@@ -27,7 +26,7 @@ namespace tempest::rhi::vk
         present_mode present;
     };
 
-    class TEMPEST_API render_surface final : public rhi::render_surface
+    class TEMPEST_RHI_VK_API render_surface final : public rhi::render_surface
     {
       public:
         explicit render_surface(swapchain_create_desc desc);

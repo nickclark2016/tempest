@@ -1,7 +1,6 @@
 #ifndef tempest_profiler_statistics_hpp
 #define tempest_profiler_statistics_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/profiler/capture.hpp>
 #include <tempest/profiler/types.hpp>
@@ -43,18 +42,18 @@ namespace tempest::profiler
         uint32_t count{1};
     };
 
-    TEMPEST_API auto compute_zone_statistics(span<const zone_record> zones) -> zone_statistics;
-    TEMPEST_API auto compute_all_zone_statistics(const capture_session_data& capture) -> vector<zone_statistics>;
-    TEMPEST_API auto compute_rolling_averages(span<const double> values, size_t window_size) -> vector<double>;
+    TEMPEST_PROFILER_API auto compute_zone_statistics(span<const zone_record> zones) -> zone_statistics;
+    TEMPEST_PROFILER_API auto compute_all_zone_statistics(const capture_session_data& capture) -> vector<zone_statistics>;
+    TEMPEST_PROFILER_API auto compute_rolling_averages(span<const double> values, size_t window_size) -> vector<double>;
 
-    TEMPEST_API auto is_gpu_submit_zone_name(string_view name) noexcept -> bool;
-    TEMPEST_API auto compute_exclusive_durations(span<const zone_record> zones) -> vector<zone_exclusive_time>;
-    TEMPEST_API auto compute_exclusive_durations_telemetry(span<const telemetry_zone> zones)
+    TEMPEST_PROFILER_API auto is_gpu_submit_zone_name(string_view name) noexcept -> bool;
+    TEMPEST_PROFILER_API auto compute_exclusive_durations(span<const zone_record> zones) -> vector<zone_exclusive_time>;
+    TEMPEST_PROFILER_API auto compute_exclusive_durations_telemetry(span<const telemetry_zone> zones)
         -> vector<zone_exclusive_time>;
-    TEMPEST_API auto extract_hot_zones(span<const telemetry_track> tracks, bool is_gpu, size_t max_results = 5)
+    TEMPEST_PROFILER_API auto extract_hot_zones(span<const telemetry_track> tracks, bool is_gpu, size_t max_results = 5)
         -> vector<hot_zone_entry>;
 
-    class TEMPEST_API frame_stats_accumulator
+    class TEMPEST_PROFILER_API frame_stats_accumulator
     {
       public:
         explicit frame_stats_accumulator(size_t window_capacity = 60);

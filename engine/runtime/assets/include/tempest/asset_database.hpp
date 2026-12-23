@@ -1,7 +1,6 @@
 #ifndef tempest_assets_asset_database_hpp
 #define tempest_assets_asset_database_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/array.hpp>
 #include <tempest/asset_importer.hpp>
@@ -34,7 +33,7 @@ namespace tempest
 
 namespace tempest::assets
 {
-    struct TEMPEST_API content_hash
+    struct TEMPEST_ASSETS_API content_hash
     {
         static constexpr size_t hash_size = 32;
 
@@ -53,7 +52,7 @@ namespace tempest::assets
         static auto compute(span<const byte> bytes) noexcept -> content_hash;
     };
 
-    struct TEMPEST_API source_entry
+    struct TEMPEST_ASSETS_API source_entry
     {
         guid id;
         string source_path;
@@ -61,7 +60,7 @@ namespace tempest::assets
         uint64_t last_modified_time{0};
     };
 
-    struct TEMPEST_API asset_entry
+    struct TEMPEST_ASSETS_API asset_entry
     {
         static constexpr uint64_t default_blob_offset = 0;
         static constexpr uint64_t default_blob_size = 0;
@@ -77,7 +76,7 @@ namespace tempest::assets
         bool is_transient = default_is_transient;
     };
 
-    struct TEMPEST_API import_result
+    struct TEMPEST_ASSETS_API import_result
     {
         ecs::entity root_entity;
         vector<guid> produced_assets;
@@ -85,7 +84,7 @@ namespace tempest::assets
 
     /// Callbacks for serializing/deserializing a single trivial ECS component
     /// to/from the entity hierarchy blob.
-    struct TEMPEST_API component_serializer
+    struct TEMPEST_ASSETS_API component_serializer
     {
         size_t type_hash;
         size_t component_size;
@@ -99,28 +98,28 @@ namespace tempest::assets
         function<bool(ecs::archetype_registry& registry, ecs::entity entity, span<const byte> bytes)> deserialize;
     };
 
-    struct TEMPEST_API shader_asset
+    struct TEMPEST_ASSETS_API shader_asset
     {
     };
 
-    struct TEMPEST_API scan_options
+    struct TEMPEST_ASSETS_API scan_options
     {
         vector<string> extension_whitelist;
         vector<string> additional_ignored_directories;
         function<bool(string_view relative_path, bool is_directory)> predicate;
     };
 
-    struct TEMPEST_API asset_lookup_info
+    struct TEMPEST_ASSETS_API asset_lookup_info
     {
         guid id = {};
         asset_type_id type = {};
         string display_name = {};
     };
 
-    class TEMPEST_API asset_database
+    class TEMPEST_ASSETS_API asset_database
     {
       public:
-        struct TEMPEST_API asset_metadata
+        struct TEMPEST_ASSETS_API asset_metadata
         {
             string path;
             flat_unordered_map<string, string> metadata;
@@ -353,7 +352,7 @@ namespace tempest::assets
         _component_serializers.push_back(tempest::move(serializer));
     }
 
-    struct TEMPEST_API asset_metadata_component
+    struct TEMPEST_ASSETS_API asset_metadata_component
     {
         guid metadata_id;
     };

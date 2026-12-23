@@ -1,7 +1,6 @@
 #ifndef tempest_core_cstring_view_hpp
 #define tempest_core_cstring_view_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/assert.hpp>
 #include <tempest/char_traits.hpp>
 #include <tempest/concepts.hpp>

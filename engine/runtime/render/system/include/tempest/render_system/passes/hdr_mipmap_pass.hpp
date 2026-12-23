@@ -1,7 +1,6 @@
 #ifndef TEMPEST_RENDER_SYSTEM_PASSES_HDR_MIPMAP_PASS_HPP
 #define TEMPEST_RENDER_SYSTEM_PASSES_HDR_MIPMAP_PASS_HPP
 
-#include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/enum.hpp>
 #include <tempest/expected.hpp>
@@ -20,7 +19,7 @@ namespace tempest::render_system
         render_graph::rg_texture_id depth_texture;
     };
 
-    TEMPEST_API auto add_hdr_mipmap_pass(
+    TEMPEST_RENDER_SYSTEM_API auto add_hdr_mipmap_pass(
         render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
         render_graph::rg_texture_id hdr_color_tex, render_graph::rg_texture_id depth_tex,
         const render_graph::temporal_texture& hdr_temporal, float max_luminance,

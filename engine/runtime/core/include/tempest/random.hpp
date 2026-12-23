@@ -1,7 +1,6 @@
 #ifndef tempest_core_random_hpp
 #define tempest_core_random_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/concepts.hpp>
 #include <tempest/int.hpp>
@@ -298,7 +297,7 @@ namespace tempest
     using default_random_engine = pcg32;
 
     /// @brief Hardware / OS entropy source.
-    class TEMPEST_API random_device
+    class TEMPEST_CORE_API random_device
     {
       public:
         using result_type = uint32_t;

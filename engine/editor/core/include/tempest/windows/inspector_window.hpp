@@ -1,7 +1,6 @@
 #ifndef tempest_editor_core_inspector_window_hpp
 #define tempest_editor_core_inspector_window_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/editor_command.hpp>
 #include <tempest/editor_selection.hpp>

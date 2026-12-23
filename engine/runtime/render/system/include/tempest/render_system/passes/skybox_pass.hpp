@@ -1,7 +1,6 @@
 #ifndef tempest_render_system_skybox_pass_hpp
 #define tempest_render_system_skybox_pass_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/render_graph/render_graph.hpp>
@@ -25,7 +24,7 @@ namespace tempest::render_system
         int32_t _pad{0};
     };
 
-    TEMPEST_API auto add_skybox_pass(
+    TEMPEST_RENDER_SYSTEM_API auto add_skybox_pass(
         render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
         render_graph::rg_texture_id hdr_color_tex, int32_t skybox_tex_idx = -1,
         rhi::data_format color_format = rhi::data_format::rgba16_float,

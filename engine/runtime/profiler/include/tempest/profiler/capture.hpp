@@ -1,7 +1,6 @@
 #ifndef tempest_profiler_capture_hpp
 #define tempest_profiler_capture_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/profiler/chunk_arena.hpp>
 #include <tempest/profiler/types.hpp>
@@ -46,8 +45,8 @@ namespace tempest::profiler
         vector<string> string_table{};
     };
 
-    TEMPEST_API auto create_capture_from_session(profiler_session& session) -> capture_session_data;
-    TEMPEST_API auto create_capture_from_chunks(span<const unique_ptr<event_chunk>> chunks,
+    TEMPEST_PROFILER_API auto create_capture_from_session(profiler_session& session) -> capture_session_data;
+    TEMPEST_PROFILER_API auto create_capture_from_chunks(span<const unique_ptr<event_chunk>> chunks,
                                                 const profiler_session* session = nullptr) -> capture_session_data;
 } // namespace tempest::profiler
 

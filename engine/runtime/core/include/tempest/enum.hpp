@@ -1,7 +1,6 @@
 #ifndef tempest_core_enum_hpp
 #define tempest_core_enum_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/concepts.hpp>
 #include <tempest/utility.hpp>
 

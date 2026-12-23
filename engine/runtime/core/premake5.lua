@@ -28,11 +28,7 @@ project('core', function()
 
     uses { 'glfw', 'tlsf', 'yyjson' }
 
-    filter('options:shared-engine', function()
-        defines {
-            'TEMPEST_API_EXPORT',
-        }
-    end)
+    tempest_runtime_module_api('TEMPEST_CORE_API')
 
     usage('core:defines', function()
         filter('system:windows', function()
@@ -49,7 +45,7 @@ project('core', function()
     end)
 
     usage('PUBLIC', function()
-        uses { 'api', 'core:defines' }
+        uses { 'core:defines' }
     end)
 
     usage('core:includedirs', function()

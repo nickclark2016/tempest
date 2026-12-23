@@ -1,7 +1,6 @@
 #ifndef tempest_job_async_mutex_hpp
 #define tempest_job_async_mutex_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/atomic.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/coroutine.hpp>
@@ -52,7 +51,7 @@ namespace tempest::job
 
     class async_mutex;
 
-    class TEMPEST_API scoped_lock_guard
+    class TEMPEST_JOB_API scoped_lock_guard
     {
       public:
         scoped_lock_guard() noexcept = default;
@@ -73,7 +72,7 @@ namespace tempest::job
 
     class job_system;
 
-    class TEMPEST_API async_mutex
+    class TEMPEST_JOB_API async_mutex
     {
       public:
         async_mutex() noexcept = default;
@@ -90,7 +89,7 @@ namespace tempest::job
         [[nodiscard]] auto try_lock() noexcept -> bool;
         auto unlock() noexcept -> void;
 
-        struct TEMPEST_API lock_awaiter
+        struct TEMPEST_JOB_API lock_awaiter
         {
             non_null<async_mutex> mutex;
             async_mutex_waiter waiter;
@@ -141,7 +140,7 @@ namespace tempest::job
             }
         };
 
-        struct TEMPEST_API scoped_lock_awaiter
+        struct TEMPEST_JOB_API scoped_lock_awaiter
         {
             non_null<async_mutex> mutex;
             async_mutex_waiter waiter;

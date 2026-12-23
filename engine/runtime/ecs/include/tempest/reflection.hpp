@@ -2,7 +2,6 @@
 #define tempest_ecs_reflection_hpp
 
 #include <tempest/algorithm.hpp>
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/guid.hpp>
 #include <tempest/int.hpp>
@@ -83,7 +82,7 @@ namespace tempest::ecs
     }
 
     /// @brief Individual entry in an enumerated type descriptor with display name and integer value.
-    struct TEMPEST_API enum_entry
+    struct TEMPEST_ECS_API enum_entry
     {
         static constexpr int64_t default_value = 0;
 
@@ -108,7 +107,7 @@ namespace tempest::ecs
     };
 
     /// @brief Editor and inspector presentation hints associated with a reflected field.
-    struct TEMPEST_API field_ui_hints
+    struct TEMPEST_ECS_API field_ui_hints
     {
         static constexpr float default_speed = 0.1F;
 
@@ -122,7 +121,7 @@ namespace tempest::ecs
     };
 
     /// @brief Complete metadata and runtime accessor bindings for a single component field or property.
-    struct TEMPEST_API field_descriptor
+    struct TEMPEST_ECS_API field_descriptor
     {
         static constexpr size_t no_offset = ~size_t{0};
         static constexpr size_t default_size = 0;
@@ -142,7 +141,7 @@ namespace tempest::ecs
     };
 
     /// @brief Complete type descriptor containing metadata, field table, and lifecycle hooks.
-    struct TEMPEST_API type_descriptor
+    struct TEMPEST_ECS_API type_descriptor
     {
         static constexpr size_t default_size = 0;
         static constexpr size_t default_alignment = 0;

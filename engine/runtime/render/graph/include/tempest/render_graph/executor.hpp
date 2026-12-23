@@ -1,7 +1,6 @@
 #ifndef tempest_render_graph_executor_hpp
 #define tempest_render_graph_executor_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/flat_unordered_map.hpp>
@@ -87,7 +86,7 @@ namespace tempest::render_graph
 
     /// \brief Executes compiled render graphs onto GPU execution ports with automatic barrier insertion,
     /// dynamic render pass management, cross-queue synchronization, and automated GPU profiling.
-    class TEMPEST_API render_graph_executor
+    class TEMPEST_RENDER_GRAPH_API render_graph_executor
     {
       public:
         render_graph_executor() noexcept = default;

@@ -115,10 +115,12 @@ workspace('Tempest', function()
     configurations { 'Debug', 'Release', 'RelWithDebugInfo' }
     platforms { 'x64' }
     defaultplatform 'x64'
-    location 'build/%{_ACTION}'
+    local engine_linkage = _OPTIONS['engine-linkage'] or 'shared-monolith'
 
-    binaries = '%{wks.basedir}/bin/%{cfg.buildcfg}/%{cfg.system}-%{cfg.toolset}'
-    intermediates = '%{wks.basedir}/bin-int/%{cfg.buildcfg}/%{cfg.system}-%{cfg.toolset}'
+    location('build/%{_ACTION}-' .. engine_linkage)
+
+    binaries = '%{wks.basedir}/bin/%{cfg.buildcfg}/%{cfg.system}-%{cfg.toolset}-' .. engine_linkage
+    intermediates = '%{wks.basedir}/bin-int/%{cfg.buildcfg}/%{cfg.system}-%{cfg.toolset}-' .. engine_linkage
 
     targetdir '%{binaries}'
     objdir '%{intermediates}'
@@ -232,6 +234,10 @@ workspace('Tempest', function()
         end)
     end)
 
+    filter('options:engine-linkage=static', function()
+        defines { 'TEMPEST_STATIC_LINK' }
+    end)
+
     filter('options:use-asan', function()
         sanitize { 'Address' }
 
@@ -264,6 +270,19 @@ workspace('Tempest', function()
     include 'engine'
     include 'game'
 end)
+
+newoption {
+    trigger = 'engine-linkage',
+    value = 'MODE',
+    description = 'Engine compilation/linkage model',
+    default = 'shared-monolith',
+    allowed = {
+        { 'shared-monolith', 'Single tempest shared library (default)' },
+        { 'shared-libs',     'Individual runtime module shared libraries' },
+        { 'static',          'Fully static single-executable build' },
+    },
+    category = 'Tempest Engine',
+}
 
 newoption {
     trigger = 'use-asan',

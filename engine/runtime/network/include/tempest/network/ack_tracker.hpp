@@ -1,7 +1,6 @@
 #ifndef tempest_network_ack_tracker_hpp
 #define tempest_network_ack_tracker_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/chrono.hpp>
 #include <tempest/int.hpp>
@@ -29,7 +28,7 @@ namespace tempest::network
 
     /// @brief Sliding window ACK bitfield and roundtrip time tracker.
     /// Manages outgoing sequence numbers, sliding 32-bit inbound ACK bitfields, and EWMA smoothed RTT calculation.
-    class TEMPEST_API ack_tracker
+    class TEMPEST_NETWORK_API ack_tracker
     {
       public:
         ack_tracker() = default;

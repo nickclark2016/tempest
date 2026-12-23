@@ -1,7 +1,6 @@
 #ifndef tempest_scene_scene_asset_scanner_hpp
 #define tempest_scene_scene_asset_scanner_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/component_type_registry.hpp>
 #include <tempest/guid.hpp>
 #include <tempest/int.hpp>
@@ -13,7 +12,7 @@
 namespace tempest::scene
 {
     /// @brief Discovered asset reference pair linking a referenced asset GUID to its location metadata.
-    struct TEMPEST_API scanned_asset_reference
+    struct TEMPEST_SCENE_API scanned_asset_reference
     {
         guid asset_id = {};
         asset_reference_location location = {};
@@ -23,7 +22,7 @@ namespace tempest::scene
 
     /// @brief Utility scanner that inspects scene (.tscene) and prefab (.tprefab) JSON documents
     /// for reflected asset references and updates reverse dependency indices.
-    class TEMPEST_API scene_asset_scanner
+    class TEMPEST_SCENE_API scene_asset_scanner
     {
       public:
         scene_asset_scanner() = delete;

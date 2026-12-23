@@ -1,7 +1,6 @@
 #ifndef tempest_render_graph_types_hpp
 #define tempest_render_graph_types_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/cstring_view.hpp>
 #include <tempest/enum.hpp>

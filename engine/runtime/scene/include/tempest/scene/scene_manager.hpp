@@ -1,7 +1,6 @@
 #ifndef tempest_scene_scene_manager_hpp
 #define tempest_scene_scene_manager_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/expected.hpp>
@@ -40,7 +39,7 @@ namespace tempest::scene
     };
 
     /// @brief Configuration options for synchronous scene loading operations.
-    struct TEMPEST_API scene_load_options
+    struct TEMPEST_SCENE_API scene_load_options
     {
         static constexpr scene_load_mode default_mode = scene_load_mode::single;
         static constexpr bool default_clear_first = false;
@@ -50,7 +49,7 @@ namespace tempest::scene
     };
 
     /// @brief Configuration options for time-sliced asynchronous scene loading operations.
-    struct TEMPEST_API scene_async_load_options
+    struct TEMPEST_SCENE_API scene_async_load_options
     {
         static constexpr size_t default_entities_per_frame = 100;
         static constexpr scene_load_mode default_mode = scene_load_mode::single;
@@ -75,7 +74,7 @@ namespace tempest::scene
     };
 
     /// @brief Internal slot record tracking metadata, roots, and schema data for a loaded scene.
-    struct TEMPEST_API scene_record
+    struct TEMPEST_SCENE_API scene_record
     {
         static constexpr uint32_t default_generation = 1;
         static constexpr bool default_occupied = false;
@@ -91,7 +90,7 @@ namespace tempest::scene
     };
 
     /// @brief Snapshot capturing loaded scene slots, free list, occupied count, and active scene handle.
-    struct TEMPEST_API scene_manager_snapshot
+    struct TEMPEST_SCENE_API scene_manager_snapshot
     {
         static constexpr size_t default_occupied_count = 0;
         static constexpr scene_handle default_active_scene = {};
@@ -116,7 +115,7 @@ namespace tempest::scene
     };
 
     /// @brief Internal record tracking an in-flight or completed asynchronous scene load operation.
-    struct TEMPEST_API async_load_operation
+    struct TEMPEST_SCENE_API async_load_operation
     {
         static constexpr uint32_t default_generation = 1;
         static constexpr bool default_occupied = false;
@@ -145,7 +144,7 @@ namespace tempest::scene
 
     /// @brief Synchronous and asynchronous scene lifecycle manager responsible for loading, unloading, saving, and
     /// entity creation.
-    class TEMPEST_API scene_manager
+    class TEMPEST_SCENE_API scene_manager
     {
       public:
         static constexpr assets::asset_database* default_asset_database = nullptr;

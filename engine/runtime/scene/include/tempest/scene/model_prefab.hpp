@@ -1,7 +1,6 @@
 #ifndef tempest_scene_model_prefab_hpp
 #define tempest_scene_model_prefab_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/guid.hpp>
 #include <tempest/int.hpp>
@@ -30,7 +29,7 @@ namespace tempest::scene
     /// Traverses the hierarchy from root_entity, determines hierarchical node paths (e.g. "/Root/Node_0"),
     /// computes deterministic entity_local_id for each member entity, creates prefab_entity_records,
     /// omits root transform_component per Requirement 7c, and returns the synthesized prefab_template.
-    TEMPEST_API auto synthesize_model_prefab(const ecs::basic_archetype_registry& registry, ecs::entity root_entity,
+    TEMPEST_SCENE_API auto synthesize_model_prefab(const ecs::basic_archetype_registry& registry, ecs::entity root_entity,
                                              const guid& source_guid) -> prefab_template;
 } // namespace tempest::scene
 

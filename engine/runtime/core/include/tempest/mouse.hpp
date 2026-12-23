@@ -1,7 +1,6 @@
 #ifndef tempest_core_mouse_hpp
 #define tempest_core_mouse_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/int.hpp>
 #include <tempest/type_traits.hpp>
@@ -30,13 +29,13 @@ namespace tempest::core
         release,
     };
 
-    struct TEMPEST_API mouse_button_state
+    struct TEMPEST_CORE_API mouse_button_state
     {
         mouse_button button = mouse_button::left;
         mouse_action action = mouse_action::release;
     };
 
-    class TEMPEST_API mouse
+    class TEMPEST_CORE_API mouse
     {
       public:
         void set(mouse_button_state state)

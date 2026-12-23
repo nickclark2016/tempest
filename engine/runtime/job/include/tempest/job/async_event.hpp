@@ -1,7 +1,6 @@
 #ifndef tempest_job_async_event_hpp
 #define tempest_job_async_event_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/atomic.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/coroutine.hpp>
@@ -57,7 +56,7 @@ namespace tempest::job
 
     class job_system;
 
-    class TEMPEST_API async_event
+    class TEMPEST_JOB_API async_event
     {
       public:
         explicit async_event(bool initial_state = false, event_reset_mode mode = event_reset_mode::auto_reset) noexcept;
@@ -74,7 +73,7 @@ namespace tempest::job
         auto reset() noexcept -> void;
         [[nodiscard]] auto is_set() const noexcept -> bool;
 
-        struct TEMPEST_API event_awaiter
+        struct TEMPEST_JOB_API event_awaiter
         {
             non_null<async_event> event;
             async_event_waiter waiter;

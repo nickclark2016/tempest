@@ -1,7 +1,6 @@
 #ifndef tempest_core_memory_hpp
 #define tempest_core_memory_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/iterator.hpp>
 #include <tempest/limits.hpp>
@@ -172,7 +171,7 @@ namespace tempest
         return d_first;
     }
 
-    class TEMPEST_API no_copy
+    class TEMPEST_CORE_API no_copy
     {
       public:
         no_copy(const no_copy&) = delete;
@@ -183,7 +182,7 @@ namespace tempest
       private:
     };
 
-    class TEMPEST_API no_move
+    class TEMPEST_CORE_API no_move
     {
       public:
         no_move(no_move&&) noexcept = delete;
@@ -196,7 +195,7 @@ namespace tempest
     {
     };
 
-    class TEMPEST_API abstract_allocator
+    class TEMPEST_CORE_API abstract_allocator
     {
       public:
         virtual ~abstract_allocator() = default;
@@ -205,7 +204,7 @@ namespace tempest
         virtual void deallocate(void* ptr) = 0;
     };
 
-    class TEMPEST_API stack_allocator final : public abstract_allocator
+    class TEMPEST_CORE_API stack_allocator final : public abstract_allocator
     {
       public:
         explicit stack_allocator(size_t bytes);
@@ -240,7 +239,7 @@ namespace tempest
         size_t _allocated_bytes{0};
     };
 
-    class TEMPEST_API heap_allocator final : public abstract_allocator
+    class TEMPEST_CORE_API heap_allocator final : public abstract_allocator
     {
       public:
         explicit heap_allocator(size_t bytes);
@@ -264,7 +263,7 @@ namespace tempest
         void _release();
     };
 
-    class TEMPEST_API system_allocator final : public abstract_allocator
+    class TEMPEST_CORE_API system_allocator final : public abstract_allocator
     {
       public:
         system_allocator() = default;
@@ -292,8 +291,8 @@ namespace tempest
         alignas(N * 64) T data;
     };
 
-    TEMPEST_API auto aligned_alloc(size_t n, size_t alignment) -> void*;
-    TEMPEST_API void aligned_free(void* ptr);
+    TEMPEST_CORE_API auto aligned_alloc(size_t n, size_t alignment) -> void*;
+    TEMPEST_CORE_API void aligned_free(void* ptr);
 
     template <typename T>
     class allocator

@@ -1,7 +1,6 @@
 #ifndef tempest_render_system_pbr_opaque_pass_hpp
 #define tempest_render_system_pbr_opaque_pass_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/render_graph/render_graph.hpp>
@@ -39,7 +38,7 @@ namespace tempest::render_system
         uint64_t directional_shadow_address;
     };
 
-    TEMPEST_API auto add_pbr_opaque_pass(
+    TEMPEST_RENDER_SYSTEM_API auto add_pbr_opaque_pass(
         render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders, pbr_opaque_inputs inputs,
         rhi::data_format color_format = rhi::data_format::rgba16_float,
         rhi::data_format depth_format = rhi::data_format::depth32_float,

@@ -1,7 +1,6 @@
 #ifndef tempest_scene_prefab_operations_hpp
 #define tempest_scene_prefab_operations_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/guid.hpp>
@@ -28,7 +27,7 @@ namespace tempest::scene
     };
 
     /// @brief Authoring operations and lifecycle management API for prefabs and prefab instances.
-    class TEMPEST_API prefab_operations
+    class TEMPEST_SCENE_API prefab_operations
     {
       public:
         prefab_operations() = delete;

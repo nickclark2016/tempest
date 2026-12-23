@@ -1,7 +1,6 @@
 #ifndef tempest_scene_scene_reference_stripper_hpp
 #define tempest_scene_scene_reference_stripper_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/filesystem.hpp>
 #include <tempest/guid.hpp>
@@ -33,7 +32,7 @@ namespace tempest::scene
     /// @param target_asset_id GUID of the asset being stripped.
     /// @param registry Component type registry containing reflection descriptors.
     /// @return Count of removed references/entities on success, or scene_error on failure.
-    [[nodiscard]] TEMPEST_API auto strip_references_from_file(
+    [[nodiscard]] TEMPEST_SCENE_API auto strip_references_from_file(
         const filesystem::path& file_path,
         const guid& target_asset_id,
         const ecs::component_type_registry& registry) -> expected<size_t, scene_error>;
@@ -47,7 +46,7 @@ namespace tempest::scene
     /// @param target_asset_id GUID of the asset being stripped.
     /// @return Collection of live entities that were identified and destroyed.
     /// @post No live entities in registry reference target_asset_id.
-    TEMPEST_API auto strip_references_from_registry(
+    TEMPEST_SCENE_API auto strip_references_from_registry(
         ecs::basic_archetype_registry& registry,
         const guid& target_asset_id) -> vector<ecs::entity>;
 
@@ -63,7 +62,7 @@ namespace tempest::scene
     /// @param active_registry Optional pointer to an open archetype registry.
     /// @return Total count of stripped references across active registry and disk files.
     /// @post index.has_references(target_asset_id) is false.
-    TEMPEST_API auto strip_asset_references(
+    TEMPEST_SCENE_API auto strip_asset_references(
         reverse_dependency_index& index,
         const guid& target_asset_id,
         const ecs::component_type_registry& registry,

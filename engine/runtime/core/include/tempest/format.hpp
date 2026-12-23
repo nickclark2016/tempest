@@ -2,7 +2,6 @@
 #define tempest_core_format_hpp
 
 #include <tempest/algorithm.hpp>
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/charconv.hpp>
 #include <tempest/cstring_view.hpp>
@@ -74,7 +73,7 @@ namespace tempest
     };
 
     /// @brief Converts a format_error code to a human-readable string view.
-    TEMPEST_API auto to_string_view(format_error err) noexcept -> string_view;
+    TEMPEST_CORE_API auto to_string_view(format_error err) noexcept -> string_view;
 
     /// @brief Text alignment options.
     enum class format_align : uint8_t
@@ -134,16 +133,16 @@ namespace tempest
             /// @brief Appends the given data to the sink.
             /// @param data The data to append.
             /// @param count The number of characters to append.
-            TEMPEST_API auto append(const char* data, size_t count) noexcept -> void;
+            TEMPEST_CORE_API auto append(const char* data, size_t count) noexcept -> void;
 
             /// @brief Appends a single character to the sink.
             /// @param character The character to append.
-            TEMPEST_API auto append(char character) noexcept -> void;
+            TEMPEST_CORE_API auto append(char character) noexcept -> void;
 
             /// @brief Appends the given fill character to the sink multiple times.
             /// @param fill_character The fill character to append.
             /// @param count The number of times to append the fill character.
-            TEMPEST_API auto append_fill(char fill_character, size_t count) noexcept -> void;
+            TEMPEST_CORE_API auto append_fill(char fill_character, size_t count) noexcept -> void;
         };
     } // namespace detail
 
@@ -176,11 +175,11 @@ namespace tempest
 
         /// @brief Writes the given text to the format sink.
         /// @param text The text to write.
-        TEMPEST_API void write(string_view text) noexcept;
+        TEMPEST_CORE_API void write(string_view text) noexcept;
 
         /// @brief Writes the given text to the format sink with padding applied.
         /// @param text The text to write.
-        TEMPEST_API void write_padded(string_view text) noexcept;
+        TEMPEST_CORE_API void write_padded(string_view text) noexcept;
 
         /// @brief Returns the underlying format sink.
         /// @return The format sink.
@@ -417,7 +416,7 @@ namespace tempest
             }
         }
 
-        TEMPEST_API auto vformat_to(detail::format_sink& sink, string_view fmt, span<const format_arg> args) noexcept
+        TEMPEST_CORE_API auto vformat_to(detail::format_sink& sink, string_view fmt, span<const format_arg> args) noexcept
             -> format_error;
 
         constexpr auto count_placeholders(string_view fmt) noexcept // NOLINT(readability-function-cognitive-complexity)

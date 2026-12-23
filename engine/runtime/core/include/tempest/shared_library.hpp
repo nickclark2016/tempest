@@ -3,7 +3,6 @@
 
 // Utilities for loading shared libraries and retrieving function pointers.
 
-#include <tempest/api.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/filesystem.hpp>
 #include <tempest/functional.hpp>
@@ -11,7 +10,7 @@
 
 namespace tempest
 {
-    class TEMPEST_API shared_library
+    class TEMPEST_CORE_API shared_library
     {
       public:
         enum class load_error : uint8_t

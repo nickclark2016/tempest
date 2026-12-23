@@ -1,7 +1,6 @@
 #ifndef tempest_scene_prefab_instantiator_hpp
 #define tempest_scene_prefab_instantiator_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/flat_unordered_map.hpp>
@@ -29,7 +28,7 @@ namespace tempest::scene
     };
 
     /// @brief Detailed outcome of instantiating a prefab template into an ECS world.
-    struct TEMPEST_API prefab_instance_result
+    struct TEMPEST_SCENE_API prefab_instance_result
     {
         static constexpr ecs::entity default_root_entity = ecs::tombstone;
         static constexpr bool default_success = false;
@@ -42,7 +41,7 @@ namespace tempest::scene
     };
 
     /// @brief Instantiates prefab templates into an ECS registry, building hierarchies and applying overrides.
-    class TEMPEST_API prefab_instantiator
+    class TEMPEST_SCENE_API prefab_instantiator
     {
       public:
         prefab_instantiator() = delete;

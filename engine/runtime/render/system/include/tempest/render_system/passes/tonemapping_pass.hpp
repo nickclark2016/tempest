@@ -1,7 +1,6 @@
 #ifndef tempest_render_system_tonemapping_pass_hpp
 #define tempest_render_system_tonemapping_pass_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/render_graph/render_graph.hpp>
@@ -40,7 +39,7 @@ namespace tempest::render_system
         float _pad = default_pad;
     };
 
-    TEMPEST_API auto add_tonemapping_pass(
+    TEMPEST_RENDER_SYSTEM_API auto add_tonemapping_pass(
         render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
         render_graph::rg_texture_id hdr_color_tex, render_graph::rg_texture_id tonemapped_target,
         rhi::data_format target_format = rhi::data_format::rgba8_srgb, const tonemap_settings& settings = {},

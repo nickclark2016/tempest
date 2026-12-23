@@ -2,7 +2,6 @@
 #define tempest_render_graph_temporal_texture_hpp
 
 #include <tempest/algorithm.hpp>
-#include <tempest/api.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/memory.hpp>
 #include <tempest/render_graph/types.hpp>
@@ -26,7 +25,7 @@ namespace tempest::render_graph
     ///
     /// Manages K physical texture allocations (where K = max(history_count + 1, min_slots)) in a ring buffer.
     /// Resources persist across render_graph::reset() calls and are automatically swapped upon execution.
-    class TEMPEST_API temporal_texture
+    class TEMPEST_RENDER_GRAPH_API temporal_texture
     {
       public:
         [[nodiscard]] static auto create(rhi::device& dev, const temporal_texture_desc& desc, uint32_t surface_width,

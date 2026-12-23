@@ -1,7 +1,6 @@
 #ifndef tempest_render_system_transparency_blend_pass_hpp
 #define tempest_render_system_transparency_blend_pass_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/int.hpp>
@@ -27,7 +26,7 @@ namespace tempest::render_system
         int32_t padding{0};
     };
 
-    TEMPEST_API auto add_transparency_blend_pass(
+    TEMPEST_RENDER_SYSTEM_API auto add_transparency_blend_pass(
         render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
         render_graph::rg_texture_id hdr_color_tex, render_graph::rg_texture_id accum_tex,
         render_graph::rg_texture_id zeroth_moment_tex, rhi::data_format target_format = rhi::data_format::rgba16_float,

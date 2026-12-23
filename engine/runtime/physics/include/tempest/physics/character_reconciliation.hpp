@@ -1,7 +1,6 @@
 #ifndef TEMPEST_PHYSICS_CHARACTER_RECONCILIATION_HPP
 #define TEMPEST_PHYSICS_CHARACTER_RECONCILIATION_HPP
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/chrono.hpp>
 #include <tempest/int.hpp>
@@ -62,7 +61,7 @@ namespace tempest::physics
     /// @param server_snapshot Authoritative server snapshot.
     /// @param config Reconciliation tolerances, fixed delta time, and gravity settings.
     /// @return Diagnostic reconciliation result metrics.
-    TEMPEST_API auto reconcile_client_character(physics_world& world,
+    TEMPEST_PHYSICS_API auto reconcile_client_character(physics_world& world,
                                                 ecs::archetype_registry& registry,
                                                 ecs::entity player_entity,
                                                 character_prediction_buffer& buffer,
@@ -74,7 +73,7 @@ namespace tempest::physics
     /// Typically invoked during render frame updates after transform interpolation.
     /// @param registry Archetype registry containing entities to smooth.
     /// @param delta_time Real render frame delta time in duration format.
-    TEMPEST_API auto update_reconciliation_smoothing(ecs::archetype_registry& registry,
+    TEMPEST_PHYSICS_API auto update_reconciliation_smoothing(ecs::archetype_registry& registry,
                                                      chrono::duration<double> delta_time) -> void;
 
     inline auto update_reconciliation_smoothing(ecs::archetype_registry& registry,

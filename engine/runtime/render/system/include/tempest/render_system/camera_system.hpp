@@ -1,7 +1,6 @@
 #ifndef tempest_render_system_camera_system_hpp
 #define tempest_render_system_camera_system_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/ecs_events.hpp>
 #include <tempest/event_registry.hpp>
@@ -12,7 +11,7 @@
 
 namespace tempest::render_system
 {
-    struct TEMPEST_API render_camera
+    struct TEMPEST_RENDER_SYSTEM_API render_camera
     {
         math::mat4<float> proj;
         math::mat4<float> inv_proj;
@@ -21,7 +20,7 @@ namespace tempest::render_system
         math::vec4<float> eye_position;
     };
 
-    class TEMPEST_API camera_system
+    class TEMPEST_RENDER_SYSTEM_API camera_system
     {
       public:
         explicit camera_system(ecs::registry& registry, event::event_registry& events);

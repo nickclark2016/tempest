@@ -1,7 +1,6 @@
 #ifndef tempest_network_endpoint_hpp
 #define tempest_network_endpoint_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/optional.hpp>
 #include <tempest/string.hpp>
@@ -9,7 +8,7 @@
 
 namespace tempest::network
 {
-    class TEMPEST_API endpoint
+    class TEMPEST_NETWORK_API endpoint
     {
       public:
         constexpr endpoint() noexcept = default;

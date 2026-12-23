@@ -1,27 +1,17 @@
 project('server', function()
-    filter('options:shared-engine', function()
+    tempest_module_api('TEMPEST_SERVER_API')
+
+    filter('not options:engine-linkage=static', function()
         kind 'SharedLib'
 
-        filter('system:windows', function()
-            defines {
-                'TEMPEST_SERVER_API=__declspec(dllexport)',
-            }
-
-            filter('toolset:clang', function()
-                linkoptions {
-                    '-Wl,/implib:%{binaries}/server.lib',
-                }
-            end)
-        end)
-
-        filter('system:linux', function()
-            defines {
-                'TEMPEST_SERVER_API=__attribute__((visibility("default")))',
+        filter({ 'system:windows', 'toolset:clang' }, function()
+            linkoptions {
+                '-Wl,/implib:%{binaries}/server.lib',
             }
         end)
     end)
 
-    filter('not options:shared-engine', function()
+    filter('options:engine-linkage=static', function()
         kind 'StaticLib'
     end)
 
@@ -68,18 +58,6 @@ project('server', function()
         links {
             'server',
         }
-
-        filter({ 'options:shared-engine', 'system:windows' }, function()
-            defines {
-                'TEMPEST_SERVER_API=__declspec(dllimport)',
-            }
-        end)
-
-        filter('not options:shared-engine or not system:windows', function()
-            defines {
-                'TEMPEST_SERVER_API=',
-            }
-        end)
 
         filter('system:windows', function()
             links {

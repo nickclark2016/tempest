@@ -1,7 +1,6 @@
 #ifndef TEMPEST_PHYSICS_PHYSICS_SCENE_SYSTEM_HPP
 #define TEMPEST_PHYSICS_PHYSICS_SCENE_SYSTEM_HPP
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/chrono.hpp>
@@ -26,7 +25,7 @@ namespace tempest::physics
         jolt::shim::motion_type motion = jolt::shim::motion_type::static_motion;
     };
 
-    class TEMPEST_API physics_scene_system
+    class TEMPEST_PHYSICS_API physics_scene_system
     {
       public:
         using body_info = physics_body_info;

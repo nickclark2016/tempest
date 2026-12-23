@@ -1,7 +1,6 @@
 #ifndef tempest_render_graph_dag_hpp
 #define tempest_render_graph_dag_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/flat_unordered_map.hpp>
 #include <tempest/functional.hpp>
@@ -131,7 +130,7 @@ namespace tempest::render_graph
         rhi::buffer_handle imported_handle{};
     };
 
-    class TEMPEST_API dag_compiler
+    class TEMPEST_RENDER_GRAPH_API dag_compiler
     {
       public:
         dag_compiler() = default;

@@ -19,15 +19,10 @@ project('render-system', function()
 
     uses { 'vulkan', 'rhi-vk', 'render-graph', 'job' }
 
-    filter('options:shared-engine', function()
-        defines {
-            'TEMPEST_API_EXPORT',
-        }
-    end)
+    tempest_runtime_module_api('TEMPEST_RENDER_SYSTEM_API')
 
     usage('PUBLIC', function()
         uses {
-            'api',
             'core',
             'ecs',
             'job',

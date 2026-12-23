@@ -1,7 +1,6 @@
 #ifndef tempest_core_shelf_pack_hpp
 #define tempest_core_shelf_pack_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/int.hpp>
 #include <tempest/span.hpp>
@@ -12,7 +11,7 @@ namespace tempest
 {
     namespace detail
     {
-        struct TEMPEST_API shelf
+        struct TEMPEST_CORE_API shelf
         {
             using shelf_index = uint16_t;
             using item_index = uint16_t;
@@ -31,7 +30,7 @@ namespace tempest
             bool is_empty;
         };
 
-        struct TEMPEST_API item
+        struct TEMPEST_CORE_API item
         {
             static constexpr uint16_t none = static_cast<uint16_t>(~0);
 
@@ -51,7 +50,7 @@ namespace tempest
         };
     } // namespace detail
 
-    class TEMPEST_API shelf_pack_allocator
+    class TEMPEST_CORE_API shelf_pack_allocator
     {
       public:
         struct allocator_options
@@ -121,10 +120,10 @@ namespace tempest
         void _init();
     };
 
-    TEMPEST_API bool operator==(const shelf_pack_allocator::allocation_id& lhs,
+    TEMPEST_CORE_API bool operator==(const shelf_pack_allocator::allocation_id& lhs,
                     const shelf_pack_allocator::allocation_id& rhs) noexcept;
 
-    TEMPEST_API bool operator!=(const shelf_pack_allocator::allocation_id& lhs,
+    TEMPEST_CORE_API bool operator!=(const shelf_pack_allocator::allocation_id& lhs,
                     const shelf_pack_allocator::allocation_id& rhs) noexcept;
 
     inline math::vec2<uint32_t> shelf_pack_allocator::extent() const noexcept

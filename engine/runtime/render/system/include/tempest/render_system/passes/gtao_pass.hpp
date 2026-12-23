@@ -1,7 +1,6 @@
 #ifndef tempest_render_system_gtao_pass_hpp
 #define tempest_render_system_gtao_pass_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/render_graph/render_graph.hpp>
@@ -42,7 +41,7 @@ namespace tempest::render_system
         render_graph::rg_buffer_id scene_constants;
     };
 
-    TEMPEST_API auto add_gtao_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
+    TEMPEST_RENDER_SYSTEM_API auto add_gtao_pass(render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
                                    render_graph::rg_texture_id linear_depth_tex, uint32_t slice_count,
                                    uint32_t steps_per_slice, float radius, float thickness, float power,
                                    const gtao_ssil_params& ssil_params = {},

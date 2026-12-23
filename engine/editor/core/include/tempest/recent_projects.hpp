@@ -1,7 +1,6 @@
 #ifndef tempest_editor_recent_projects_hpp
 #define tempest_editor_recent_projects_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/span.hpp>
 #include <tempest/string.hpp>

@@ -1,7 +1,6 @@
 #ifndef tempest_editor_editor_engine_context_hpp
 #define tempest_editor_editor_engine_context_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/editor_camera.hpp>
 #include <tempest/editor_log_sink.hpp>
 #include <tempest/functional.hpp>

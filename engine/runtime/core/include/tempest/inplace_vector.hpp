@@ -2,7 +2,6 @@
 #define tempest_inplace_vector_hpp
 
 #include <tempest/algorithm.hpp>
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/iterator.hpp>
 #include <tempest/memory.hpp>

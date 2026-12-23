@@ -1,7 +1,6 @@
 #ifndef tempest_render_graph_context_hpp
 #define tempest_render_graph_context_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/int.hpp>
 #include <tempest/render_graph/types.hpp>
@@ -13,7 +12,7 @@ namespace tempest::render_graph
 
     /// \brief Execution context passed to pass execution callbacks.
     /// Provides access to physical RHI handles, bindless descriptor indices, and GPU buffer device addresses.
-    class TEMPEST_API pass_execution_context
+    class TEMPEST_RENDER_GRAPH_API pass_execution_context
     {
       public:
         explicit pass_execution_context(const render_graph* graph) noexcept : _graph{graph}

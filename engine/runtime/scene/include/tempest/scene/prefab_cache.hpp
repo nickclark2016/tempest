@@ -1,7 +1,6 @@
 #ifndef tempest_scene_prefab_cache_hpp
 #define tempest_scene_prefab_cache_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/flat_unordered_map.hpp>
 #include <tempest/guid.hpp>
 #include <tempest/int.hpp>
@@ -17,7 +16,7 @@ namespace tempest::ecs
 namespace tempest::scene
 {
     /// @brief Thread-safe cache storing immutable prefab templates indexed by GUID.
-    class TEMPEST_API prefab_cache
+    class TEMPEST_SCENE_API prefab_cache
     {
       public:
         prefab_cache() = default;

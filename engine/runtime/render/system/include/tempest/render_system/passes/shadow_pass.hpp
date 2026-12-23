@@ -1,7 +1,6 @@
 #ifndef tempest_render_system_shadow_pass_hpp
 #define tempest_render_system_shadow_pass_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/expected.hpp>
@@ -14,18 +13,18 @@
 
 namespace tempest::render_system
 {
-    struct TEMPEST_API shadow_pass_data
+    struct TEMPEST_RENDER_SYSTEM_API shadow_pass_data
     {
         render_graph::rg_texture_id shadow_atlas{};
     };
 
-    struct TEMPEST_API shadow_pass_result
+    struct TEMPEST_RENDER_SYSTEM_API shadow_pass_result
     {
         directional_shadow_data shadow_data{};
         render_graph::rg_texture_id shadow_atlas{};
     };
 
-    struct TEMPEST_API shadow_pass_params
+    struct TEMPEST_RENDER_SYSTEM_API shadow_pass_params
     {
         non_null<render_graph::render_graph> graph;
         non_null<resource_pool> pool;
@@ -42,7 +41,7 @@ namespace tempest::render_system
         enum_mask<rhi::pipeline_statistic_flags> pipeline_statistics{rhi::pipeline_statistic_flags::none};
     };
 
-    auto TEMPEST_API add_shadow_pass(shadow_pass_params params) -> expected<shadow_pass_result, pass_setup_error>;
+    auto TEMPEST_RENDER_SYSTEM_API add_shadow_pass(shadow_pass_params params) -> expected<shadow_pass_result, pass_setup_error>;
 } // namespace tempest::render_system
 
 #endif // tempest_render_system_shadow_pass_hpp

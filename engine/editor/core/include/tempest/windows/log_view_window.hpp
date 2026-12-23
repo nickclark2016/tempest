@@ -1,7 +1,6 @@
 #ifndef tempest_editor_core_log_view_window_hpp
 #define tempest_editor_core_log_view_window_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/log_store.hpp>
 #include <tempest/string_view.hpp>

@@ -1,7 +1,6 @@
 #ifndef tempest_job_task_graph_hpp
 #define tempest_job_task_graph_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/atomic.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/expected.hpp>
@@ -34,7 +33,7 @@ namespace tempest::job
         virtual auto execute() -> task<expected<void, job_error>, void> = 0;
     };
 
-    class TEMPEST_API task_node
+    class TEMPEST_JOB_API task_node
     {
       public:
         friend class task_graph;
@@ -175,7 +174,7 @@ namespace tempest::job
         }
     };
 
-    class TEMPEST_API task_graph
+    class TEMPEST_JOB_API task_graph
     {
       public:
         task_graph() = default;
@@ -232,7 +231,7 @@ namespace tempest::job
     /// @details Holds the restored task_graph (guaranteed to be returned across both success
     ///          and error paths) alongside the overall execution status. Being an aggregate,
     ///          it directly supports C++ structured bindings: `auto [graph, status] = co_await ...`.
-    struct TEMPEST_API task_graph_result
+    struct TEMPEST_JOB_API task_graph_result
     {
         task_graph graph;
         expected<void, error_code> status;

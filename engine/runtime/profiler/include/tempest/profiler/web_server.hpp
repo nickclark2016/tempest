@@ -1,7 +1,6 @@
 #ifndef tempest_profiler_web_server_hpp
 #define tempest_profiler_web_server_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/atomic.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/int.hpp>
@@ -26,7 +25,7 @@ namespace tempest::profiler
         bool enable_live_stream{true};
     };
 
-    class TEMPEST_API web_server
+    class TEMPEST_PROFILER_API web_server
     {
       public:
         explicit web_server(profiler_session& session, web_server_config config = {});

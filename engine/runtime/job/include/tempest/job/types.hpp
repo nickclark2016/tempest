@@ -1,7 +1,6 @@
 #ifndef tempest_job_types_hpp
 #define tempest_job_types_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/atomic.hpp>
 #include <tempest/int.hpp>
 #include <tempest/memory.hpp>

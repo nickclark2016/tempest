@@ -1,7 +1,6 @@
 #ifndef tempest_render_system_material_asset_hpp
 #define tempest_render_system_material_asset_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/flat_unordered_map.hpp>
 #include <tempest/guid.hpp>
 #include <tempest/material.hpp>
@@ -13,7 +12,7 @@
 
 namespace tempest::assets
 {
-    struct TEMPEST_API material_asset
+    struct TEMPEST_RENDER_SYSTEM_API material_asset
     {
         static constexpr string_view default_shading_model = "openpbr";
         static constexpr math::vec4<float> default_base_color_factor = {1.0f, 1.0f, 1.0f, 1.0f};

@@ -1,7 +1,6 @@
 #ifndef tempest_core_chrono_hpp
 #define tempest_core_chrono_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/compare.hpp>
 #include <tempest/int.hpp>
 #include <tempest/limits.hpp>
@@ -516,7 +515,7 @@ namespace tempest::chrono
         using time_point = chrono::time_point<steady_clock, duration>;
         static constexpr bool is_steady = true;
 
-        static TEMPEST_API auto now() noexcept -> time_point;
+        static TEMPEST_CORE_API auto now() noexcept -> time_point;
     };
 
     /// @brief System-wide real time wall clock.
@@ -530,7 +529,7 @@ namespace tempest::chrono
 
         using time_t = int64_t;
 
-        static TEMPEST_API auto now() noexcept -> time_point;
+        static TEMPEST_CORE_API auto now() noexcept -> time_point;
 
         static constexpr auto to_time_t(const time_point& timepoint) noexcept -> time_t
         {
@@ -556,10 +555,10 @@ namespace tempest::chrono
     };
 
     /// @brief Converts a system_clock time_point to local calendar/clock time.
-    [[nodiscard]] TEMPEST_API auto to_local_time(system_clock::time_point timepoint) noexcept -> calendar_time;
+    [[nodiscard]] TEMPEST_CORE_API auto to_local_time(system_clock::time_point timepoint) noexcept -> calendar_time;
 
     /// @brief Converts a system_clock time_point to UTC calendar/clock time.
-    [[nodiscard]] TEMPEST_API auto to_utc_time(system_clock::time_point timepoint) noexcept -> calendar_time;
+    [[nodiscard]] TEMPEST_CORE_API auto to_utc_time(system_clock::time_point timepoint) noexcept -> calendar_time;
 
     using high_resolution_clock = steady_clock;
 

@@ -1,7 +1,6 @@
 #ifndef tempest_render_graph_pass_builder_hpp
 #define tempest_render_graph_pass_builder_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/render_graph/dag.hpp>
 #include <tempest/render_graph/types.hpp>
 
@@ -11,7 +10,7 @@ namespace tempest::render_graph
 
     /// \brief Builder object passed to a pass's setup callback to declare resource creations, accesses, attachments,
     /// and sinks.
-    class TEMPEST_API pass_builder
+    class TEMPEST_RENDER_GRAPH_API pass_builder
     {
       public:
         pass_builder(render_graph* graph, pass_node* node) noexcept : _graph{graph}, _node{node}

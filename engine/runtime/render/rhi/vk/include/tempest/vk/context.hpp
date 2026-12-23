@@ -13,10 +13,10 @@ namespace tempest
 
 namespace tempest::rhi::vk
 {
-    TEMPEST_API auto create_context(const context_desc& desc, logger& log)
+    TEMPEST_RHI_VK_API auto create_context(const context_desc& desc, logger& log)
         -> expected<unique_ptr<rhi::context>, context_creation_error>;
 
-    class TEMPEST_API context final : public rhi::context
+    class TEMPEST_RHI_VK_API context final : public rhi::context
     {
       public:
         static auto create(const context_desc& desc, logger& log)

@@ -2,7 +2,6 @@
 #define tempest_job_parallel_for_hpp
 
 #include <tempest/algorithm.hpp>
-#include <tempest/api.hpp>
 #include <tempest/atomic.hpp>
 #include <tempest/int.hpp>
 #include <tempest/job/async_event.hpp>

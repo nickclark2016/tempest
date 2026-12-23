@@ -1,7 +1,6 @@
 #ifndef tempest_job_allocator_hpp
 #define tempest_job_allocator_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/atomic.hpp>
 #include <tempest/int.hpp>
@@ -95,7 +94,7 @@ namespace tempest::job
     {
     };
 
-    class TEMPEST_API job_allocator
+    class TEMPEST_JOB_API job_allocator
     {
       public:
         job_allocator();

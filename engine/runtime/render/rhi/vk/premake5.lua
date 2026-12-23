@@ -12,11 +12,7 @@ project('rhi-vk', function()
         'src',
     }
 
-    filter('options:shared-engine', function()
-        defines {
-            'TEMPEST_API_EXPORT',
-        }
-    end)
+    tempest_runtime_module_api('TEMPEST_RHI_VK_API')
 
     uses {
         'logger',

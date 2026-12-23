@@ -1,7 +1,6 @@
 #ifndef TEMPEST_RENDER_SYSTEM_PASSES_SSIL_TEMPORAL_PASS_HPP
 #define TEMPEST_RENDER_SYSTEM_PASSES_SSIL_TEMPORAL_PASS_HPP
 
-#include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/enum.hpp>
 #include <tempest/expected.hpp>
@@ -26,7 +25,7 @@ namespace tempest::render_system
     inline constexpr float default_ssil_temporal_blend_alpha = 0.12F;
     inline constexpr float default_ssil_temporal_disocclusion_tolerance = 0.1F;
 
-    TEMPEST_API auto add_ssil_temporal_pass(
+    TEMPEST_RENDER_SYSTEM_API auto add_ssil_temporal_pass(
         render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
         render_graph::rg_texture_id current_ssil_tex, render_graph::rg_texture_id history_ssil_tex,
         render_graph::rg_texture_id ssil_output_tex, render_graph::rg_texture_id linear_depth_tex,

@@ -1,7 +1,6 @@
 #ifndef TEMPEST_PHYSICS_CHARACTER_PREDICTION_HPP
 #define TEMPEST_PHYSICS_CHARACTER_PREDICTION_HPP
 
-#include <tempest/api.hpp>
 #include <tempest/archetype.hpp>
 #include <tempest/int.hpp>
 #include <tempest/network/prediction_buffer.hpp>
@@ -19,7 +18,7 @@ namespace tempest::physics
     /// @brief Maps network user command input state (view yaw, movement axes, buttons) into character movement intent.
     /// @param cmd The incoming client input command.
     /// @return Newly synthesized character_movement_intent.
-    [[nodiscard]] TEMPEST_API auto apply_user_cmd(const network::user_cmd& cmd) -> character_movement_intent;
+    [[nodiscard]] TEMPEST_PHYSICS_API auto apply_user_cmd(const network::user_cmd& cmd) -> character_movement_intent;
 
     /// @brief Steps the character controller and physics world for a single simulation tick.
     /// Applies user_cmd movement intent, updates character controllers, and steps physics_world.
@@ -30,7 +29,7 @@ namespace tempest::physics
     /// @param cmd Input command driving this tick's movement.
     /// @param delta_time Simulation time delta in duration format.
     /// @param gravity World gravity vector (defaults to Earth standard (0, -9.81, 0)).
-    TEMPEST_API auto step_character_simulation(physics_world& world,
+    TEMPEST_PHYSICS_API auto step_character_simulation(physics_world& world,
                                                ecs::archetype_registry& registry,
                                                ecs::entity player_entity,
                                                const network::user_cmd& cmd,
@@ -58,7 +57,7 @@ namespace tempest::physics
     /// @param buffer Circular client prediction buffer storing predicted inputs and frames.
     /// @param gravity World gravity vector (defaults to Earth standard (0, -9.81, 0)).
     /// @return Reference to the predicted character snapshot stored within the prediction buffer.
-    TEMPEST_API auto step_client_prediction(physics_world& world,
+    TEMPEST_PHYSICS_API auto step_client_prediction(physics_world& world,
                                             ecs::archetype_registry& registry,
                                             ecs::entity player_entity,
                                             const network::user_cmd& cmd,

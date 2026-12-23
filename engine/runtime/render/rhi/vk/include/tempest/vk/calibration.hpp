@@ -1,7 +1,6 @@
 #ifndef tempest_rhi_vk_calibration_hpp
 #define tempest_rhi_vk_calibration_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 
 #include <tempest/vk/bootstrap.hpp>
@@ -9,7 +8,7 @@
 
 namespace tempest::rhi::vk
 {
-    class TEMPEST_API timeline_calibrator
+    class TEMPEST_RHI_VK_API timeline_calibrator
     {
       public:
         timeline_calibrator() = delete;

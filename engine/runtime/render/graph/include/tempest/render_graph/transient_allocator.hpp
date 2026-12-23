@@ -1,7 +1,6 @@
 #ifndef tempest_render_graph_transient_allocator_hpp
 #define tempest_render_graph_transient_allocator_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/flat_unordered_map.hpp>
 #include <tempest/render_graph/dag.hpp>
 #include <tempest/render_graph/types.hpp>
@@ -70,7 +69,7 @@ namespace tempest::render_graph
 
     /// \brief Manages physical GPU resource pooling, non-overlapping lifetime recycling, and dynamic resolution
     /// invalidation.
-    class TEMPEST_API transient_allocator
+    class TEMPEST_RENDER_GRAPH_API transient_allocator
     {
       public:
         transient_allocator() = default;

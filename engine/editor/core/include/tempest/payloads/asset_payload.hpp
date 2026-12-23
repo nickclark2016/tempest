@@ -2,7 +2,6 @@
 #define tempest_editor_core_asset_payload_hpp
 
 #include <tempest/algorithm.hpp>
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/guid.hpp>
 #include <tempest/int.hpp>

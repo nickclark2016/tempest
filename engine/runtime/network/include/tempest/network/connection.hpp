@@ -1,7 +1,6 @@
 #ifndef tempest_network_connection_hpp
 #define tempest_network_connection_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/chrono.hpp>
 #include <tempest/int.hpp>
 #include <tempest/network/ack_tracker.hpp>
@@ -30,7 +29,7 @@ namespace tempest::network
     };
 
     /// @brief Security filter hook for future AEAD (ChaCha20-Poly1305) payload encryption.
-    struct TEMPEST_API ipacket_security
+    struct TEMPEST_NETWORK_API ipacket_security
     {
         ipacket_security(const ipacket_security&) = delete;
         ipacket_security(ipacket_security&&) = delete;
@@ -55,7 +54,7 @@ namespace tempest::network
 
     /// @brief Manages a logical session with a remote endpoint.
     /// Handles packet framing, sequence allocation, ACK tracking, and optional encryption.
-    class TEMPEST_API connection
+    class TEMPEST_NETWORK_API connection
     {
       public:
         connection() = default;

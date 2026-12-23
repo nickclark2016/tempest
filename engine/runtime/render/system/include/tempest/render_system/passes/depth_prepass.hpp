@@ -1,7 +1,6 @@
 #ifndef tempest_render_system_depth_prepass_hpp
 #define tempest_render_system_depth_prepass_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/checked.hpp>
 #include <tempest/expected.hpp>
 #include <tempest/render_graph/render_graph.hpp>
@@ -33,7 +32,7 @@ namespace tempest::render_system
         int32_t linear_sampler_index{0};
     };
 
-    TEMPEST_API auto add_depth_prepass(
+    TEMPEST_RENDER_SYSTEM_API auto add_depth_prepass(
         render_graph::render_graph& graph, resource_pool& pool, shader_manager& shaders,
         render_graph::rg_texture_id depth_tex, uint32_t opaque_draw_count, uint32_t opaque_draw_offset = 0,
         uint32_t alpha_masked_draw_count = 0, uint32_t alpha_masked_draw_offset = 0,

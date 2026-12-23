@@ -2,7 +2,6 @@
 #define tempest_core_span_hpp
 
 #include <tempest/algorithm.hpp>
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/assert.hpp>
 #include <tempest/int.hpp>

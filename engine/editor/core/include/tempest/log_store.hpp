@@ -2,7 +2,6 @@
 #define tempest_editor_core_log_store_hpp
 
 #include <tempest/algorithm.hpp>
-#include <tempest/api.hpp>
 #include <tempest/editor_log_sink.hpp>
 #include <tempest/int.hpp>
 #include <tempest/logger.hpp>

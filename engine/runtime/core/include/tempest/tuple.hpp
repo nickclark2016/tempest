@@ -1,7 +1,6 @@
 #ifndef tempest_core_tuple_hpp
 #define tempest_core_tuple_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/functional.hpp>
 #include <tempest/int.hpp>
 #include <tempest/meta.hpp>

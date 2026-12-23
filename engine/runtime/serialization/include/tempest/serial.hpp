@@ -1,7 +1,6 @@
 #ifndef tempest_serialization_serial_hpp
 #define tempest_serialization_serial_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/array.hpp>
 #include <tempest/bit.hpp>
 #include <tempest/flat_unordered_map.hpp>
@@ -14,7 +13,7 @@
 
 namespace tempest::serialization
 {
-    struct TEMPEST_API binary_header
+    struct TEMPEST_SERIALIZATION_API binary_header
     {
         array<uint8_t, 4> magic; // "TEBF" (tempest engine binary format)
         uint16_t version;
@@ -28,7 +27,7 @@ namespace tempest::serialization
         { arch.read(size_t{}) } -> same_as<span<const byte>>;
     };
 
-    class TEMPEST_API binary_archive
+    class TEMPEST_SERIALIZATION_API binary_archive
     {
       public:
         auto write(span<const byte> data) -> void;

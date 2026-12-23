@@ -1,7 +1,6 @@
 #ifndef tempest_assets_render_target_asset_hpp
 #define tempest_assets_render_target_asset_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/guid.hpp>
 #include <tempest/int.hpp>
 #include <tempest/optional.hpp>
@@ -12,7 +11,7 @@
 
 namespace tempest::assets
 {
-    struct TEMPEST_API render_target_asset
+    struct TEMPEST_ASSETS_API render_target_asset
     {
         static constexpr uint32_t default_width = 1024;
         static constexpr uint32_t default_height = 1024;

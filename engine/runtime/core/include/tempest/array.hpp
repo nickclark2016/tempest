@@ -1,7 +1,6 @@
 #ifndef tempest_core_array_hpp
 #define tempest_core_array_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/int.hpp>
 #include <tempest/type_traits.hpp>
 #include <tempest/utility.hpp>

@@ -1,7 +1,6 @@
 #ifndef tempest_core_algorithm_hpp
 #define tempest_core_algorithm_hpp
 
-#include <tempest/api.hpp>
 #include <tempest/comparators.hpp>
 #include <tempest/compare.hpp>
 #include <tempest/concepts.hpp>
@@ -133,10 +132,10 @@ namespace tempest
 
     namespace detail
     {
-        TEMPEST_API
+        TEMPEST_CORE_API
         void copy_bytes(const void* src, void* dest, size_t count);
 
-        TEMPEST_API
+        TEMPEST_CORE_API
         auto compare_bytes(const void* lhs, const void* rhs, size_t count) -> int;
     } // namespace detail
 

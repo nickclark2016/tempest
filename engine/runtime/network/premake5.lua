@@ -17,14 +17,10 @@ project('network', function()
         }
     end)
 
-    filter('options:shared-engine', function()
-        defines {
-            'TEMPEST_API_EXPORT',
-        }
-    end)
+    tempest_runtime_module_api('TEMPEST_NETWORK_API')
 
     usage('PUBLIC', function()
-        uses { 'api', 'core' }
+        uses { 'core' }
     end)
 
     usage('network:includedirs', function()
