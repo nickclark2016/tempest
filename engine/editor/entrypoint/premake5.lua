@@ -24,10 +24,19 @@ project('editor-entrypoint', function()
         'editor-core',
     }
 
-    dependson {
-        'game-editor',
-        'game-runtime',
-    }
+    filter('options:engine-linkage=static', function()
+        uses {
+            'game-runtime',
+            'game-editor',
+        }
+    end)
+
+    filter('not options:engine-linkage=static', function()
+        dependson {
+            'game-editor',
+            'game-runtime',
+        }
+    end)
 
     if _OPTIONS['enable-aftermath'] then
         uses 'aftermath-runtime'

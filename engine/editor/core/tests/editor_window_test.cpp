@@ -619,6 +619,13 @@ namespace tempest::editor::tests
     /// inside editor_engine_context and editor_context does not crash.
     TEST(editor_window_test, inspector_remove_box_collider_full_editor_scene_reproduce)
     {
+#if defined(TEMPEST_STATIC_LINK)
+        const auto game_register_types =
+            optional<void (*)(ecs::component_type_registry&)>(&tempest_game_register_types);
+        const auto game_on_load =
+            optional<game_runtime_context* (*)(engine_context&, span<const string_view>)>(&tempest_game_on_load);
+        const auto game_on_unload = optional<void (*)(game_runtime_context*)>(&tempest_game_on_unload);
+#else
 #if defined(TEMPEST_PLATFORM_WINDOWS)
         constexpr auto game_library_name = L"game-runtime.dll";
 #elif defined(TEMPEST_PLATFORM_LINUX)
@@ -638,6 +645,7 @@ namespace tempest::editor::tests
         const auto game_on_unload =
             game_lib.get_function_handle<void, game_runtime_context*>("tempest_game_on_unload");
         ASSERT_TRUE(game_on_unload.has_value());
+#endif
 
         {
             auto engine = editor_engine_context{};

@@ -20,7 +20,15 @@ project('runner', function()
         'tempest',
     }
 
-    dependson {
-        'game-runtime',
-    }
+    filter('options:engine-linkage=static', function()
+        uses {
+            'game-runtime',
+        }
+    end)
+
+    filter('not options:engine-linkage=static', function()
+        dependson {
+            'game-runtime',
+        }
+    end)
 end)

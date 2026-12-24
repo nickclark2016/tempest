@@ -4,7 +4,9 @@
 #include <tempest/menus/menu_item.hpp>
 #include <tempest/tempest.hpp>
 
-#if defined(TEMPEST_PLATFORM_WINDOWS)
+#if defined(TEMPEST_STATIC_LINK)
+#define GAME_API
+#elif defined(TEMPEST_PLATFORM_WINDOWS)
 #define GAME_API __declspec(dllexport)
 #elif defined(TEMPEST_PLATFORM_LINUX)
 #define GAME_API __attribute__((visibility("default")))

@@ -17,8 +17,6 @@
 #include <tempest/vk/execution_port.hpp>
 #include <tempest/vk/render_surface.hpp>
 
-#include <vulkan/vulkan.hpp>
-
 namespace tempest::rhi::vk
 {
     namespace

@@ -13,10 +13,20 @@
 #include <tempest/ui.hpp>
 #include <tempest/vector.hpp>
 
+#if defined(TEMPEST_STATIC_LINK)
+extern "C"
+{
+    void on_load(tempest::engine_context* engine, tempest::editor::editor_context* editor,
+                 tempest::span<tempest::string_view> args);
+    void on_unload();
+}
+#endif
+
 namespace
 {
     using namespace tempest;
 
+#if !defined(TEMPEST_STATIC_LINK)
 #if defined(TEMPEST_PLATFORM_WINDOWS)
     inline constexpr auto game_library_name = L"game-runtime.dll";
     inline constexpr auto game_editor_library_name = L"game-editor.dll";
@@ -24,9 +34,23 @@ namespace
     inline constexpr auto game_library_name = "libgame-runtime.so";
     inline constexpr auto game_editor_library_name = "libgame-editor.so";
 #endif
+#endif
 
     auto run(span<string_view> args) -> int
     {
+#if defined(TEMPEST_STATIC_LINK)
+        const auto game_register_types_result =
+            optional<void (*)(ecs::component_type_registry&)>(&tempest_game_register_types);
+        const auto game_on_load_result =
+            optional<game_runtime_context* (*)(engine_context&, span<const string_view>)>(&tempest_game_on_load);
+        const auto game_on_unload_result = optional<void (*)(game_runtime_context*)>(&tempest_game_on_unload);
+        const auto game_on_play_begin_result =
+            optional<void (*)(game_runtime_context*, const play_settings&)>(&tempest_game_on_play_begin);
+        const auto game_on_play_end_result = optional<void (*)(game_runtime_context*)>(&tempest_game_on_play_end);
+        const auto game_editor_on_load_result =
+            optional<void (*)(engine_context*, editor::editor_context*, span<string_view>)>(&on_load);
+        const auto game_editor_on_unload_result = optional<void (*)()>(&on_unload);
+#else
         auto game_shared_library_result = shared_library::load(game_library_name);
         if (!game_shared_library_result)
         {
@@ -68,6 +92,7 @@ namespace
         {
             return 1;
         }
+#endif
 
         {
             auto tempest_engine = editor::editor_engine_context();

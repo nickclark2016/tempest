@@ -14,15 +14,27 @@ namespace
 {
     using namespace tempest;
 
+#if !defined(TEMPEST_STATIC_LINK)
 #ifdef TEMPEST_PLATFORM_WINDOWS
     inline constexpr auto game_library_name = L"game-runtime.dll";
 #elif defined(TEMPEST_PLATFORM_LINUX)
     inline constexpr auto game_library_name = "libgame-runtime.so";
 #endif
+#endif
 
 
     auto run(span<string_view> args) -> int
     {
+#if defined(TEMPEST_STATIC_LINK)
+        const auto game_register_types_result =
+            optional<void (*)(ecs::component_type_registry&)>(&tempest_game_register_types);
+        const auto game_on_load_result =
+            optional<game_runtime_context* (*)(engine_context&, span<const string_view>)>(&tempest_game_on_load);
+        const auto game_on_unload_result = optional<void (*)(game_runtime_context*)>(&tempest_game_on_unload);
+        const auto game_on_play_begin_result =
+            optional<void (*)(game_runtime_context*, const play_settings&)>(&tempest_game_on_play_begin);
+        const auto game_on_play_end_result = optional<void (*)(game_runtime_context*)>(&tempest_game_on_play_end);
+#else
         auto game_shared_library_result = shared_library::load(game_library_name);
         if (!game_shared_library_result)
         {
@@ -47,6 +59,7 @@ namespace
         {
             return 1;
         }
+#endif
 
         {
             auto tempest_engine = standalone_engine_context();

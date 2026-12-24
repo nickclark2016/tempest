@@ -1,15 +1,8 @@
 #include "exr_importer.hpp"
 
 #include <tempest/asset_database.hpp>
+#include <tempest/assets/shim/tinyexr_shim.hpp>
 #include <tempest/logger.hpp>
-
-#include <tinyexr/tinyexr.h>
-
-#ifdef _MSC_VER
-#include <malloc.h>
-#else
-extern "C" void free(void*);
-#endif
 
 namespace tempest::assets
 {
@@ -25,11 +18,12 @@ namespace tempest::assets
         int height = 0;
         const char* err;
 
-        int result = LoadEXRFromMemory(&image_data, &width, &height,
-                                       reinterpret_cast<const unsigned char*>(data.data()), data.size(), &err);
+        int result = shim::load_exr_from_memory(&image_data, &width, &height,
+                                                reinterpret_cast<const unsigned char*>(data.data()), data.size(), &err);
 
         if (result < 0)
         {
+            shim::free_exr_error_message(err);
             return ecs::tombstone;
         }
 
@@ -53,7 +47,7 @@ namespace tempest::assets
 
         if (image_data)
         {
-            free(image_data);
+            shim::free_exr_image(image_data);
         }
 
         auto ent = registry.create_initialized<core::texture_component>(core::texture_component{

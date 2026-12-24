@@ -6,7 +6,9 @@
 #include <tempest/string_view.hpp>
 
 #ifndef TEMPEST_GAME_API
-#    if defined(_WIN32)
+#    if defined(TEMPEST_STATIC_LINK)
+#        define TEMPEST_GAME_API
+#    elif defined(_WIN32)
 #        if defined(TEMPEST_GAME_EXPORT)
 #            define TEMPEST_GAME_API __declspec(dllexport)
 #        else

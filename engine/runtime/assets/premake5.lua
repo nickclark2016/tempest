@@ -1,3 +1,5 @@
+include 'shim/premake5.lua'
+
 project('assets', function()
 
     files {
@@ -12,7 +14,7 @@ project('assets', function()
 
     uses {
         'stb',
-        'tinyexr',
+        'tinyexr-shim',
     }
 
     tempest_runtime_module_api('TEMPEST_ASSETS_API')
@@ -44,7 +46,7 @@ project('assets', function()
         links {
             'assets',
             'miniz',
-            'tinyexr',
+            'tinyexr-shim',
         }
     end)
 

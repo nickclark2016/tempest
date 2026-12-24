@@ -56,7 +56,7 @@ project('tempest', function()
         end)
     end)
 
-    filter('system:windows', function()
+    filter({ 'system:windows', 'not options:engine-linkage=static' }, function()
         links {
             'Advapi32',
             'Synchronization',
@@ -103,7 +103,6 @@ project('tempest', function()
 
             'miniz',
             'yyjson',
-            'tinyexr',
             'tlsf',
         }
     end)
@@ -163,7 +162,7 @@ project('tempest', function()
             'tempest',
         }
 
-        filter('kind:StaticLib', function()
+        filter('options:engine-linkage=static', function()
             links {
                 'assets',
                 'core',
@@ -174,17 +173,37 @@ project('tempest', function()
                 'network',
                 'physics',
                 'profiler',
+                'render-graph',
+                'render-system',
+                'rhi-vk',
                 'scene',
                 'serialization',
 
                 'glfw',
                 'miniz',
                 'yyjson',
-                'tinyexr',
+                'tinyexr-shim',
                 'tlsf',
-                'rhi-vk',
                 'jolt-shim',
             }
+
+            uses {
+                'vulkan',
+            }
+
+            filter({ 'system:windows', 'toolset:not msc*' }, function()
+                links {
+                    'bcrypt',
+                }
+            end)
+
+            filter('system:windows', function()
+                links {
+                    'gdi32',
+                    'opengl32',
+                    'shell32',
+                }
+            end)
         end)
 
         if _OPTIONS['enable-aftermath'] then

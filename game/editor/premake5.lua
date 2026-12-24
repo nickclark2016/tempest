@@ -1,5 +1,11 @@
 project('game-editor', function()
-    kind 'SharedLib'
+    filter('options:engine-linkage=static', function()
+        kind 'StaticLib'
+    end)
+
+    filter('not options:engine-linkage=static', function()
+        kind 'SharedLib'
+    end)
 
     files {
         'src/**.cpp',
@@ -11,4 +17,10 @@ project('game-editor', function()
         'editor-core',
         'game-runtime',
     }
+
+    usage('INTERFACE', function()
+        links {
+            'game-editor',
+        }
+    end)
 end)

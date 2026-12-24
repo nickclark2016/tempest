@@ -46,6 +46,7 @@ Deep-dive specifications, post-mortem rationales, and extended code recipes are 
 - **Assume Valid Invariants Over Defensive Null Checks**: Core engine components and required subsystems (e.g. `camera_system` on a `renderer`) must be represented as non-null references. Avoid defensive null pointer checks or fallback branches for ill-formed states; assume input invariants are valid.
 - **Explicit Ownership Semantics (Strict Prohibition of `shared_ptr`)**: Never use `std::shared_ptr` or `tempest::shared_ptr` anywhere in the codebase. Shared ownership obscures object lifetime boundaries, introduces atomic ref-counting overhead, and complicates deterministic destruction. Use explicit unique ownership (`tempest::unique_ptr` / `tempest::make_unique`), RAII scope management, non-owning raw pointers/references with well-defined parent-child lifetimes, or generational indices (`ecs::entity`). Never suggest or introduce `shared_ptr` as a solution when analyzing memory issues, proposing fixes, or refactoring.
 - **Strict Prohibition of `thread_local` and Global Variables**: Never introduce `thread_local`, global variables, or static mutable state anywhere in engine runtime libraries. Confine worker state via worker-indexed state structures (e.g. `worker_state` via `find_current_worker()` or `job_context`). Sockets, pools, and singletons must maintain clear RAII lifecycles tied to engine or system instances.
+- **C++ STL Isolation for Third-Party Libraries**: Third-party libraries that use the C++ STL (e.g. `jolt`, `tinyexr`) must be isolated behind STL-agnostic `SharedLib` shims (`jolt-shim.dll`, `tinyexr-shim.dll`) across **all** compilation models, including `--engine-linkage=static`. Engine binaries (`tempest.dll`, the 14 runtime module DLLs, `editor-entrypoint.exe`, `runner.exe`) must have **0** `MSVCP140*` imports. When integrating header-only C/C++ libraries like Vulkan or VMA, use C headers (`<vulkan/vulkan.h>`, never `<vulkan/vulkan.hpp>`) and zero-STL configurations (`vma_config.hpp`).
 
 ### 5. Commenting Guidelines & Strict Prohibition of Numbered Comments
 - **Strict Prohibition of Numbered / Ordered Comments**: Never use numbered comments (e.g. `// 1. ...`, `// 2. ...`, `// Step 1: ...`) anywhere in code, algorithms, or tests. Numbered comments are brittle—refactoring, reordering, or inserting logic breaks the sequence, creates spurious diff churn, and couples comments to transient execution order without adding value.
@@ -134,23 +135,24 @@ Whenever modifying the job system, thread pool, work queues, coroutines, or sync
 - **Milestone & Completion Verification**: When completing milestones, verifying code reviews, or preparing to commit, verify across **Ninja + Clang**, **VS 2022 (MSVC `v143`)**, and **VS 2026 (`v145`)**.
 
 #### Premake Generation
-- **Ninja + Clang**: `premake5 ninja --cc=clang --shared-engine --shell=posix --rhi-vulkan`
-- **Visual Studio 2022 (`v143`)**: `premake5 vs2022 --shared-engine --rhi-vulkan` *(Do NOT pass `--cc` or `--shell` to VS actions)*
-- **Visual Studio 2026 (`v145`)**: `premake5 vs2026 --shared-engine --rhi-vulkan` *(Do NOT pass `--cc` or `--shell` to VS actions)*
+Replace `<mode>` with `shared-monolith` (default), `shared-libs`, or `static`:
+- **Ninja + Clang**: `premake5 ninja --cc=clang --engine-linkage=<mode> --shell=posix --rhi-vulkan`
+- **Visual Studio 2022 (`v143`)**: `premake5 vs2022 --engine-linkage=<mode> --rhi-vulkan` *(Do NOT pass `--cc` or `--shell` to VS actions)*
+- **Visual Studio 2026 (`v145`)**: `premake5 vs2026 --engine-linkage=<mode> --rhi-vulkan` *(Do NOT pass `--cc` or `--shell` to VS actions)*
 
 #### Building Targets
 - **Ninja on Windows**: Ninja build files contain POSIX shell pre/post-build steps (`sh -c 'mkdir -p ...'`). Always invoke Ninja via Git Bash with a login shell:
-  `& "C:\Program Files\Git\bin\bash.exe" -l -c "ninja -C build/ninja <target>"`
+  `& "C:\Program Files\Git\bin\bash.exe" -l -c "ninja -C build/ninja-<mode> <target>"`
   *(Do NOT use plain `ninja` from PowerShell, and do NOT invoke WSL `bash.exe` which lacks Windows LLVM/Clang in PATH).*
 - **Visual Studio (MSBuild) [Mandatory Unsandboxed Execution `BypassSandbox: true`]**: Always run MSBuild with `BypassSandbox: true`. MSBuild requires access to external Visual Studio toolsets, system registries, temporary folders, and multi-process worker nodes (`/m`) which fail or hang inside the standard sandbox. Build the specific target project directly rather than passing `/t:<target>` to `Tempest.sln` (which fails on dependencies with `MSB4057`):
-  - **VS 2022 (`v143`) [BypassSandbox: true]**: `msbuild build/vs2022/<target>.vcxproj /p:Configuration=Debug /p:Platform=x64 /m`
-  - **VS 2026 (`v145`) [BypassSandbox: true]**: `& "C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\amd64\MSBuild.exe" build/vs2026/<target>.vcxproj /p:Configuration=Debug /p:Platform=x64 /m`
+  - **VS 2022 (`v143`) [BypassSandbox: true]**: `msbuild build/vs2022-<mode>/<target>.vcxproj /p:Configuration=Debug /p:Platform=x64 /m`
+  - **VS 2026 (`v145`) [BypassSandbox: true]**: `& "C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\amd64\MSBuild.exe" build/vs2026-<mode>/<target>.vcxproj /p:Configuration=Debug /p:Platform=x64 /m`
 
 #### Running Test Executables
 - **Mandatory Unsandboxed Execution (`BypassSandbox: true`)**: Always execute test binaries with `BypassSandbox: true`. This ensures test processes run directly in the host user session, allowing host diagnostics, profiling tools, and process monitoring utilities (like `tasklist` and `Get-Process`) to observe and manage them.
-  - **Clang Outputs**: `bin/Debug/windows-clang/<target>.exe`
-  - **MSVC Outputs (VS 2022)**: `bin/Debug/windows-msc-v143/<target>.exe`
-  - **MSVC Outputs (VS 2026)**: `bin/Debug/windows-msc-v145/<target>.exe`
+  - **Clang Outputs**: `bin/Debug/windows-clang-<mode>/<target>.exe`
+  - **MSVC Outputs (VS 2022)**: `bin/Debug/windows-msc-v143-<mode>/<target>.exe`
+  - **MSVC Outputs (VS 2026)**: `bin/Debug/windows-msc-v145-<mode>/<target>.exe`
   - Pass any `--gtest_filter=...` or `--gtest_brief=1` flags directly.
   - Run test executables directly in PowerShell without Git Bash.
 

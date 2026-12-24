@@ -1,5 +1,11 @@
 project('editor-core', function()
-    kind 'SharedLib'
+    filter('options:engine-linkage=static', function()
+        kind 'StaticLib'
+    end)
+
+    filter('not options:engine-linkage=static', function()
+        kind 'SharedLib'
+    end)
 
     tempest_module_api('TEMPEST_EDITOR_API')
 
@@ -94,5 +100,11 @@ group('Tests', function()
             'imgui',
             'glfw',
         }
+
+        filter('options:engine-linkage=static', function()
+            uses {
+                'game-runtime',
+            }
+        end)
     end)
 end)

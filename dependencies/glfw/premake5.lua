@@ -3,7 +3,17 @@ workspace('glfw', function()
     platforms { 'x64' }
 
     project('glfw', function()
-        kind 'SharedLib'
+        filter('options:engine-linkage=static', function()
+            kind 'StaticLib'
+        end)
+
+        filter('not options:engine-linkage=static', function()
+            kind 'SharedLib'
+            defines {
+                '_GLFW_BUILD_DLL',
+            }
+        end)
+
         language 'C'
         cdialect 'C11'
         targetname 'glfw'
@@ -18,10 +28,6 @@ workspace('glfw', function()
             'src/monitor.c',
             'src/vulkan.c',
             'src/window.c',
-        }
-
-        defines {
-            '_GLFW_BUILD_DLL',
         }
 
         filter('system:windows', function()
@@ -49,13 +55,15 @@ workspace('glfw', function()
                 '_CRT_SECURE_NO_WARNINGS',
             }
 
-            links {
-                'gdi32',
-                'kernel32',
-                'opengl32',
-                'shell32',
-                'user32',
-            }
+            filter('not options:engine-linkage=static', function()
+                links {
+                    'gdi32',
+                    'kernel32',
+                    'opengl32',
+                    'shell32',
+                    'user32',
+                }
+            end)
 
             filter({ 'action:not vs*', 'toolset:not msc*' }, function()
                 filter('configurations:Debug', function()
@@ -86,8 +94,13 @@ workspace('glfw', function()
 
             defines {
                 '_GLFW_X11',
-                'BUILD_SHARED_LIBS',
             }
+
+            filter('not options:engine-linkage=static', function()
+                defines {
+                    'BUILD_SHARED_LIBS',
+                }
+            end)
 
             pic 'On'
         end)
@@ -114,6 +127,16 @@ workspace('glfw', function()
             links {
                 'glfw',
             }
+
+            filter({ 'options:engine-linkage=static', 'system:windows', 'kind:ConsoleApp or WindowedApp or SharedLib' }, function()
+                links {
+                    'gdi32',
+                    'kernel32',
+                    'opengl32',
+                    'shell32',
+                    'user32',
+                }
+            end)
         end)
     end)
 end)
