@@ -37,6 +37,7 @@
 #include <tempest/rhi.hpp>
 #include <tempest/transform_component.hpp>
 
+#include <tempest/vk/context.hpp>
 #include <tempest/vk/device.hpp>
 #include <tempest/window_manager.hpp>
 
@@ -51,7 +52,7 @@ namespace tempest::render_system::tests
 {
     namespace
     {
-        auto resize_window_extent = [](window_manager& win_mgr, window_handle win, uint32_t width, uint32_t height) {
+        auto resize_window_extent = [](window_manager& win_mgr, [[maybe_unused]] window_handle win, [[maybe_unused]] uint32_t width, [[maybe_unused]] uint32_t height) {
 #ifdef TEMPEST_PLATFORM_WINDOWS
             const auto native_h = win_mgr.get_native_wsi_handle(win);
             auto* const hwnd = static_cast<HWND>(native_h.window);
@@ -95,7 +96,7 @@ namespace tempest::render_system::tests
             static auto test_sink = stdout_log_sink{};
             static auto test_log = logger{test_sink};
 
-            auto ctx_res = rhi::create_context(ctx_desc, test_log);
+            auto ctx_res = rhi::vk::create_context(ctx_desc, test_log);
             if (!ctx_res.has_value())
             {
                 return test_fixture{};

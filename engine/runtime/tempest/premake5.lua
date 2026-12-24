@@ -164,26 +164,26 @@ project('tempest', function()
 
         filter('options:engine-linkage=static', function()
             links {
+                'scene',
+                'render-system',
+                'render-graph',
+                'rhi-vk',
+                'physics',
+                'network',
                 'assets',
-                'core',
+                'serialization',
+                'profiler',
+                'job',
                 'ecs',
                 'event',
-                'job',
                 'logger',
-                'network',
-                'physics',
-                'profiler',
-                'render-graph',
-                'render-system',
-                'rhi-vk',
-                'scene',
-                'serialization',
+                'core',
 
                 'glfw',
                 'miniz',
                 'yyjson',
-                'tinyexr-shim',
                 'tlsf',
+                'tinyexr-shim',
                 'jolt-shim',
             }
 
@@ -224,6 +224,7 @@ project('tempest', function()
         filter('system:linux', function()
             links {
                 'pthread',
+                'dl',
                 'X11',
                 'atomic',
             }

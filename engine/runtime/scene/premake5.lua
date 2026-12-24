@@ -66,7 +66,6 @@ group('Tests', function()
         uses {
             'tempest',
             'googletest',
-            'scene',
         }
 
         filter('system:linux', function()

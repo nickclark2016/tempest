@@ -47,6 +47,7 @@ jobs:
       - name: Run Tests
         run: |
           binDir="bin/${{ matrix.config }}/linux-clang-${{ matrix.linkage }}"
+          export LD_LIBRARY_PATH="$PWD/$binDir:${LD_LIBRARY_PATH:-}"
           if [ -f "$binDir/core-tests" ]; then "$binDir/core-tests" --gtest_brief=1; fi
           if [ -f "$binDir/ecs-tests" ]; then "$binDir/ecs-tests" --gtest_brief=1; fi
           if [ -f "$binDir/event-tests" ]; then "$binDir/event-tests" --gtest_brief=1; fi

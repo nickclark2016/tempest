@@ -81,9 +81,6 @@ group('Tests', function()
         uses {
             'jolt-shim',
             'tempest',
-            'core',
-            'job',
-            'logger',
             'googletest',
         }
 

@@ -236,6 +236,10 @@ workspace('Tempest', function()
 
     filter('options:engine-linkage=static', function()
         defines { 'TEMPEST_STATIC_LINK' }
+
+        filter({ 'system:linux', 'kind:ConsoleApp or WindowedApp' }, function()
+            linkgroups 'On'
+        end)
     end)
 
     filter('options:use-asan', function()
