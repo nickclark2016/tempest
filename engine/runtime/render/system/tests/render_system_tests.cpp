@@ -39,20 +39,143 @@
 
 #include <tempest/vk/context.hpp>
 #include <tempest/vk/device.hpp>
-#include <tempest/window_manager.hpp>
+#include <tempest/window_handle.hpp>
 
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
 #ifdef TEMPEST_PLATFORM_WINDOWS
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <GLFW/glfw3native.h>
 #include <windows.h>
+#elif defined(TEMPEST_PLATFORM_LINUX)
+#define GLFW_EXPOSE_NATIVE_X11
+#include <GLFW/glfw3native.h>
 #endif
 
 namespace tempest::render_system::tests
 {
     namespace
     {
-        auto resize_window_extent = [](window_manager& win_mgr, [[maybe_unused]] window_handle win, [[maybe_unused]] uint32_t width, [[maybe_unused]] uint32_t height) {
+        struct test_window_desc
+        {
+            static constexpr uint32_t default_width = 1280;
+            static constexpr uint32_t default_height = 720;
+            static constexpr bool default_resizable = true;
+
+            uint32_t width = default_width;
+            uint32_t height = default_height;
+            const char* title = "RenderSystemTest";
+            bool resizable = default_resizable;
+        };
+
+        class test_window_manager
+        {
+          public:
+            test_window_manager()
+            {
+                glfwInit();
+            }
+
+            ~test_window_manager()
+            {
+                for (const auto& entry : _windows)
+                {
+                    if (entry.native_window != nullptr)
+                    {
+                        glfwDestroyWindow(entry.native_window);
+                    }
+                }
+                _windows.clear();
+                glfwTerminate();
+            }
+
+            test_window_manager(const test_window_manager&) = delete;
+            auto operator=(const test_window_manager&) -> test_window_manager& = delete;
+            test_window_manager(test_window_manager&&) = delete;
+            auto operator=(test_window_manager&&) -> test_window_manager& = delete;
+
+            [[nodiscard]] auto create_window(const test_window_desc& desc) -> window_handle
+            {
+                glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+                glfwWindowHint(GLFW_RESIZABLE, desc.resizable ? GLFW_TRUE : GLFW_FALSE);
+
+                auto* const native_win =
+                    glfwCreateWindow(static_cast<int>(desc.width), static_cast<int>(desc.height), desc.title, nullptr, nullptr);
+                if (native_win == nullptr)
+                {
+                    return null_window_handle;
+                }
+
+                const auto handle = window_handle{_next_id++};
+                _windows.push_back(window_entry{
+                    .handle = handle,
+                    .native_window = native_win,
+                });
+                return handle;
+            }
+
+            auto destroy_window(window_handle win) -> void
+            {
+                for (size_t index = 0; index < _windows.size(); ++index)
+                {
+                    if (_windows[index].handle == win)
+                    {
+                        if (_windows[index].native_window != nullptr)
+                        {
+                            glfwDestroyWindow(_windows[index].native_window);
+                        }
+                        _windows.erase(_windows.begin() + static_cast<ptrdiff_t>(index));
+                        return;
+                    }
+                }
+            }
+
+            [[nodiscard]] auto get_native_wsi_handle(window_handle win) const -> rhi::native_wsi_handle
+            {
+                for (const auto& entry : _windows)
+                {
+                    if (entry.handle == win && entry.native_window != nullptr)
+                    {
+#ifdef TEMPEST_PLATFORM_WINDOWS
+                        return rhi::native_wsi_handle{
+                            .display = static_cast<void*>(GetModuleHandle(nullptr)),
+                            .window = static_cast<void*>(glfwGetWin32Window(entry.native_window)),
+                        };
+#elif defined(TEMPEST_PLATFORM_LINUX)
+                        return rhi::native_wsi_handle{
+                            .display = static_cast<void*>(glfwGetX11Display()),
+                            .window = reinterpret_cast<void*>(static_cast<uintptr_t>(glfwGetX11Window(entry.native_window))),
+                        };
+#else
+                        return rhi::native_wsi_handle{};
+#endif
+                    }
+                }
+                return rhi::native_wsi_handle{};
+            }
+
+            auto poll_events() -> void
+            {
+                glfwPollEvents();
+            }
+
+          private:
+            struct window_entry
+            {
+                window_handle handle = null_window_handle;
+                GLFWwindow* native_window = nullptr;
+            };
+
+            static constexpr uint32_t initial_window_id = 1;
+
+            uint32_t _next_id = initial_window_id;
+            vector<window_entry> _windows = {};
+        };
+
+        auto resize_window_extent = [](test_window_manager& win_mgr, [[maybe_unused]] window_handle win, [[maybe_unused]] uint32_t width, [[maybe_unused]] uint32_t height) {
 #ifdef TEMPEST_PLATFORM_WINDOWS
             const auto native_h = win_mgr.get_native_wsi_handle(win);
             auto* const hwnd = static_cast<HWND>(native_h.window);
@@ -9130,7 +9253,7 @@ namespace tempest::render_system::tests
         auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
-        auto win_mgr = window_manager{};
+        auto win_mgr = test_window_manager{};
         const auto test_win = win_mgr.create_window({
             .width = 640,
             .height = 480,
@@ -9220,7 +9343,7 @@ namespace tempest::render_system::tests
         auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
-        auto win_mgr = window_manager{};
+        auto win_mgr = test_window_manager{};
         const auto win_primary = win_mgr.create_window({
             .width = 640,
             .height = 480,
@@ -9352,7 +9475,7 @@ namespace tempest::render_system::tests
         auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
-        auto win_mgr = window_manager{};
+        auto win_mgr = test_window_manager{};
         const auto test_win = win_mgr.create_window({
             .width = 640,
             .height = 480,
@@ -9435,7 +9558,7 @@ namespace tempest::render_system::tests
         auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
-        auto win_mgr = window_manager{};
+        auto win_mgr = test_window_manager{};
         const auto win_alpha = win_mgr.create_window({
             .width = 640,
             .height = 480,
@@ -9575,7 +9698,7 @@ namespace tempest::render_system::tests
         auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
-        auto win_mgr = window_manager{};
+        auto win_mgr = test_window_manager{};
         const auto test_win = win_mgr.create_window({
             .width = 640,
             .height = 480,
@@ -9649,7 +9772,7 @@ namespace tempest::render_system::tests
         auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
-        auto win_mgr = window_manager{};
+        auto win_mgr = test_window_manager{};
         const auto test_win = win_mgr.create_window({
             .width = 640,
             .height = 480,
@@ -9749,7 +9872,7 @@ namespace tempest::render_system::tests
         auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
-        auto win_mgr = window_manager{};
+        auto win_mgr = test_window_manager{};
         const auto test_win = win_mgr.create_window({
             .width = 640,
             .height = 480,
@@ -10094,7 +10217,7 @@ namespace tempest::render_system::tests
         auto test_renderer = tempest::move(*test_renderer_res);
         ASSERT_NE(test_renderer, nullptr);
 
-        auto win_mgr = window_manager{};
+        auto win_mgr = test_window_manager{};
         const auto test_win = win_mgr.create_window({
             .width = swapchain_width,
             .height = swapchain_height,

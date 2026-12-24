@@ -46,3 +46,19 @@ project('logger', function()
         }
     end)
 end)
+
+group('Tests', function()
+    project('logger-tests', function()
+        tags { 'non-gpu-test' }
+        kind 'ConsoleApp'
+
+        files {
+            'tests/**.cpp',
+        }
+
+        uses {
+            'tempest',
+            'googletest',
+        }
+    end)
+end)

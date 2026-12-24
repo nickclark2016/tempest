@@ -200,6 +200,7 @@ group('Tests', function()
         uses {
             'tempest',
             'googletest',
+            'glfw',
         }
 
         linkgroups 'On'
