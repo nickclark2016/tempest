@@ -4,12 +4,13 @@ on: [push]
 
 jobs:
   cpp-linux-build:
-    name: Build Linux (${{ matrix.config }})
+    name: Build Linux (${{ matrix.linkage }}, ${{ matrix.config }})
     runs-on: ubuntu-24.04
 
     strategy:
       matrix:
         config: [ Debug, Release, RelWithDebugInfo ]
+        linkage: [ shared-monolith, shared-libs, static ]
     
     steps:
       - name: Checkout
@@ -35,17 +36,17 @@ jobs:
           ref: master
 
       - name: Generate Project Files
-        run: premake5 ninja --cc=clang --shell=posix --shared-engine --rhi-vulkan
+        run: premake5 ninja --cc=clang --shell=posix --engine-linkage=${{ matrix.linkage }} --rhi-vulkan
 
       - name: Fetch Assets
         run: premake5 fetch-assets
 
       - name: Build
-        run: ninja -C build/ninja ${{ matrix.config }}_x64
+        run: ninja -C build/ninja-${{ matrix.linkage }} ${{ matrix.config }}_x64
 
       - name: Run Tests
         run: |
-          binDir="bin/${{ matrix.config }}/linux-clang"
+          binDir="bin/${{ matrix.config }}/linux-clang-${{ matrix.linkage }}"
           if [ -f "$binDir/core-tests" ]; then "$binDir/core-tests" --gtest_brief=1; fi
           if [ -f "$binDir/ecs-tests" ]; then "$binDir/ecs-tests" --gtest_brief=1; fi
           if [ -f "$binDir/event-tests" ]; then "$binDir/event-tests" --gtest_brief=1; fi
@@ -57,21 +58,22 @@ jobs:
           if [ -f "$binDir/jolt-shim-tests" ]; then "$binDir/jolt-shim-tests" --gtest_brief=1; fi
 
   cpp-windows-build:
-    name: Build Windows ${{ matrix.generator }} (${{ matrix.config }})
+    name: Build Windows ${{ matrix.generator }} (${{ matrix.linkage }}, ${{ matrix.config }})
     runs-on: ${{ matrix.os }}
 
     strategy:
       matrix:
         config: [ Debug, Release, RelWithDebugInfo ]
+        linkage: [ shared-monolith, shared-libs, static ]
         generator: [ vs2022, vs2026 ]
         include:
           - generator: vs2022
             os: windows-2022
-            sln_file: build/vs2022/Tempest.sln
+            sln_ext: sln
             out_dir: windows-msc-v143
           - generator: vs2026
             os: windows-latest
-            sln_file: build/vs2026/Tempest.slnx
+            sln_ext: slnx
             out_dir: windows-msc-v145
 
     steps:
@@ -89,24 +91,32 @@ jobs:
           ref: master
 
       - name: Generate Project Files
-        run: premake5 ${{ matrix.generator }} --shared-engine --rhi-vulkan
+        run: premake5 ${{ matrix.generator }} --engine-linkage=${{ matrix.linkage }} --rhi-vulkan
 
       - name: Fetch Assets
         run: premake5 fetch-assets
 
       - name: Build
-        run: msbuild ${{ matrix.sln_file }} -p:Configuration=${{ matrix.config }} -p:Platform=x64 -m
+        run: msbuild build/${{ matrix.generator }}-${{ matrix.linkage }}/Tempest.${{ matrix.sln_ext }} -p:Configuration=${{ matrix.config }} -p:Platform=x64 -m
 
       - name: Run Tests
         shell: pwsh
         run: |
-          $binDir = "bin/${{ matrix.config }}/${{ matrix.out_dir }}"
-          if (Test-Path "$binDir/core-tests.exe") { & "$binDir/core-tests.exe" --gtest_brief=1 }
-          if (Test-Path "$binDir/ecs-tests.exe") { & "$binDir/ecs-tests.exe" --gtest_brief=1 }
-          if (Test-Path "$binDir/event-tests.exe") { & "$binDir/event-tests.exe" --gtest_brief=1 }
-          if (Test-Path "$binDir/serialization-tests.exe") { & "$binDir/serialization-tests.exe" --gtest_brief=1 }
-          if (Test-Path "$binDir/assets-tests.exe") { & "$binDir/assets-tests.exe" --gtest_brief=1 }
-          if (Test-Path "$binDir/render-graph-tests.exe") { & "$binDir/render-graph-tests.exe" --gtest_brief=1 }
-          if (Test-Path "$binDir/network-tests.exe") { & "$binDir/network-tests.exe" --gtest_brief=1 }
-          if (Test-Path "$binDir/physics-tests.exe") { & "$binDir/physics-tests.exe" --gtest_brief=1 }
-          if (Test-Path "$binDir/jolt-shim-tests.exe") { & "$binDir/jolt-shim-tests.exe" --gtest_brief=1 }
+          $binDir = "bin/${{ matrix.config }}/${{ matrix.out_dir }}-${{ matrix.linkage }}"
+          $tests = @(
+            'core-tests.exe',
+            'ecs-tests.exe',
+            'event-tests.exe',
+            'serialization-tests.exe',
+            'assets-tests.exe',
+            'render-graph-tests.exe',
+            'network-tests.exe',
+            'physics-tests.exe',
+            'jolt-shim-tests.exe'
+          )
+          foreach ($t in $tests) {
+            if (Test-Path "$binDir/$t") {
+              & "$binDir/$t" --gtest_brief=1
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          }
