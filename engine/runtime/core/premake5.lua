@@ -96,11 +96,16 @@ project('core', function()
             filter('system:linux', function()
                 links {
                     'dl',
-                    'pthread',
-                    'atomic',
                     'X11',
                 }
             end)
+        end)
+
+        filter('system:linux', function()
+            links {
+                'atomic',
+                'pthread',
+            }
         end)
 
         filter('system:windows', function()
