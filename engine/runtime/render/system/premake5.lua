@@ -16,14 +16,13 @@ project('render-system', function()
         '{MKDIR} "%{wks.basedir}/assets/shaders/engine"',
     }
 
-    uses { 'vulkan', 'rhi-vk', 'render-graph', 'job' }
-
     tempest_runtime_module_api('TEMPEST_RENDER_SYSTEM_API')
 
     usage('PUBLIC', function()
         uses {
             'core',
             'ecs',
+            'event',
             'job',
             'logger',
             'assets',
@@ -31,10 +30,12 @@ project('render-system', function()
             'rhi-api',
             'render-graph',
         }
+    end)
 
-        links {
+    usage('PRIVATE', function()
+        uses {
+            'vulkan',
             'rhi-vk',
-            'render-graph',
         }
     end)
 
@@ -49,15 +50,16 @@ project('render-system', function()
             'render-system:includedirs',
         }
 
-        dependson {
+        links {
             'render-system',
         }
 
-        links {
-            'render-system',
-            'render-graph',
-            'rhi-vk',
-        }
+        filter('options:engine-linkage=static', function()
+            links {
+                'rhi-vk',
+                'tinyexr-shim',
+            }
+        end)
     end)
 
     premake.override(premake.fileconfig, "new", function(base, node, prj)
@@ -197,11 +199,19 @@ group('Tests', function()
             'include',
         }
 
+        tempest_module_dependencies {
+            'render-system',
+            'rhi-vk',
+        }
+
         uses {
-            'tempest',
             'googletest',
             'glfw',
         }
+
+        filter('system:windows', function()
+            links { 'user32' }
+        end)
 
         linkgroups 'On'
     end)

@@ -36,10 +36,6 @@ project('ecs', function()
             'ecs:includedirs',
         }
 
-        dependson {
-            'ecs',
-        }
-
         links {
             'ecs',
         }
@@ -59,14 +55,12 @@ group('Tests', function()
             'include',
         }
 
-        uses {
-            'tempest',
-            'googletest',
+        tempest_module_dependencies {
+            'ecs',
         }
 
-        filter('system:linux', function()
-            links { 'X11' }
-            linkgroups 'On'
-        end)
+        uses {
+            'googletest',
+        }
     end)
 end)

@@ -40,7 +40,11 @@ project('profiler', function()
     end)
 
     usage('PUBLIC', function()
-        uses { 'core', 'miniz' }
+        uses { 'core' }
+    end)
+
+    usage('PRIVATE', function()
+        uses { 'miniz' }
     end)
 
     usage('profiler:includedirs', function()
@@ -54,13 +58,17 @@ project('profiler', function()
             'profiler:includedirs',
         }
 
-        dependson {
-            'profiler',
-        }
-
         links {
             'profiler',
         }
+
+        filter('options:engine-linkage=static', function()
+            links { 'miniz' }
+
+            filter('system:windows', function()
+                links { 'ws2_32' }
+            end)
+        end)
     end)
 end)
 
@@ -77,18 +85,16 @@ group('Tests', function()
             'include',
         }
 
+        tempest_module_dependencies {
+            'profiler',
+        }
+
         uses {
-            'tempest',
             'googletest',
         }
 
         filter('system:windows', function()
             links { 'ws2_32' }
-        end)
-
-        filter('system:linux', function()
-            links { 'X11' }
-            linkgroups 'On'
         end)
     end)
 end)

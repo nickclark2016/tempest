@@ -15,7 +15,6 @@ project('serialization', function()
     usage('PUBLIC', function()
         uses {
             'core',
-            'logger',
         }
     end)
 
@@ -28,10 +27,6 @@ project('serialization', function()
     usage('INTERFACE', function()
         uses {
             'serialization:includedirs',
-        }
-
-        dependson {
-            'serialization',
         }
 
         links {
@@ -49,9 +44,12 @@ group('Tests', function()
             'tests/**.cpp',
         }
 
+        tempest_module_dependencies {
+            'serialization',
+        }
+
         uses {
             'googletest',
-            'tempest',
         }
     end)
 end)

@@ -27,10 +27,6 @@ project('event', function()
             'event:includedirs',
         }
 
-        dependson {
-            'event',
-        }
-
         links {
             'event',
         }
@@ -46,8 +42,11 @@ group('Tests', function()
             'tests/**.cpp',
         }
 
+        tempest_module_dependencies {
+            'event',
+        }
+
         uses {
-            'tempest',
             'googletest',
         }
     end)

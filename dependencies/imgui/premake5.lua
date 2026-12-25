@@ -31,10 +31,6 @@ workspace('imgui', function()
                 'include',
             }
 
-            dependson {
-                'imgui',
-            }
-
             links {
                 'imgui',
             }

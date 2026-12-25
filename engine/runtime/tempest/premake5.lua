@@ -154,10 +154,6 @@ project('tempest', function()
             'serialization:includedirs',
         }
 
-        dependson {
-            'tempest',
-        }
-
         links {
             'tempest',
         }

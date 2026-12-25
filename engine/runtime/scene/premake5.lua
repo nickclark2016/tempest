@@ -20,12 +20,15 @@ project('scene', function()
 
     usage('PUBLIC', function()
         uses {
-            'assets',
             'core',
             'ecs',
+        }
+    end)
+
+    usage('PRIVATE', function()
+        uses {
+            'assets',
             'job',
-            'logger',
-            'serialization',
         }
     end)
 
@@ -40,13 +43,21 @@ project('scene', function()
             'scene:includedirs',
         }
 
-        dependson {
-            'scene',
-        }
-
         links {
             'scene',
         }
+
+        filter('options:engine-linkage=static', function()
+            links {
+                'assets',
+                'serialization',
+                'tinyexr-shim',
+                'job',
+                'profiler',
+                'miniz',
+                'logger',
+            }
+        end)
     end)
 end)
 
@@ -63,14 +74,12 @@ group('Tests', function()
             'include',
         }
 
-        uses {
-            'tempest',
-            'googletest',
+        tempest_module_dependencies {
+            'scene',
         }
 
-        filter('system:linux', function()
-            links { 'X11' }
-            linkgroups 'On'
-        end)
+        uses {
+            'googletest',
+        }
     end)
 end)

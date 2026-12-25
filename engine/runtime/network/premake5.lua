@@ -37,15 +37,11 @@ project('network', function()
             'network:includedirs',
         }
 
-        dependson {
-            'network',
-        }
-
         links {
             'network',
         }
 
-        filter('system:windows', function()
+        filter({ 'options:engine-linkage=static', 'system:windows' }, function()
             links { 'ws2_32' }
         end)
     end)
@@ -64,13 +60,12 @@ group('Tests', function()
             'include',
         }
 
-        uses {
-            'tempest',
-            'googletest',
+        tempest_module_dependencies {
+            'network',
         }
 
-        filter('system:windows', function()
-            links { 'ws2_32' }
-        end)
+        uses {
+            'googletest',
+        }
     end)
 end)

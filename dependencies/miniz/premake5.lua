@@ -17,10 +17,6 @@ workspace('miniz', function()
                 'include',
             }
 
-            dependson {
-                'miniz',
-            }
-
             links {
                 'miniz',
             }

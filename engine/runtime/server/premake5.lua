@@ -35,8 +35,15 @@ project('server', function()
     end)
 
     usage('PUBLIC', function()
-        uses {
-            'tempest',
+        tempest_module_dependencies {
+            'core',
+            'ecs',
+            'event',
+            'job',
+            'logger',
+            'network',
+            'physics',
+            'profiler',
         }
     end)
 
@@ -51,26 +58,24 @@ project('server', function()
             'server:includedirs',
         }
 
-        dependson {
-            'server',
-        }
-
         links {
             'server',
         }
 
-        filter('system:windows', function()
-            links {
-                'ws2_32',
-            }
-        end)
+        filter('options:engine-linkage=static', function()
+            filter('system:windows', function()
+                links {
+                    'ws2_32',
+                }
+            end)
 
-        filter('system:linux', function()
-            links {
-                'pthread',
-                'dl',
-                'atomic',
-            }
+            filter('system:linux', function()
+                links {
+                    'pthread',
+                    'dl',
+                    'atomic',
+                }
+            end)
         end)
     end)
 

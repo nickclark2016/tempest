@@ -23,10 +23,6 @@ project('render-graph', function()
             'render-graph:includedirs',
         }
 
-        dependson {
-            'render-graph',
-        }
-
         links {
             'render-graph',
         }
@@ -57,9 +53,12 @@ group('Tests', function()
             'include',
         }
 
+        tempest_module_dependencies {
+            'render-graph',
+        }
+
         uses {
             'googletest',
-            'tempest',
         }
     end)
 end)

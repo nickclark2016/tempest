@@ -37,10 +37,6 @@ project('logger', function()
             'logger:includedirs',
         }
 
-        dependson {
-            'logger',
-        }
-
         links {
             'logger',
         }
@@ -56,8 +52,11 @@ group('Tests', function()
             'tests/**.cpp',
         }
 
+        tempest_module_dependencies {
+            'logger',
+        }
+
         uses {
-            'tempest',
             'googletest',
         }
     end)

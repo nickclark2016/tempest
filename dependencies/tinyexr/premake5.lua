@@ -29,10 +29,6 @@ workspace('tinyexr', function()
                 'include',
             }
 
-            dependson {
-                'tinyexr',
-            }
-
             links {
                 'tinyexr',
                 'miniz',

@@ -23,10 +23,6 @@ workspace('yyjson', function()
                 'include',
             }
 
-            dependson {
-                'yyjson',
-            }
-
             links {
                 'yyjson',
             }

@@ -20,15 +20,20 @@ project('physics', function()
 
     tempest_runtime_module_api('TEMPEST_PHYSICS_API')
 
-    usage('PRIVATE', function()
+    usage('PUBLIC', function()
         uses {
-            'jolt-shim',
             'core',
             'ecs',
             'event',
+            'network',
+            'jolt-shim',
+        }
+    end)
+
+    usage('PRIVATE', function()
+        uses {
             'logger',
             'job',
-            'network',
         }
     end)
 
@@ -36,28 +41,25 @@ project('physics', function()
         externalincludedirs {
             'include',
         }
-        uses {
-            'jolt-shim:includedirs',
-        }
     end)
 
     usage('INTERFACE', function()
         uses {
             'physics:includedirs',
-            'jolt-shim',
-            'core:includedirs',
-            'ecs:includedirs',
-            'event:includedirs',
-            'network:includedirs',
-        }
-
-        dependson {
-            'physics',
         }
 
         links {
             'physics',
         }
+
+        filter('options:engine-linkage=static', function()
+            links {
+                'job',
+                'profiler',
+                'miniz',
+                'logger',
+            }
+        end)
     end)
 end)
 
@@ -74,14 +76,16 @@ group('Tests', function()
             'include',
         }
 
+        tempest_module_dependencies {
+            'physics',
+            'job',
+            'logger',
+            'profiler',
+        }
+
         uses {
-            'tempest',
             'jolt-shim',
             'googletest',
         }
-
-        filter('system:linux', function()
-            links { 'pthread', 'dl', 'atomic' }
-        end)
     end)
 end)

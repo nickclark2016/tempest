@@ -120,10 +120,6 @@ workspace('glfw', function()
                 'include',
             }
 
-            dependson {
-                'glfw',
-            }
-
             links {
                 'glfw',
             }

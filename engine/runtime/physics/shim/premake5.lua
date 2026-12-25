@@ -55,10 +55,6 @@ project('jolt-shim', function()
             'jolt-shim:includedirs',
         }
 
-        dependson {
-            'jolt-shim',
-        }
-
         links {
             'jolt-shim',
         }
@@ -78,14 +74,13 @@ group('Tests', function()
             'include',
         }
 
-        uses {
-            'jolt-shim',
-            'tempest',
-            'googletest',
+        tempest_module_dependencies {
+            'job',
         }
 
-        filter('system:linux', function()
-            links { 'pthread', 'dl', 'atomic' }
-        end)
+        uses {
+            'jolt-shim',
+            'googletest',
+        }
     end)
 end)

@@ -57,10 +57,6 @@ project('tinyexr-shim', function()
             'tinyexr-shim:includedirs',
         }
 
-        dependson {
-            'tinyexr-shim',
-        }
-
         links {
             'tinyexr-shim',
         }

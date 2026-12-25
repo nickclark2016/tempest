@@ -37,16 +37,21 @@ project('job', function()
     usage('INTERFACE', function()
         uses {
             'job:includedirs',
-            'core',
-        }
-
-        dependson {
-            'job',
         }
 
         links {
             'job',
         }
+
+        filter('options:engine-linkage=static', function()
+            filter('system:windows', function()
+                links { 'Synchronization' }
+            end)
+
+            filter('system:linux', function()
+                links { 'pthread', 'dl', 'atomic' }
+            end)
+        end)
     end)
 end)
 
@@ -64,13 +69,12 @@ group('Tests', function()
             'include',
         }
 
-        uses {
-            'googletest',
-            'tempest',
+        tempest_module_dependencies {
+            'job',
         }
 
-        filter('system:linux', function()
-            links { 'pthread', 'dl', 'atomic' }
-        end)
+        uses {
+            'googletest',
+        }
     end)
 end)

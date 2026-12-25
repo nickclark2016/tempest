@@ -12,10 +12,13 @@ project('assets', function()
         'include',
     }
 
-    uses {
-        'stb',
-        'tinyexr-shim',
-    }
+    usage('PRIVATE', function()
+        uses {
+            'logger',
+            'stb',
+            'tinyexr-shim',
+        }
+    end)
 
     tempest_runtime_module_api('TEMPEST_ASSETS_API')
 
@@ -23,7 +26,6 @@ project('assets', function()
         uses {
             'core',
             'ecs',
-            'logger',
             'serialization',
         }
     end)
@@ -39,15 +41,21 @@ project('assets', function()
             'assets:includedirs',
         }
 
-        dependson {
+        links {
             'assets',
         }
 
-        links {
-            'assets',
-            'miniz',
-            'tinyexr-shim',
-        }
+        filter('options:engine-linkage=static', function()
+            links {
+                'logger',
+            }
+        end)
+
+        filter('not options:engine-linkage=shared-libs', function()
+            links {
+                'tinyexr-shim',
+            }
+        end)
     end)
 
     filter('toolset:msc*', function()
@@ -66,9 +74,12 @@ group('Tests', function()
             'tests/**.cpp',
         }
 
+        tempest_module_dependencies {
+            'assets',
+        }
+
         uses {
             'googletest',
-            'tempest',
             'tinyexr',
         }
 

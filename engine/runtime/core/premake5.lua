@@ -47,6 +47,19 @@ project('core', function()
         uses { 'core:defines' }
     end)
 
+    filter({ 'options:engine-linkage=shared-libs', 'system:windows' }, function()
+        links {
+            'Advapi32',
+            'Synchronization',
+        }
+
+        filter('toolset:not msc*', function()
+            links {
+                'bcrypt',
+            }
+        end)
+    end)
+
     usage('core:includedirs', function()
         externalincludedirs {
             'include',
@@ -58,23 +71,40 @@ project('core', function()
             'core:includedirs',
         }
 
-        dependson {
-            'core',
-        }
-
         links {
             'core',
-            'glfw',
-            'tlsf',
-            'yyjson',
         }
 
-        filter({ 'system:linux', 'kind:ConsoleApp or SharedLib or WindowedApp' }, function()
-            links { 'atomic' }
+        filter('options:engine-linkage=static', function()
+            links {
+                'glfw',
+                'tlsf',
+                'yyjson',
+            }
+
+            filter('system:windows', function()
+                links {
+                    'gdi32',
+                    'kernel32',
+                    'opengl32',
+                    'shell32',
+                    'user32',
+                    'Advapi32',
+                }
+            end)
+
+            filter('system:linux', function()
+                links {
+                    'dl',
+                    'pthread',
+                    'atomic',
+                    'X11',
+                }
+            end)
         end)
 
         filter('system:windows', function()
-            filter('kind:ConsoleApp or SharedLib or WindowedApp', function()
+            filter('not options:engine-linkage=shared-monolith', function()
                 links { 'Synchronization' }
             end)
 
@@ -94,13 +124,12 @@ group('Tests', function()
             'tests/**.cpp',
         }
 
-        uses {
-            'tempest',
-            'googletest',
+        tempest_module_dependencies {
+            'core',
         }
 
-        filter('system:linux', function()
-            links { 'atomic' }
-        end)
+        uses {
+            'googletest',
+        }
     end)
 end)

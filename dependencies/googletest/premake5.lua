@@ -22,10 +22,6 @@ workspace('googletest', function()
                 'include',
             }
 
-            dependson {
-                'googletest',
-            }
-
             links {
                 'googletest',
             }

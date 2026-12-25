@@ -21,10 +21,6 @@ workspace('tlsf', function()
                 'include',
             }
 
-            dependson {
-                'tlsf',
-            }
-
             links {
                 'tlsf',
             }

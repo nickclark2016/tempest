@@ -13,10 +13,11 @@ project('rhi-vk', function()
 
     tempest_runtime_module_api('TEMPEST_RHI_VK_API')
 
-    uses {
-        'logger',
-        'vulkan',
-    }
+    usage('PRIVATE', function()
+        uses {
+            'logger',
+        }
+    end)
 
     filter('options:debug-shaders', function()
         defines {
@@ -40,20 +41,23 @@ project('rhi-vk', function()
             'rhi-vk:includedirs',
         }
 
-        dependson {
-            'rhi-vk',
-        }
-
         links {
             'rhi-vk',
         }
+
+        filter('options:engine-linkage=static', function()
+            links {
+                'logger',
+            }
+        end)
     end)
 
     usage('PUBLIC', function()
         uses {
-            'logger:includedirs',
+            'core',
             'rhi-api',
             'vma',
+            'vulkan',
         }
     end)
 end)
@@ -119,10 +123,13 @@ group('Tests', function()
             }
         end)
 
+        tempest_module_dependencies {
+            'rhi-vk',
+            'render-graph',
+        }
+
         uses {
             'googletest',
-            'tempest',
-            'rhi-vk:includedirs',
             'glfw',
         }
     end)

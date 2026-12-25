@@ -22,10 +22,6 @@ project('vk-bootstrap', function()
             'include',
         }
 
-        dependson {
-            'vk-bootstrap',
-        }
-
         links {
             'vk-bootstrap',
         }

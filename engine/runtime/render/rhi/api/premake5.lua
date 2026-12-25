@@ -19,10 +19,6 @@ project('rhi-api', function()
         uses {
             'rhi-api:includedirs',
         }
-
-        dependson {
-            'rhi-api',
-        }
     end)
 
     usage('PUBLIC', function()

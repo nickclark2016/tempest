@@ -36,10 +36,6 @@ workspace('jolt', function()
                 'include',
             }
 
-            dependson {
-                'jolt',
-            }
-
             links {
                 'jolt',
             }

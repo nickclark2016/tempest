@@ -145,6 +145,18 @@ function tempest_monolith_interface_apis()
     end)
 end
 
+function tempest_module_dependencies(modules)
+    filter('options:engine-linkage=shared-monolith', function()
+        uses {
+            'tempest',
+        }
+    end)
+
+    filter('not options:engine-linkage=shared-monolith', function()
+        uses(modules)
+    end)
+end
+
 group('Engine', function()
     language 'C++'
     cppdialect 'C++20'
